@@ -25,6 +25,7 @@ impl Element {
         matches!(
             self.role(),
             "doclang"
+                | "caption"
                 | "text"
                 | "heading"
                 | "list"
@@ -251,26 +252,34 @@ fn table(e: &Element) -> Node {
 }
 /// Safe Markdown projection. Unknown vocabulary and metadata stay in the
 /// structured IR, but never become executable HTML or automatically fetched URLs.
+/// Cross-reference labels remain source text (thread targets are not always
+/// footnotes). Printed captions are content, unlike custom/head metadata.
 pub fn project(e: &Element) -> Vec<Node> {
     let body = || children(e);
+    let captions = || {
+        e.children
+            .iter()
+            .filter_map(|n| match n {
+                Node::Element(c) if c.role() == "caption" => Some(c),
+                _ => None,
+            })
+            .flat_map(project)
+            .collect::<Vec<_>>()
+    };
     let node = match e.role() {
-        "doclang" | "group" | "field_region" | "field_item" => return body(),
-        "text" | "key" | "value" | "hint" | "marker" | "chapter" | "voice" | "page_header"
-        | "page_footer" => {
+        "doclang" | "group" | "field_region" | "field_item" => {
+            let mut nodes = captions();
+            nodes.extend(body());
+            return nodes;
+        }
+        "text" | "caption" | "key" | "value" | "hint" | "marker" | "chapter" | "voice"
+        | "page_header" | "page_footer" => {
             let content = body();
             if let Some(link) = e.property("href") {
                 Node::Link {
                     url: link.attributes.get("uri").cloned().unwrap_or_default(),
                     title: None,
                     children: content,
-                }
-            } else if let Some(reference) = e.property("xref") {
-                Node::FootnoteReference {
-                    label: reference
-                        .attributes
-                        .get("thread_id")
-                        .cloned()
-                        .unwrap_or_default(),
                 }
             } else {
                 Node::paragraph(content)
@@ -328,7 +337,10 @@ pub fn project(e: &Element) -> Vec<Node> {
                 }
                 n
             },
-            caption: e.property("caption").map(children),
+            caption: {
+                let nodes = captions();
+                (!nodes.is_empty()).then_some(nodes)
+            },
             source: None,
         },
         "checkbox" => Node::Text(
@@ -339,9 +351,20 @@ pub fn project(e: &Element) -> Vec<Node> {
             }
             .into(),
         ),
-        _ => return vec![],
+        _ if is_property(e.role()) => return vec![],
+        _ => {
+            let mut nodes = captions();
+            nodes.extend(body());
+            return nodes;
+        }
     };
-    vec![node]
+    let mut nodes = if e.role() == "picture" {
+        vec![]
+    } else {
+        captions()
+    };
+    nodes.push(node);
+    nodes
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -382,7 +405,7 @@ pub fn fragments(doc: &Document) -> Vec<Fragment> {
                     }
                     collect(&e.children, &id, page, defaults, out)
                 }
-                Node::Element(e) if is_property(e.role()) => {}
+                Node::Element(e) if is_property(e.role()) && e.role() != "caption" => {}
                 Node::Element(e) => {
                     let markdown =
                         crate::MarkdownRenderer::new().render(&Document::new(vec![n.clone()]));

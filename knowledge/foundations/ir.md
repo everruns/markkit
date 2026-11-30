@@ -68,7 +68,9 @@ invariants; it is not a full XSD/Schematron validator. See
 `structured::projection` defines canonical Markdown and UTF-8 byte ranges tied
 to elements; `projection_with_layout` adds producer-supplied PDF block bounds.
 Missing geometry stays absent. IDs are local to an immutable representation,
-not stable identities across re-extraction or source facts.
+not stable identities across re-extraction or source facts. Printed captions and
+cross-reference labels remain searchable content; opaque thread IDs never replace
+the author's visible labels.
 
 ### Node
 

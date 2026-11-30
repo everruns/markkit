@@ -687,6 +687,21 @@ mod tests {
         assert!(md.contains("  print(x)"));
     }
     #[test]
+    fn projections_retain_cross_reference_labels_and_all_printed_captions() {
+        let xml = "<doclang><group><caption>Group caption</caption><text><xref thread_id='7'/>See Figure seven</text></group><table><caption>Table caption</caption><fcel/>Cell<nl/></table><picture><caption>First caption</caption><caption>Second caption</caption></picture></doclang>";
+        let document = parse(xml, &Limits::default()).unwrap();
+        let text = crate::structured::projection(&document).markdown;
+        for content in [
+            "Group caption",
+            "See Figure seven",
+            "Table caption",
+            "First caption",
+            "Second caption",
+        ] {
+            assert!(text.contains(content), "Missing: {content}");
+        }
+    }
+    #[test]
     fn legacy_export_declares_extensions() {
         let doc = Document::new(vec![Node::paragraph(vec![Node::Text("Hello".into())])]);
         let out = export(&doc, &Limits::default()).unwrap();
