@@ -57,7 +57,9 @@ test-scripts:
 # Real native CLI, queue fencing, tenant isolation and authenticated HTTP.
 test-converter:
     cargo build -p markkit-cli --no-default-features --features all_formats
-    python3 -m unittest discover -s services/converter -v
+    python3 -m venv target/converter-test-venv
+    target/converter-test-venv/bin/pip install -r services/converter/requirements.txt
+    target/converter-test-venv/bin/python -m unittest discover -s services/converter -v
 
 # Regenerate schema/ir.schema.json from the IR types
 schema:

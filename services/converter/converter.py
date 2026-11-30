@@ -221,8 +221,7 @@ class Converter:
                 [
                     self.binary,
                     "document",
-                    "--file-name",
-                    filename,
+                    "--file-name=" + filename,
                     "--max-input-size",
                     str(MAX_INPUT),
                     "--max-output-size",
@@ -233,7 +232,7 @@ class Converter:
                     "128",
                     "--timeout",
                     "90",
-                    *(["--content-type", content_type] if content_type else []),
+                    *(["--content-type=" + content_type] if content_type else []),
                 ],
                 input=data,
                 stdout=output,
@@ -250,10 +249,19 @@ class Converter:
 
     def prepare_pages(self, job, data, filename, route_gpu=True):
         import io
-        from PIL import Image
+        from PIL import Image, ImageOps
 
-        config = json.loads(job["config"])
-        if filename.lower().endswith(".pdf") or data.startswith(b"%PDF-"):
+        content_type = (
+            (json.loads(job["config"]).get("content_type") or "")
+            .split(";", 1)[0]
+            .strip()
+            .lower()
+        )
+        if (
+            content_type == "application/pdf"
+            or filename.lower().endswith(".pdf")
+            or data.startswith(b"%PDF-")
+        ):
             import pypdfium2
 
             with pypdfium2.PdfDocument(data) as pdf:
@@ -261,11 +269,15 @@ class Converter:
                     raise Failure("page_limit_exceeded")
                 for index in range(len(pdf)):
                     # Page rendering is bounded before allocating the bitmap.
-                    with pdf[index] as page:
+                    page = pdf[index]
+                    try:
                         w, h = page.get_size()
                         if w <= 0 or h <= 0 or w * h * 4 > 24_000_000:
                             raise Failure("page_pixel_limit_exceeded")
-                        bitmap = page.render(scale=2)
+                        # Match native Markkit's page-content-only policy.
+                        bitmap = page.render(
+                            scale=2, draw_annots=False, may_draw_forms=False
+                        )
                         try:
                             image = bitmap.to_pil()
                             buffer = io.BytesIO()
@@ -275,15 +287,30 @@ class Converter:
                             )
                         finally:
                             bitmap.close()
+                    finally:
+                        page.close()
                 count = len(pdf)
         else:
             with Image.open(io.BytesIO(data)) as image:
-                if image.width * image.height > 24_000_000:
-                    raise Failure("page_pixel_limit_exceeded")
-                buffer = io.BytesIO()
-                image.convert("RGB").save(buffer, format="PNG")
-                self.artifacts.put(job, "page-0.png", buffer.getvalue())
-            count = 1
+                count = getattr(image, "n_frames", 1)
+                if count > MAX_PAGES:
+                    raise Failure("page_limit_exceeded")
+                if count > 1 and image.format != "TIFF":
+                    raise Failure("animated_image_not_supported")
+                for index in range(count):
+                    image.seek(index)
+                    if image.width * image.height > 24_000_000:
+                        raise Failure("page_pixel_limit_exceeded")
+                    # Render visible pixels: honor display orientation and flatten
+                    # alpha on paper white, rather than exposing hidden RGB data.
+                    with ImageOps.exif_transpose(image) as oriented:
+                        with oriented.convert("RGBA") as rgba:
+                            with Image.new("RGBA", rgba.size, "white") as background:
+                                background.alpha_composite(rgba)
+                                with background.convert("RGB") as rendered:
+                                    buffer = io.BytesIO()
+                                    rendered.save(buffer, format="PNG")
+                    self.artifacts.put(job, f"page-{index}.png", buffer.getvalue())
         self.db.update(job, page_count=count, progress=0)
         if route_gpu:
             self.db.update(job, status="pending", pool="gpu")

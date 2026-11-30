@@ -79,7 +79,9 @@ jobs:
       - name: Durable converter CPU integration
         run: |
           cargo build -p markkit-cli --no-default-features --features all_formats
-          python3 -m unittest discover -s services/converter -v
+          python3 -m venv target/converter-test-venv
+          target/converter-test-venv/bin/pip install -r services/converter/requirements.txt
+          target/converter-test-venv/bin/python -m unittest discover -s services/converter -v
       - name: Rust OCR model integration
         env:
           MARKKIT_OCR_MODEL_DIR: ${{ github.workspace }}/target/ocr-models

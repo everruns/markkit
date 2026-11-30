@@ -41,8 +41,9 @@ tags:
 Office fixtures are generated in code (`tests/common`), not committed binaries, so
 each security test states exactly which bytes it feeds the parser.
 
-`just test-converter` builds the real native CLI and runs the standard-library
-service suite. Set `TEST_CONVERTER_DATABASE_URL` for the same suite against a
+`just test-converter` builds the real native CLI, installs pinned CPU runtime
+dependencies in an isolated environment and runs the service suite with real
+image/PDF preprocessing. Set `TEST_CONVERTER_DATABASE_URL` for the same suite against a
 throwaway PostgreSQL schema; default mode uses isolated SQLite. Transport tests
 use an explicit model test server; they do not qualify actual GPU inference.
 

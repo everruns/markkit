@@ -15,7 +15,10 @@ The API, CPU workers, GPU queue workers and inference endpoint scale separately.
 Only inference reserves a GPU. `k8s/deployments.yaml` is a deployment template,
 not a production installation. Build both Dockerfiles, replace image names with
 immutable image digests, configure the Secret, and qualify inference on the target
-GPU/driver before enabling visual conversion. Nothing is deployed by this repo.
+GPU/driver before enabling visual conversion. The template expects the NVIDIA
+device plugin and nodes labeled `accelerator=nvidia` (or an adjusted selector).
+Each queue deployment serves one visual model; isolate queue databases when
+serving 500M and 2B concurrently. Nothing is deployed by this repo.
 
 ## Local CPU development
 
@@ -68,6 +71,9 @@ images proceed through rendering and visual parsing. A nonempty native PDF keeps
 its deterministic text and gets page previews. A PDF with a textless page routes through whole-document visual parsing in automatic mode; use `native` to retain deterministic extraction even for blank pages. Limits: 8 MiB input, 32 MiB
 service output, 200 pages, 24 million rendered pixels per page; Everruns additionally
 bounds a complete representation to 8 MiB. Oversized output fails explicitly.
+Raster preprocessing applies EXIF orientation and white transparency flattening,
+preserves TIFF pages, and rejects other animated images explicitly. PDF previews
+render page content without annotations or form widgets.
 Leases, heartbeats, bounded retry backoff, fenced completion and immutable per-page artifacts support
 restart/retry; no partial result is marked ready. Original bytes remain available.
 Raw per-page model output is retained beside the assembled representation.
@@ -91,7 +97,9 @@ The 500M profile uses fixed `fine_route=true`, not adaptive routing. On a GPU ho
 4. Enable Everruns only after this passes. Preserve the host record with the
    deployment release. No GPU-host result is claimed by the CPU test suite.
 
-Run `python -m unittest discover -s services/converter -v` after building the CLI.
+Run `just test-converter` to build the CLI, install pinned CPU dependencies in an
+isolated environment and test real rendering/conversion. The same suite can use
+`TEST_CONVERTER_DATABASE_URL` for PostgreSQL coverage.
 Parser acceptance checks XML safety and selected structural invariants, not the
 entire DocLang XSD/Schematron specification. Keep strict normative validation in
 a separately qualified ingest policy when required.

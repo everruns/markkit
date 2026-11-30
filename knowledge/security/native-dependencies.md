@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Native Dependencies
-description: Hayro provenance review and native code in core features, bindings and development tools.
+description: Hayro provenance review and native code in core features, bindings, conversion services and development tools.
 tags:
   - markkit
   - dependencies
@@ -136,3 +136,23 @@ requires notice reproduction, update `NOTICE` and the test.
 
 - [Format Support](../formats/format-support.md): OCR support and renderer limits.
 - [Threat Model](threat-model.md): untrusted-input budgets and host isolation.
+
+## Separate conversion runtime
+
+The optional [conversion service](../integrations/document-conversion.md) runs
+Python separately from the Rust library. Pinned dependencies live in
+[`services/converter/requirements.txt`](../../services/converter/requirements.txt).
+Pillow provides image decoding (MIT-CMU); pypdfium2 provides native PDFium rendering
+(wrapper BSD-3-Clause/Apache-2.0 plus bundled dependency notices). Psycopg's native
+PostgreSQL driver is LGPL-3.0-only. Installed wheel licenses remain in the service
+image, and the Dockerfile also retains Markkit's LICENSE/NOTICE.
+
+Rendering applies page/pixel limits before bitmap allocation and explicitly
+closes bitmap/page handles. Annotation/form drawing is disabled, matching native
+Markkit's page-content-only policy. Raster images apply EXIF orientation, flatten
+transparency onto white, and preserve every TIFF page; other animated formats
+fail explicitly. The converter tests exercise real Pillow and
+PDFium rendering, not a simulated renderer. These dependencies do not enter
+Markkit's Rust/default feature graph. GPU inference uses a separate image and the
+pinned [serving qualification contract](../../services/converter/README.md);
+CPU tests do not qualify a CUDA/GPU deployment.

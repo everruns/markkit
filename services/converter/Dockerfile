@@ -10,6 +10,7 @@ COPY services/converter/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt && useradd --uid 10001 --create-home converter
 COPY --from=native /source/target/release/markkit /usr/local/bin/markkit
 COPY services/converter/converter.py .
+COPY LICENSE NOTICE /usr/share/doc/markkit-converter/
 USER 10001
 EXPOSE 8090
 ENTRYPOINT ["python", "/app/converter.py"]

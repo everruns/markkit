@@ -117,11 +117,76 @@ class ConversionTests(unittest.TestCase):
         self.assertNotEqual(a["id"], other["id"])
         self.assertIsNone(self.db.get("org-b", a["id"]))
 
+    def test_real_cpu_image_and_pdf_preprocessing(self):
+        import io
+        from PIL import Image
+        import pypdfium2
+
+        png = io.BytesIO()
+        Image.new("RGB", (8, 8), "white").save(png, format="PNG")
+        pdf = io.BytesIO()
+        with pypdfium2.PdfDocument.new() as document:
+            page = document.new_page(72, 72)
+            page.close()
+            document.save(pdf)
+        for filename, data, dimensions in [
+            ("scan.png", png.getvalue(), (8, 8)),
+            ("scan.pdf", pdf.getvalue(), (144, 144)),
+        ]:
+            with self.subTest(filename=filename):
+                job = self.converter.submit("org-a", data, filename, mode="visual")
+                self.assertTrue(self.converter.work_once("cpu"))
+                row = self.db.get("org-a", job["id"])
+                self.assertEqual(row["pool"], "gpu", row["error"])
+                self.assertEqual(row["page_count"], 1)
+                with Image.open(
+                    io.BytesIO(self.store.get(row, "page-0.png"))
+                ) as rendered:
+                    self.assertEqual(rendered.size, dimensions)
+
+    def test_image_frames_orientation_and_transparency(self):
+        import io
+        from PIL import Image
+
+        transparent = io.BytesIO()
+        Image.new("RGBA", (8, 8), (255, 0, 0, 0)).save(transparent, format="PNG")
+        tiff = io.BytesIO()
+        Image.new("RGB", (4, 4), "white").save(
+            tiff,
+            format="TIFF",
+            save_all=True,
+            append_images=[Image.new("RGB", (4, 4), "black")],
+        )
+        photo = io.BytesIO()
+        exif = Image.Exif()
+        exif[274] = 6
+        Image.new("RGB", (3, 2), "white").save(photo, format="JPEG", exif=exif)
+        for filename, data, count, size in [
+            ("transparent.png", transparent.getvalue(), 1, (8, 8)),
+            ("stack.tiff", tiff.getvalue(), 2, (4, 4)),
+            ("rotated.jpg", photo.getvalue(), 1, (2, 3)),
+        ]:
+            with self.subTest(filename=filename):
+                job = self.converter.submit("org-a", data, filename, mode="visual")
+                self.converter.work_once("cpu")
+                row = self.db.get("org-a", job["id"])
+                self.assertEqual(row["pool"], "gpu", row["error"])
+                self.assertEqual(row["page_count"], count)
+                with Image.open(io.BytesIO(self.store.get(row, "page-0.png"))) as image:
+                    self.assertEqual(image.size, size)
+                    if filename == "transparent.png":
+                        self.assertEqual(image.getpixel((0, 0)), (255, 255, 255))
+                if count == 2:
+                    with Image.open(
+                        io.BytesIO(self.store.get(row, "page-1.png"))
+                    ) as image:
+                        self.assertEqual(image.getpixel((0, 0)), (0, 0, 0))
+
     def test_content_type_survives_the_service_boundary(self):
         job = self.converter.submit(
             "org-a",
             b"<h1>Title</h1><p>Visible body</p>",
-            "unknown",
+            "-report",
             content_type="text/html",
         )
         self.converter.work_once("cpu")
