@@ -146,12 +146,12 @@ let markkit = Markkit::builder()
     .limits(
         Limits::default()
             .max_input_size(10 << 20)  // 10 MiB in
-            .max_output_size(1 << 20)  // 1 MiB of Markdown out
+            .max_output_size(4 << 10)  // 4 KiB of Markdown out
             .timeout(Duration::from_secs(10)),
     )
     .build();
 
-match markkit.extract_html_sync(&"<p>word </p>".repeat(200_000)) {
+match markkit.extract_html_sync(&"<p>word </p>".repeat(2_000)) {
     Ok(md) => println!("{md}"),
     Err(err @ Error::ResourceLimit(_)) => {
         assert_eq!(err.limit_kind(), Some(LimitKind::MaxOutputSize));

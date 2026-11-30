@@ -393,3 +393,7 @@ MIT License. See [LICENSE](LICENSE). Third-party attributions, including data
 embedded by PDF rendering, are in [NOTICE](NOTICE). Optional OCR model weights
 fetched by `scripts/prepare_ocr_models.py` are separate CC-BY-SA 4.0 assets,
 never bundled. Report vulnerabilities privately per [SECURITY.md](SECURITY.md).
+
+### Structured documents and DocLang
+
+Enable `doclang` (included in `all_formats`) for native `.dclg` import. IR v3 retains the native vocabulary and Markkit-authored semantics. `markkit document input.dclg --output json|markdown|doclang` exposes structured conversion. See the [conversion service](services/converter/README.md) for durable jobs and optional GPU inference.

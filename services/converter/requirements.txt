@@ -1,0 +1,4 @@
+psycopg[binary]==3.3.9
+boto3==1.44.15
+Pillow==13.0.0
+pypdfium2==5.15.2

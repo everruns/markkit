@@ -404,6 +404,21 @@ impl Markkit {
         }
 
         match format {
+            Format::Doclang => {
+                #[cfg(feature = "doclang")]
+                {
+                    let xml = std::str::from_utf8(bytes)
+                        .map_err(|_| Error::Encoding("DocLang requires UTF-8".into()))?;
+                    let document = crate::doclang::parse(xml, &self.config.limits)?;
+                    Ok(ParsedDocument::new(document, format))
+                }
+                #[cfg(not(feature = "doclang"))]
+                {
+                    Err(Error::UnsupportedFormat(
+                        "DocLang requires the doclang feature".into(),
+                    ))
+                }
+            }
             Format::Html => self.parse_html_doc(bytes, budget),
             Format::Pdf => self.parse_pdf(bytes, budget),
             Format::Docx => self.parse_docx(bytes, budget),

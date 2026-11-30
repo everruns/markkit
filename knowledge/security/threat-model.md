@@ -649,3 +649,22 @@ shared renderer under `max_output_size` (`tests/registry.rs`).
 - [Security Model](security-model.md), the one-page summary of these threats
 - [Format Support](../formats/format-support.md), office-format and PDF limits referenced by T6 and T8
 - [Testing Strategy](../operations/testing.md), where the security suites live
+
+## DocLang and conversion boundary
+
+DocLang inputs and model predictions are untrusted XML. The bounded parser rejects
+DTDs, unknown entities, processing instructions, control characters, mismatched
+namespace identities and unsupported versions; selected geometry invariants are
+checked without inventing positions. Native custom vocabularies remain data.
+Markdown projection uses the existing renderer safety contract, and viewers must
+render inert elements rather than injecting XML/HTML. Tests live in `doclang.rs`
+(`rejects_dtd_bad_xml_and_budgets`, `namespace_identity_and_default_resolution`,
+`safe_markdown_and_literal_code`). This is not full normative schema validation.
+
+The optional [converter](../integrations/document-conversion.md) authenticates the
+platform and scopes every job/page read to a tenant. Write-once inputs and pages,
+source digests, fenced result publication, bounded subprocess deadlines and
+sanitized failure codes protect retries and downstream views. Its tests cover
+real native conversion, HTTP authorization, concurrent claims, lease expiry,
+cancellation, stale publication and inference truncation/redirect rejection.
+Inference endpoints are deployment-owned; credentials never follow redirects.

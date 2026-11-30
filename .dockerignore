@@ -1,0 +1,6 @@
+.git
+target
+.venv
+**/__pycache__
+artifacts
+*.sqlite

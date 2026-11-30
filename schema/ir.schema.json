@@ -37,6 +37,35 @@
       ],
       "type": "object"
     },
+    "Element": {
+      "properties": {
+        "attributes": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "children": {
+          "items": {
+            "$ref": "#/$defs/Node"
+          },
+          "type": "array"
+        },
+        "id": {
+          "description": "Representation-local, deterministic ID. It is not a source fact.",
+          "type": "string"
+        },
+        "name": {
+          "description": "Qualified vocabulary name. Namespace declarations remain in attributes.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "name",
+        "id"
+      ],
+      "type": "object"
+    },
     "ListItem": {
       "description": "A single item in a list.",
       "properties": {
@@ -62,6 +91,19 @@
     "Node": {
       "description": "A block-level or inline node in the document tree.",
       "oneOf": [
+        {
+          "additionalProperties": false,
+          "description": "Native structured document element. Keeps DocLang roles, mixed content,\nlayout, references and extension metadata without flattening them.",
+          "properties": {
+            "Element": {
+              "$ref": "#/$defs/Element"
+            }
+          },
+          "required": [
+            "Element"
+          ],
+          "type": "object"
+        },
         {
           "additionalProperties": false,
           "description": "Heading with level 1–6.",
@@ -744,7 +786,7 @@
   },
   "$id": "https://github.com/everruns/markkit/schema/ir.schema.json",
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "description": "markkit IR document, ir_version 2",
+  "description": "markkit IR document, ir_version 3",
   "properties": {
     "ir_version": {
       "default": 1,

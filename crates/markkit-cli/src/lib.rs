@@ -237,6 +237,20 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Commands {
+    /// Convert a local document into the complete structured Markkit representation.
+    Document {
+        /// Input file; omit to read stdin.
+        source: Option<std::path::PathBuf>,
+        /// Format hint for stdin input.
+        #[arg(long, default_value = "document.dclg")]
+        file_name: String,
+        #[arg(long)]
+        content_type: Option<String>,
+        #[arg(long, default_value = "json", value_parser = ["json", "markdown", "doclang"])]
+        output: String,
+        #[command(flatten)]
+        limits: LimitArgs,
+    },
     /// Extract markdown from a URL or file
     Extract {
         /// URL or file path to extract from (use "-" to read from stdin)
@@ -409,6 +423,61 @@ fn parse_secs(s: &str) -> Result<Duration, String> {
 
 async fn execute<H: CliHost>(cli: Cli, host: &H) -> Result<()> {
     match cli.command {
+        Commands::Document {
+            source,
+            file_name,
+            content_type,
+            output,
+            limits,
+        } => {
+            let limits = host.limits(limits.apply(Limits::default()));
+            let name = source
+                .as_ref()
+                .map(|p| p.to_string_lossy().into_owned())
+                .unwrap_or(file_name);
+            let bytes = match source {
+                Some(path) => host.read_file(&path).await?,
+                None => host.read_stdin().await?,
+            };
+            let parsed = Markkit::builder()
+                .limits(limits.clone())
+                .track_sources(true)
+                .pdf_layout(true)
+                .build()
+                .parse_document_sync(
+                    &bytes,
+                    markkit::DocumentHint {
+                        file_name: Some(&name),
+                        content_type: content_type.as_deref(),
+                    },
+                )?;
+            let projection = markkit::structured::projection_with_layout(
+                &parsed.document,
+                parsed.layout.as_ref(),
+            );
+            let markdown = projection.markdown;
+            let exported = markkit::doclang::export(&parsed.document, &limits)?;
+            let result = match output.as_str() {
+                "doclang" => exported.xml,
+                "markdown" => markdown,
+                _ => serde_json::to_string(&serde_json::json!({
+                    "document": parsed.document,
+                    "fragments": projection.fragments,
+                    "markdown": markdown,
+                    "doclang": exported.xml,
+                    "export_warnings": exported.warnings,
+                    "format": parsed.format,
+                    "title": parsed.title,
+                    "warnings": parsed.warnings,
+                    "layout": parsed.layout,
+                }))?,
+            };
+            anyhow::ensure!(
+                result.len() <= limits.max_output_size,
+                "Document output exceeds limit"
+            );
+            write_out(host, &result)?;
+        }
         Commands::Mcp {
             no_url,
             max_output_chars,

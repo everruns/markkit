@@ -54,6 +54,11 @@ test-one name:
 test-scripts:
     python3 -m unittest discover -s scripts/tests -p 'test_*.py'
 
+# Real native CLI, queue fencing, tenant isolation and authenticated HTTP.
+test-converter:
+    cargo build -p markkit-cli --no-default-features --features all_formats
+    python3 -m unittest discover -s services/converter -v
+
 # Regenerate schema/ir.schema.json from the IR types
 schema:
     MARKKIT_UPDATE_SCHEMA=1 cargo test -p markkit --features json-schema --lib ir::tests::committed_schema_is_current
@@ -171,7 +176,7 @@ vet:
 # ─── Release ────────────────────────────────────────────────
 
 # Pre-PR checklist
-pre-pr: fmt lint test check-okf test-scripts examples deny
+pre-pr: fmt lint test check-okf test-scripts test-converter examples deny
     @echo "All pre-PR checks passed"
 
 # Check current version

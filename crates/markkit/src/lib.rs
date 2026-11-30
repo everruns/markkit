@@ -161,6 +161,8 @@
 mod archive;
 pub mod config;
 mod csv;
+#[cfg(feature = "doclang")]
+pub mod doclang;
 #[cfg(feature = "docx")]
 mod docx;
 #[cfg(feature = "email-body")]
@@ -195,6 +197,7 @@ pub mod render;
 pub mod rules;
 #[cfg(feature = "spreadsheet")]
 mod spreadsheet;
+pub mod structured;
 mod text;
 #[cfg(feature = "tool")]
 pub mod tool;

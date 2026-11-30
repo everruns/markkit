@@ -76,6 +76,10 @@ jobs:
         run: cargo test --workspace
       - name: Run tests (all features)
         run: cargo test --workspace --all-features
+      - name: Durable converter CPU integration
+        run: |
+          cargo build -p markkit-cli --no-default-features --features all_formats
+          python3 -m unittest discover -s services/converter -v
       - name: Rust OCR model integration
         env:
           MARKKIT_OCR_MODEL_DIR: ${{ github.workspace }}/target/ocr-models
