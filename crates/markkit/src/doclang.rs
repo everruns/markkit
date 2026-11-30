@@ -129,7 +129,7 @@ pub fn parse(xml: &str, limits: &Limits) -> Result<Document> {
     }
     // Namespace-free Granite predictions are accepted. We declare the namespace
     // and the adapter-selected supported version on export, not a fabricated page.
-    validate(&root, false, &BTreeMap::new())?;
+    validate(&root, false, &mut vec![], &budget)?;
     if !root.name.contains(':') {
         root.attributes
             .entry("xmlns".into())
@@ -138,28 +138,40 @@ pub fn parse(xml: &str, limits: &Limits) -> Result<Document> {
     normalize(&mut root, false);
     Ok(Document::new(vec![Node::Element(root)]))
 }
-fn validate(e: &Element, custom: bool, inherited: &BTreeMap<String, String>) -> Result<()> {
-    let mut namespaces = inherited.clone();
-    for (name, uri) in &e.attributes {
-        if name == "xmlns" {
-            namespaces.insert(String::new(), uri.clone());
-        } else if let Some(prefix) = name.strip_prefix("xmlns:") {
-            namespaces.insert(prefix.into(), uri.clone());
-        }
-    }
+fn namespace<'a>(scopes: &[&'a BTreeMap<String, String>], prefix: &str) -> Option<&'a str> {
+    let key = if prefix.is_empty() {
+        "xmlns".into()
+    } else {
+        format!("xmlns:{prefix}")
+    };
+    scopes
+        .iter()
+        .rev()
+        .find_map(|scope| scope.get(&key).map(String::as_str))
+}
+fn validate<'a>(
+    e: &'a Element,
+    custom: bool,
+    scopes: &mut Vec<&'a BTreeMap<String, String>>,
+    budget: &Budget,
+) -> Result<()> {
+    budget.check_time()?;
+    // Borrow lexical scopes rather than copying an attacker-sized namespace map
+    // for every child. Lookup is bounded by the parser's nesting limit.
+    scopes.push(&e.attributes);
     let prefix = e.name.split_once(':').map(|(p, _)| p).unwrap_or("");
-    let namespace = namespaces.get(prefix).map(String::as_str);
+    let resolved = namespace(scopes, prefix);
     // Bare predictions are supported, but a bound foreign vocabulary must not
     // impersonate a standard element through its local name.
-    if (!prefix.is_empty() && namespace.is_none())
-        || (!custom && namespace.is_some_and(|v| v != NAMESPACE))
+    if (!prefix.is_empty() && resolved.is_none())
+        || (!custom && resolved.is_some_and(|v| v != NAMESPACE))
     {
         return Err(invalid());
     }
     for attribute in e.attributes.keys() {
         if let Some((prefix, _)) = attribute.split_once(':')
             && !matches!(prefix, "xml" | "xmlns")
-            && !namespaces.contains_key(prefix)
+            && namespace(scopes, prefix).is_none()
         {
             return Err(invalid());
         }
@@ -248,9 +260,10 @@ fn validate(e: &Element, custom: bool, inherited: &BTreeMap<String, String>) -> 
     }
     for n in &e.children {
         if let Node::Element(c) = n {
-            validate(c, extension, &namespaces)?;
+            validate(c, extension, scopes, budget)?;
         }
     }
+    scopes.pop();
     Ok(())
 }
 fn normalize(e: &mut Element, literal: bool) {
@@ -583,6 +596,26 @@ mod tests {
         assert!(md.contains("**world**"));
         assert!(md.contains("First"));
         assert!(!md.contains("Sales"));
+    }
+    #[test]
+    fn namespace_scopes_restore_and_validation_obeys_deadline() {
+        let xml = format!(
+            "<d:doclang xmlns:d='{NAMESPACE}'><d:text><d:custom><metadata xmlns:d='urn:custom'><d:record>metadata</d:record></metadata></d:custom>First</d:text><d:text>Second</d:text></d:doclang>"
+        );
+        let document = parse(&xml, &Limits::default()).unwrap();
+        assert!(
+            crate::structured::projection(&document)
+                .markdown
+                .contains("Second")
+        );
+        let Node::Element(root) = &document.nodes[0] else {
+            panic!("expected root")
+        };
+        let limits = Limits::default().timeout(std::time::Duration::ZERO);
+        assert!(matches!(
+            validate(root, false, &mut vec![], &Budget::new(&limits)),
+            Err(Error::ResourceLimit(_))
+        ));
     }
     #[test]
     fn no_synthetic_geometry() {

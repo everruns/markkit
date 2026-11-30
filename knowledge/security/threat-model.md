@@ -659,7 +659,7 @@ checked without inventing positions. Native custom vocabularies remain data.
 Markdown projection uses the existing renderer safety contract, and viewers must
 render inert elements rather than injecting XML/HTML. Tests live in `doclang.rs`
 (`rejects_dtd_bad_xml_and_budgets`, `namespace_identity_and_default_resolution`,
-`safe_markdown_and_literal_code`). This is not full normative schema validation.
+`safe_markdown_and_literal_code`). Namespace scopes are borrowed rather than copied for each element, and validation observes the same deadline as parsing. This is not full normative schema validation.
 
 The optional [converter](../integrations/document-conversion.md) authenticates the
 platform and scopes every job/page read to a tenant. Write-once inputs and pages,

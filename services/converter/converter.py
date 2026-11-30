@@ -435,6 +435,7 @@ class Converter:
         self.complete(job, result, config)
 
     def complete(self, job, result, config):
+        result.setdefault("page_count", job.get("page_count", 0))
         result.update(
             representation_id=job["id"],
             source_digest=config["source_digest"],
