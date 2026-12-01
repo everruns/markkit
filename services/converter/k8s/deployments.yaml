@@ -1,0 +1,118 @@
+# Build this image from the repository and replace its reference with your digest.
+# All roles share PostgreSQL and S3 configuration supplied by the Secret.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: document-converter-api
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: document-converter, role: api}
+  template:
+    metadata:
+      labels: {app: document-converter, role: api}
+    spec:
+      containers:
+        - name: api
+          image: markkit-converter:doclang-v3-rust-1
+          args: [api]
+          envFrom: [{secretRef: {name: document-converter}}]
+          ports: [{containerPort: 8090}]
+          resources:
+            requests: {cpu: 100m, memory: 128Mi}
+            limits: {cpu: '1', memory: 512Mi}
+          readinessProbe: {httpGet: {path: /health, port: 8090}}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: document-converter}
+spec:
+  selector: {app: document-converter, role: api}
+  ports: [{port: 8090, targetPort: 8090}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: document-converter-cpu}
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: document-converter, role: cpu}
+  template:
+    metadata:
+      labels: {app: document-converter, role: cpu}
+    spec:
+      containers:
+        - name: worker
+          image: markkit-converter:doclang-v3-rust-1
+          args: [cpu]
+          envFrom: [{secretRef: {name: document-converter}}]
+          resources:
+            requests: {cpu: '1', memory: 512Mi}
+            limits: {cpu: '2', memory: 2Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: document-converter-gpu-worker}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: document-converter, role: gpu-worker}
+  template:
+    metadata:
+      labels: {app: document-converter, role: gpu-worker}
+    spec:
+      containers:
+        - name: worker
+          image: markkit-converter:doclang-v3-rust-1
+          args: [gpu]
+          envFrom: [{secretRef: {name: document-converter}}]
+          env:
+            - {name: CONVERTER_VLM_URL, value: 'http://granite-docling:8000/v1'}
+          resources:
+            requests: {cpu: 250m, memory: 256Mi}
+            limits: {cpu: '1', memory: 1Gi}
+---
+# Inference alone reserves the GPU. Queue workers communicate with this endpoint;
+# increasing CPU conversion capacity does not reserve more GPU nodes.
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: granite-docling}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: granite-docling}
+  template:
+    metadata:
+      labels: {app: granite-docling}
+    spec:
+      nodeSelector: {accelerator: nvidia}
+      tolerations: [{key: nvidia.com/gpu, operator: Exists, effect: NoSchedule}]
+      containers:
+        - name: inference
+          image: markkit-granite:stack-v1
+          args:
+            - --model
+            - ibm-granite/granite-docling-v2-500m
+            - --revision
+            - b2c4996c32b9f2279bd4fd04f74804324792e016
+            - --model-impl
+            - transformers
+            - --max-model-len
+            - '32768'
+            - --max-num-seqs
+            - '16'
+            - --trust-request-mm-kwargs
+          env:
+            - name: VLLM_API_KEY
+              valueFrom: {secretKeyRef: {name: document-converter, key: CONVERTER_VLM_TOKEN}}
+          ports: [{containerPort: 8000}]
+          resources:
+            requests: {cpu: '2', memory: 8Gi, nvidia.com/gpu: '1'}
+            limits: {cpu: '8', memory: 24Gi, nvidia.com/gpu: '1'}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: granite-docling}
+spec:
+  selector: {app: granite-docling}
+  ports: [{port: 8000, targetPort: 8000}]

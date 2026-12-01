@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Native bounded DocLang import/export, structural fragments and the `markkit document` CLI. Separate Rust `markkit-converter` crate for the optional durable CPU/GPU conversion service with tenant-scoped jobs, immutable artifacts and pinned Granite Docling serving templates.
+
+### Changed
+
+- Replace the draft Python conversion service with Rust API/workers, SQLx queue, immutable object storage and bounded Rust image/Hayro preprocessing. Add opt-in `pdf-render`; keep external vLLM inference separately deployable. The Rust producer profile changes cached job identity.
+
+- **Breaking:** IR version 3 adds vocabulary-preserving structured elements. Existing authored nodes and source provenance remain available; DocLang exchange uses explicit Markkit extensions for additional semantics.
+
 ## [0.3.3] - 2026-11-25
 
 ### Fixed

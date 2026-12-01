@@ -170,6 +170,10 @@ impl MarkdownRenderer {
 
     fn render_node(&mut self, node: &Node, depth: usize) {
         match node {
+            Node::Element(element) => {
+                let nodes = crate::structured::project(element);
+                self.render_nodes(&nodes, depth);
+            }
             Node::Heading {
                 level, children, ..
             } => {
@@ -465,6 +469,11 @@ impl MarkdownRenderer {
     /// Render a single inline node.
     fn render_inline_node(&mut self, node: &Node) {
         match node {
+            Node::Element(element) => {
+                for node in crate::structured::project(element) {
+                    self.render_inline_node(&node);
+                }
+            }
             Node::Text(t) => {
                 let pos = if self.line_start {
                     Position::LineStart

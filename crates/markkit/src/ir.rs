@@ -3,7 +3,7 @@
 //! All parsers convert their input into this IR, and all renderers
 //! consume it. This decouples input formats from output formats.
 //!
-//! Decisions (IR v2, see `knowledge/foundations/ir.md`):
+//! Decisions (IR v3, see `knowledge/foundations/ir.md`):
 //! - [`Document::ir_version`] is serialized so JSON consumers can detect shape
 //!   changes; bump [`IR_VERSION`] on any breaking change to serialized form.
 //! - [`Node`] is `#[non_exhaustive]`: new node kinds are additive, so matches
@@ -20,8 +20,8 @@ use serde::{Deserialize, Serialize};
 ///
 /// v1: initial IR (implicit, no version field). v2: footnotes, definition
 /// lists, task lists, figures, math, table cells with alignment and spans,
-/// per-block provenance.
-pub const IR_VERSION: u32 = 2;
+/// per-block provenance. v3: vocabulary-preserving structured elements.
+pub const IR_VERSION: u32 = 3;
 
 /// A parsed document.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -80,6 +80,9 @@ impl Document {
 #[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 #[non_exhaustive]
 pub enum Node {
+    /// Native structured document element. Keeps DocLang roles, mixed content,
+    /// layout, references and extension metadata without flattening them.
+    Element(crate::structured::Element),
     /// Heading with level 1–6.
     Heading {
         level: u8,
@@ -182,6 +185,9 @@ pub enum Node {
 impl Node {
     /// True for block-level nodes (headings, paragraphs, lists, tables, ...).
     pub fn is_block(&self) -> bool {
+        if let Node::Element(element) = self {
+            return element.is_block();
+        }
         matches!(
             self,
             Node::Heading { .. }
@@ -224,6 +230,7 @@ impl Node {
     /// figure captions). Leaves have none.
     pub fn for_each_child_list(&mut self, f: &mut dyn FnMut(&mut Vec<Node>)) {
         match self {
+            Node::Element(element) => f(&mut element.children),
             Node::Heading { children, .. }
             | Node::Paragraph { children, .. }
             | Node::BlockQuote { children, .. }
@@ -265,6 +272,7 @@ impl Node {
     /// Read-only [`Node::for_each_child_list`].
     pub fn for_each_child_list_ref(&self, f: &mut dyn FnMut(&Vec<Node>)) {
         match self {
+            Node::Element(element) => f(&element.children),
             Node::Heading { children, .. }
             | Node::Paragraph { children, .. }
             | Node::BlockQuote { children, .. }
@@ -623,7 +631,7 @@ mod tests {
             source: None,
         }]);
         let json = serde_json::to_string(&doc).unwrap();
-        assert!(json.starts_with(r#"{"ir_version":2,"#), "{json}");
+        assert!(json.starts_with(r#"{"ir_version":3,"#), "{json}");
         assert!(!json.contains("colspan"), "{json}");
         assert!(!json.contains("alignments"), "{json}");
     }

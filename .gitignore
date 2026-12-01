@@ -46,3 +46,6 @@ crates/markkit-js/*.tgz
 
 # mira saved eval runs (see mira.toml)
 crates/markkit-eval/results/*/
+
+__pycache__/
+*.pyc

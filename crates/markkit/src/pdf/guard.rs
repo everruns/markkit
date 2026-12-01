@@ -99,7 +99,10 @@ pub(crate) fn prescan(
     prescan_inner(bytes, stream_cap, total_cap, false)
 }
 
-#[cfg(all(feature = "pdf-ocr", not(target_arch = "wasm32")))]
+#[cfg(all(
+    any(feature = "pdf-ocr", feature = "pdf-render"),
+    not(target_arch = "wasm32")
+))]
 pub(crate) fn preflight_render(
     bytes: &[u8],
     stream_cap: usize,
@@ -134,7 +137,7 @@ fn prescan_inner(
         };
         // Enabling the renderer unifies hayro-syntax's image feature. Do not
         // accept declared object/xref streams with image codecs.
-        #[cfg(feature = "pdf-ocr")]
+        #[cfg(any(feature = "pdf-ocr", feature = "pdf-render"))]
         if chain.contains(&Kind::Image)
             && (direct_name(dict, b"/Subtype").as_deref() != Some(b"Image".as_slice())
                 || find_key(dict, b"/N").is_some()
@@ -813,7 +816,7 @@ mod tests {
         ));
     }
 
-    #[cfg(feature = "pdf-ocr")]
+    #[cfg(any(feature = "pdf-ocr", feature = "pdf-render"))]
     #[test]
     fn image_codec_cannot_be_used_as_structural_stream() {
         assert!(matches!(
@@ -826,7 +829,10 @@ mod tests {
         ));
     }
 
-    #[cfg(all(feature = "pdf-ocr", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        any(feature = "pdf-ocr", feature = "pdf-render"),
+        not(target_arch = "wasm32")
+    ))]
     #[test]
     fn render_preflight_bounds_images_and_refuses_unbounded_codecs() {
         let stream = |dict: &str, data: &[u8]| {
@@ -886,7 +892,10 @@ mod tests {
         assert_eq!(jpx_pixels(&boxed), Some(20000));
         code[24..28].copy_from_slice(&u32::MAX.to_be_bytes());
         assert_eq!(jpx_pixels(&code), (u32::MAX as usize).checked_mul(200));
-        #[cfg(all(feature = "pdf-ocr", not(target_arch = "wasm32")))]
+        #[cfg(all(
+            any(feature = "pdf-ocr", feature = "pdf-render"),
+            not(target_arch = "wasm32")
+        ))]
         {
             let mut stream =
                 b"1 0 obj << /Subtype /Image /Width 10 /Height 10 /Filter /JPXDecode >>\nstream\n"
@@ -902,7 +911,10 @@ mod tests {
         assert_eq!(jpx_pixels(&code), None);
         assert_eq!(jpx_pixels(b"\x00\x00\x00\x01jp2c"), None);
     }
-    #[cfg(all(feature = "pdf-ocr", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        any(feature = "pdf-ocr", feature = "pdf-render"),
+        not(target_arch = "wasm32")
+    ))]
     #[test]
     fn sequential_image_working_buffers_are_not_charged_as_retained_bytes() {
         let image = b"1 0 obj << /Subtype /Image /Width 10 /Height 10 /Filter /DCTDecode >>\nstream\nx\nendstream\nendobj\n";
@@ -940,7 +952,10 @@ mod tests {
         assert_eq!(filter_chain(b"<< /Filter /Fl /Fil#74er /AHx >>"), Err(()));
     }
 
-    #[cfg(all(feature = "pdf-ocr", not(target_arch = "wasm32")))]
+    #[cfg(all(
+        any(feature = "pdf-ocr", feature = "pdf-render"),
+        not(target_arch = "wasm32")
+    ))]
     #[test]
     fn escaped_image_names_and_dimensions_are_preflighted() {
         let bytes = b"1 0 obj << /Sub#74ype /Ima#67e /W#69dth 999999999 /Height 999999999 >>\nstream\nx\nendstream";

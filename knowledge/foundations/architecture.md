@@ -52,11 +52,23 @@ are trusted embedder code; the first error aborts and is returned as is
 | Crate | Purpose |
 |-------|---------|
 | `markkit` | Core library – parsing, conversion, API |
+| `markkit-converter` | Optional Rust conversion API, durable CPU/GPU workers; separate executable and image |
 | `markkit-cli` | Command-line tool; also the `markkit_cli` library (see below) |
 | `markkit-bench` | Benchmark harness, results committed in `results/` |
 | `markkit-eval` | Extraction-quality eval study (mira) |
 | `markkit-python` | Python bindings (PyO3) |
 | `markkit-js` | Node.js bindings (NAPI-RS) |
+
+### Optional conversion service
+
+`markkit-converter` owns its HTTP API, SQLx PostgreSQL/SQLite queue, immutable
+object_store S3/filesystem artifacts and CPU/GPU workers in Rust. Untrusted native
+parsing and image/PDF preprocessing run in a killable copy of its own executable.
+The library's optional `pdf-render` feature exposes bounded Hayro rasterization
+without enabling OCR. Conversion orchestration stays outside the library's
+network-free default dependency graph. vLLM is a separate upstream inference
+server; no owned Python service is part of this architecture. Deployment is opt-in.
+See [Document conversion service](../integrations/document-conversion.md).
 
 ### Embeddable CLI
 

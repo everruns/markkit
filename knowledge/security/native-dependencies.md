@@ -1,7 +1,7 @@
 ---
 type: Architecture
 title: Native Dependencies
-description: Hayro provenance review and native code in core features, bindings and development tools.
+description: Hayro provenance review and native code in core features, bindings, conversion services and development tools.
 tags:
   - markkit
   - dependencies
@@ -31,7 +31,7 @@ from names. This is a public ownership/location review, not a supply-chain audit
 Use the registry release and committed lockfile. The [0.9 release](https://github.com/LaurenzV/hayro/releases/tag/hayro-v0.9.0)
 removes the SIMD opt-out: this review accepts its mandatory Rust SIMD paths,
 including `fearless_simd`, `pic-scale` and `vello_cpu`. This supersedes the
-0.8 decision to disable optional SIMD. Rendering remains behind `pdf-ocr`,
+0.8 decision to disable optional SIMD. Rendering remains behind `pdf-ocr` or the optional `pdf-render` API,
 with existing page/pixel/stream budgets and cooperative deadlines; it is not
 a process isolation boundary. `RenderContent::PAGE` explicitly excludes
 annotations, preserving the prior behavior. New render settings use upstream
@@ -136,3 +136,26 @@ requires notice reproduction, update `NOTICE` and the test.
 
 - [Format Support](../formats/format-support.md): OCR support and renderer limits.
 - [Threat Model](threat-model.md): untrusted-input budgets and host isolation.
+
+## Separate conversion runtime
+
+The optional [conversion service](../integrations/document-conversion.md) is the
+Rust crate `markkit-converter`. Axum owns HTTP; SQLx uses PostgreSQL or local
+SQLite; object_store uses S3 or local filesystem. Rust image 0.25 decodes
+PNG/JPEG/TIFF/WebP, and the core's optional `pdf-render` uses the already reviewed
+Hayro stack. Exact dependencies/checksums are locked in the workspace Cargo.lock;
+there are no Pillow/PDFium wheels or Psycopg runtime requirements.
+
+Rendering checks page/pixel/decoded-stream bounds before raster allocation and
+rejects unbounded image codecs, including JBIG2/CCITT. Annotation/form drawing is
+disabled. Images apply EXIF orientation, white transparency flattening and every
+TIFF page; other animations fail. Parsing/rendering run in a killable Rust child
+with a hard deadline, in addition to library checks. CPU worker/container memory
+limits remain necessary because third-party decoder calls are not interruptible
+in-process. Tests exercise real Rust image and Hayro rendering, queue fencing,
+authentication, cancellation and subprocess deadlines. Core default feature
+isolation remains enforced. The service image retains Markkit LICENSE/NOTICE.
+
+GPU inference remains the upstream vLLM/Transformers ML runtime in a separate
+image, governed by the pinned [serving qualification contract](../../services/converter/README.md).
+CPU/mock-provider tests do not qualify a CUDA/GPU deployment.

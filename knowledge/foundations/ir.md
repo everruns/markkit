@@ -26,7 +26,7 @@ Top-level container.
 ```rust
 #[non_exhaustive]
 struct Document {
-    ir_version: u32,   // IR_VERSION (2) when built by markkit; 1 if absent in JSON
+    ir_version: u32,   // IR_VERSION (3) when built by markkit; 1 if absent in JSON
     nodes: Vec<Node>,
 }
 ```
@@ -47,6 +47,30 @@ Methods: `new(Vec<Node>)` (sets `ir_version = IR_VERSION`), `is_empty() -> bool`
   `DefinitionItem::new`).
 - `Node::is_block()` / `Node::is_inline()` classify nodes; parsers and the
   renderer use them instead of local lists.
+
+### Native DocLang vocabulary (v3)
+
+`Node::Element` retains qualified names, namespace attributes, mixed content and
+representation-local deterministic element IDs. DocLang 0.9/0.10 import/export
+is optional (`doclang` feature). The IR remains a superset: authored Markkit
+nodes keep their existing semantic and source fields. Native interchange does
+not require invented page coordinates. Links, lists, tables, geometry, metadata
+and extensions survive a native round trip; Markdown is a safe derived view.
+
+DocLang exports of authored nodes use the versioned Markkit namespace for source
+paths, sheet/A1 references, link titles and semantics without a standard mapping.
+List/table extensions retain exact authored JSON alongside native structure.
+Consumers that discard extensions receive an explicitly lossy projection.
+The parser checks XML safety, namespace identity, budgets and selected structural
+invariants; it is not a full XSD/Schematron validator. See
+[Conversion service](../integrations/document-conversion.md).
+
+`structured::projection` defines canonical Markdown and UTF-8 byte ranges tied
+to elements; `projection_with_layout` adds producer-supplied PDF block bounds.
+Missing geometry stays absent. IDs are local to an immutable representation,
+not stable identities across re-extraction or source facts. Printed captions and
+cross-reference labels remain searchable content; opaque thread IDs never replace
+the author's visible labels.
 
 ### Node
 
@@ -89,7 +113,7 @@ All block variants except `ThematicBreak` also carry `source` (see Provenance).
 
 `ParsedDocument::layout` / `Extraction::layout` optionally hold `layout::PdfLayout`
 when `pdf_layout(true)` is enabled. This is source geometry, not part of `Document`
-or its schema: IR_VERSION remains 2. Layout has its own `version` (1), with pages
+or its schema: layout remains independently versioned. Layout has its own `version` (1), with pages
 source spans/words in drawing order, and blocks/lines/table cells in reading order.
 `(page, span.id)` identifies a source run deterministically. IR `Source.page` +
 `Source.layout_block` link to the page-local semantic block ID. Source geometry

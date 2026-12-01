@@ -113,6 +113,7 @@
 //! | `html` | yes | HTML / XHTML |
 //! | `pdf` | | PDF text, reading order, columns and tables (pure Rust); encrypted PDFs are rejected |
 //! | `pdf-ocr` | | OCR of textless PDF pages: Hayro rendering + installed Tesseract |
+//! | `pdf-render` | | Bounded native PDF page rasterization with Hayro |
 //! | `pdf-ocr-ocrs` | | Rust OCR backend with caller-supplied local ONNX models |
 //! | `docx` | | Word `.docx` |
 //! | `pptx` | | PowerPoint `.pptx`, one section per slide |
@@ -161,6 +162,8 @@
 mod archive;
 pub mod config;
 mod csv;
+#[cfg(feature = "doclang")]
+pub mod doclang;
 #[cfg(feature = "docx")]
 mod docx;
 #[cfg(feature = "email-body")]
@@ -188,6 +191,8 @@ mod odt;
 mod ooxml;
 #[cfg(feature = "pdf")]
 mod pdf;
+#[cfg(all(feature = "pdf-render", not(target_arch = "wasm32")))]
+pub use pdf::raster::{PdfRasterOptions, RasterPage, rasterize_pdf};
 #[cfg(feature = "pptx")]
 mod pptx;
 pub mod registry;
@@ -195,6 +200,7 @@ pub mod render;
 pub mod rules;
 #[cfg(feature = "spreadsheet")]
 mod spreadsheet;
+pub mod structured;
 mod text;
 #[cfg(feature = "tool")]
 pub mod tool;

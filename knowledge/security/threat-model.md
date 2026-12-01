@@ -23,6 +23,20 @@ tags:
 | Configuration | `MarkkitBuilder` methods | Trusted (caller-controlled) |
 | CSS selectors | `include_selector()`, `exclude_selector()` | Semi-trusted (caller-provided) |
 
+## Optional converter boundary
+
+The separate Rust `markkit-converter` crate treats source files and model output
+as untrusted. `tests/converter.rs` covers tenant-authenticated HTTP before body
+buffering, write-once artifacts, parallel claims, expired leases, cancellation,
+fenced final publication, safe diagnostics, model truncation/redirect/revision
+mismatch, TIFF cycles and real PDF raster input/page/pixel/stream/deadline caps.
+The `pdf-render` feature uses the same `guard::preflight_render` as OCR, including
+`render_preflight_bounds_images_and_refuses_unbounded_codecs`; enabling rendering
+must not bypass decoded-stream budgets. Its library deadline is cooperative;
+service calls add a killable Rust subprocess deadline. Container memory limits
+and ingress policy remain host responsibilities. See
+[Document conversion service](../integrations/document-conversion.md).
+
 ## Threat Categories
 
 ### T1: Injection via Extracted Content
@@ -649,3 +663,22 @@ shared renderer under `max_output_size` (`tests/registry.rs`).
 - [Security Model](security-model.md), the one-page summary of these threats
 - [Format Support](../formats/format-support.md), office-format and PDF limits referenced by T6 and T8
 - [Testing Strategy](../operations/testing.md), where the security suites live
+
+## DocLang and conversion boundary
+
+DocLang inputs and model predictions are untrusted XML. The bounded parser rejects
+DTDs, unknown entities, processing instructions, control characters, mismatched
+namespace identities and unsupported versions; selected geometry invariants are
+checked without inventing positions. Native custom vocabularies remain data.
+Markdown projection uses the existing renderer safety contract, and viewers must
+render inert elements rather than injecting XML/HTML. Tests live in `doclang.rs`
+(`rejects_dtd_bad_xml_and_budgets`, `namespace_identity_and_default_resolution`,
+`safe_markdown_and_literal_code`). Namespace scopes are borrowed rather than copied for each element, and validation observes the same deadline as parsing. This is not full normative schema validation.
+
+The optional [converter](../integrations/document-conversion.md) authenticates the
+platform and scopes every job/page read to a tenant. Write-once inputs and pages,
+source digests, fenced result publication, bounded subprocess deadlines and
+sanitized failure codes protect retries and downstream views. Its tests cover
+real native conversion, HTTP authorization, concurrent claims, lease expiry,
+cancellation, stale publication and inference truncation/redirect rejection.
+Inference endpoints are deployment-owned; credentials never follow redirects.

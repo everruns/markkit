@@ -14,6 +14,8 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "lowercase")]
 #[non_exhaustive]
 pub enum Format {
+    /// DocLang XML document (.dclg).
+    Doclang,
     Html,
     Pdf,
     /// Office Open XML word processing (`.docx`, `.docm`, `.dotx`).
@@ -93,6 +95,7 @@ impl Format {
     /// Short lowercase name (`"docx"`, `"xlsx"`, …).
     pub fn as_str(&self) -> &'static str {
         match self {
+            Format::Doclang => "doclang",
             Format::Html => "html",
             Format::Pdf => "pdf",
             Format::Docx => "docx",
@@ -164,6 +167,7 @@ impl Format {
     /// Detect format from a file extension (without the dot).
     pub fn from_extension(ext: &str) -> Self {
         match ext.to_lowercase().as_str() {
+            "dclg" => Format::Doclang,
             "html" | "htm" | "xhtml" => Format::Html,
             "pdf" => Format::Pdf,
             "docx" | "docm" | "dotx" | "dotm" => Format::Docx,

@@ -41,6 +41,12 @@ tags:
 Office fixtures are generated in code (`tests/common`), not committed binaries, so
 each security test states exactly which bytes it feeds the parser.
 
+`just test-converter` builds the real native CLI, installs pinned CPU runtime
+dependencies in an isolated environment and runs the service suite with real
+image/PDF preprocessing. Set `TEST_CONVERTER_DATABASE_URL` for the same suite against a
+throwaway PostgreSQL schema; default mode uses isolated SQLite. Transport tests
+use an explicit model test server; they do not qualify actual GPU inference.
+
 ## Test Categories
 
 - **Unit**: detection, element conversion, builder, error paths
@@ -89,6 +95,15 @@ RAYON_NUM_THREADS=1 cargo test --release -p markkit --features pdf-ocr-ocrs
 --test pdf_ocr -- --include-ignored` runs model and helper-backed fixtures.
 CI explicitly runs the ocrs recognition fixture after pinned model setup; ordinary
 all-feature tests cover missing/invalid/oversized models and backend selection.
+
+## Optional Rust converter
+
+`just test-converter` runs `cargo test --locked -p markkit-converter`: the actual
+Rust helper binary, real Hayro PDF previews, image orientation/alpha/multipage
+TIFF, HTTP tenant boundaries, SQLite contention/restart/lease fencing and model
+wire failures. Model fixtures are local HTTP stubs; they do not qualify GPU
+inference. CI also explicitly runs the ignored `postgres_durable_queue_contract`
+against disposable PostgreSQL 17 via `TEST_CONVERTER_DATABASE_URL`.
 
 ## See also
 

@@ -93,6 +93,7 @@ just pre-pr        # Pre-PR checks
 | Crate | Purpose |
 |-------|---------|
 | `markkit` | Core extraction library (HTML, DOCX, spreadsheets) |
+| `markkit-converter` | Optional Rust conversion API and durable CPU/GPU queue workers; external inference only |
 | `markkit-cli` | `markkit` CLI |
 | `markkit-bench` | Benchmark harness: ops/s, throughput, allocations; results committed |
 | `markkit-eval` | Extraction-quality eval, mira study (`just eval`) |
