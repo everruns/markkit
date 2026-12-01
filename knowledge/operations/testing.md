@@ -96,6 +96,15 @@ RAYON_NUM_THREADS=1 cargo test --release -p markkit --features pdf-ocr-ocrs
 CI explicitly runs the ocrs recognition fixture after pinned model setup; ordinary
 all-feature tests cover missing/invalid/oversized models and backend selection.
 
+## Optional Rust converter
+
+`just test-converter` runs `cargo test --locked -p markkit-converter`: the actual
+Rust helper binary, real Hayro PDF previews, image orientation/alpha/multipage
+TIFF, HTTP tenant boundaries, SQLite contention/restart/lease fencing and model
+wire failures. Model fixtures are local HTTP stubs; they do not qualify GPU
+inference. CI also explicitly runs the ignored `postgres_durable_queue_contract`
+against disposable PostgreSQL 17 via `TEST_CONVERTER_DATABASE_URL`.
+
 ## See also
 
 - [Threat Model](../security/threat-model.md), threat-to-test map

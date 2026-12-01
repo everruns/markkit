@@ -1,5 +1,9 @@
 # Markkit Knowledge Update Log
 
+## 2026-12-01
+
+- [Document conversion service](integrations/document-conversion.md): replace the draft Python control plane with a separate Rust `markkit-converter` crate and container; API, durable workers, SQLx/object_store persistence and bounded image/Hayro preprocessing are Rust. Optional `pdf-render` stays outside core defaults. Update [Architecture](foundations/architecture.md), [Native Dependencies](security/native-dependencies.md), [Threat Model](security/threat-model.md), tests and deployment docs. External vLLM still requires GPU-host qualification.
+
 ## 2026-11-30
 
 - [IR](foundations/ir.md): version 3 preserves native DocLang vocabulary and authored extensions; structural projections carry exact byte ranges.

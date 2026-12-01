@@ -23,6 +23,20 @@ tags:
 | Configuration | `MarkkitBuilder` methods | Trusted (caller-controlled) |
 | CSS selectors | `include_selector()`, `exclude_selector()` | Semi-trusted (caller-provided) |
 
+## Optional converter boundary
+
+The separate Rust `markkit-converter` crate treats source files and model output
+as untrusted. `tests/converter.rs` covers tenant-authenticated HTTP before body
+buffering, write-once artifacts, parallel claims, expired leases, cancellation,
+fenced final publication, safe diagnostics, model truncation/redirect/revision
+mismatch, TIFF cycles and real PDF raster input/page/pixel/stream/deadline caps.
+The `pdf-render` feature uses the same `guard::preflight_render` as OCR, including
+`render_preflight_bounds_images_and_refuses_unbounded_codecs`; enabling rendering
+must not bypass decoded-stream budgets. Its library deadline is cooperative;
+service calls add a killable Rust subprocess deadline. Container memory limits
+and ingress policy remain host responsibilities. See
+[Document conversion service](../integrations/document-conversion.md).
+
 ## Threat Categories
 
 ### T1: Injection via Extracted Content

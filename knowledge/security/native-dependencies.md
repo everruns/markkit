@@ -31,7 +31,7 @@ from names. This is a public ownership/location review, not a supply-chain audit
 Use the registry release and committed lockfile. The [0.9 release](https://github.com/LaurenzV/hayro/releases/tag/hayro-v0.9.0)
 removes the SIMD opt-out: this review accepts its mandatory Rust SIMD paths,
 including `fearless_simd`, `pic-scale` and `vello_cpu`. This supersedes the
-0.8 decision to disable optional SIMD. Rendering remains behind `pdf-ocr`,
+0.8 decision to disable optional SIMD. Rendering remains behind `pdf-ocr` or the optional `pdf-render` API,
 with existing page/pixel/stream budgets and cooperative deadlines; it is not
 a process isolation boundary. `RenderContent::PAGE` explicitly excludes
 annotations, preserving the prior behavior. New render settings use upstream
@@ -139,20 +139,23 @@ requires notice reproduction, update `NOTICE` and the test.
 
 ## Separate conversion runtime
 
-The optional [conversion service](../integrations/document-conversion.md) runs
-Python separately from the Rust library. Pinned dependencies live in
-[`services/converter/requirements.txt`](../../services/converter/requirements.txt).
-Pillow provides image decoding (MIT-CMU); pypdfium2 provides native PDFium rendering
-(wrapper BSD-3-Clause/Apache-2.0 plus bundled dependency notices). Psycopg's native
-PostgreSQL driver is LGPL-3.0-only. Installed wheel licenses remain in the service
-image, and the Dockerfile also retains Markkit's LICENSE/NOTICE.
+The optional [conversion service](../integrations/document-conversion.md) is the
+Rust crate `markkit-converter`. Axum owns HTTP; SQLx uses PostgreSQL or local
+SQLite; object_store uses S3 or local filesystem. Rust image 0.25 decodes
+PNG/JPEG/TIFF/WebP, and the core's optional `pdf-render` uses the already reviewed
+Hayro stack. Exact dependencies/checksums are locked in the workspace Cargo.lock;
+there are no Pillow/PDFium wheels or Psycopg runtime requirements.
 
-Rendering applies page/pixel limits before bitmap allocation and explicitly
-closes bitmap/page handles. Annotation/form drawing is disabled, matching native
-Markkit's page-content-only policy. Raster images apply EXIF orientation, flatten
-transparency onto white, and preserve every TIFF page; other animated formats
-fail explicitly. The converter tests exercise real Pillow and
-PDFium rendering, not a simulated renderer. These dependencies do not enter
-Markkit's Rust/default feature graph. GPU inference uses a separate image and the
-pinned [serving qualification contract](../../services/converter/README.md);
-CPU tests do not qualify a CUDA/GPU deployment.
+Rendering checks page/pixel/decoded-stream bounds before raster allocation and
+rejects unbounded image codecs, including JBIG2/CCITT. Annotation/form drawing is
+disabled. Images apply EXIF orientation, white transparency flattening and every
+TIFF page; other animations fail. Parsing/rendering run in a killable Rust child
+with a hard deadline, in addition to library checks. CPU worker/container memory
+limits remain necessary because third-party decoder calls are not interruptible
+in-process. Tests exercise real Rust image and Hayro rendering, queue fencing,
+authentication, cancellation and subprocess deadlines. Core default feature
+isolation remains enforced. The service image retains Markkit LICENSE/NOTICE.
+
+GPU inference remains the upstream vLLM/Transformers ML runtime in a separate
+image, governed by the pinned [serving qualification contract](../../services/converter/README.md).
+CPU/mock-provider tests do not qualify a CUDA/GPU deployment.
