@@ -1,10 +1,20 @@
 {
-  "profile": "markkit-ir-3/granite-v2/1",
+  "profile": "markkit-ir-3/granite-v2/rust-1",
   "transformers": "5.24.1",
   "vllm": "0.34.0",
   "models": {
-    "500m": {"id": "ibm-granite/granite-docling-v2-500m", "revision": "b2c4996c32b9f2279bd4fd04f74804324792e016", "fine_route": true},
-    "2b": {"id": "ibm-granite/granite-docling-v2-2b", "revision": "a1b4c952511c391036c850cf755bded552734f4d"}
+    "500m": {
+      "id": "ibm-granite/granite-docling-v2-500m",
+      "revision": "b2c4996c32b9f2279bd4fd04f74804324792e016",
+      "fine_route": true
+    },
+    "2b": {
+      "id": "ibm-granite/granite-docling-v2-2b",
+      "revision": "a1b4c952511c391036c850cf755bded552734f4d"
+    }
   },
-  "qualification": {"cpu": "real Markkit CLI integration tests", "gpu": "requires GPU-host smoke verification before enabling"}
+  "qualification": {
+    "cpu": "Rust executable, image/Hayro rendering and durable queue integration tests",
+    "gpu": "requires GPU-host smoke verification before enabling"
+  }
 }

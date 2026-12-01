@@ -14,7 +14,7 @@ spec:
     spec:
       containers:
         - name: api
-          image: markkit-converter:doclang-v3
+          image: markkit-converter:doclang-v3-rust-1
           args: [api]
           envFrom: [{secretRef: {name: document-converter}}]
           ports: [{containerPort: 8090}]
@@ -43,7 +43,7 @@ spec:
     spec:
       containers:
         - name: worker
-          image: markkit-converter:doclang-v3
+          image: markkit-converter:doclang-v3-rust-1
           args: [cpu]
           envFrom: [{secretRef: {name: document-converter}}]
           resources:
@@ -63,7 +63,7 @@ spec:
     spec:
       containers:
         - name: worker
-          image: markkit-converter:doclang-v3
+          image: markkit-converter:doclang-v3-rust-1
           args: [gpu]
           envFrom: [{secretRef: {name: document-converter}}]
           env:

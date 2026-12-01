@@ -1,5 +1,7 @@
 # Document conversion service
 
+`markkit-converter` is a separate Rust workspace crate (`crates/markkit-converter`).
+Its API, durable queue workers, parsing bridge and page preprocessing are Rust.
 Markkit is the document model and deterministic parser. This optional service
 adds durable conversion jobs and Granite Docling visual parsing. Typed/schema
 extraction is a separate downstream operation.
@@ -22,21 +24,30 @@ serving 500M and 2B concurrently. Nothing is deployed by this repo.
 
 ## Local CPU development
 
-Build the CLI from this checkout, install the Python requirements in a virtual
-environment, then use a shared absolute SQLite path and storage directory:
+Build the Rust executable, then use a shared absolute SQLite path and storage directory:
 
 ```sh
-cargo build -p markkit-cli --no-default-features --features all_formats
-python3 -m venv .venv
-.venv/bin/pip install -r services/converter/requirements.txt
+cargo build --locked -p markkit-converter
 export CONVERTER_DATABASE_URL=sqlite:///tmp/markkit-conversions.sqlite
 export CONVERTER_STORAGE_ROOT=/tmp/markkit-conversions
-export MARKKIT_BIN="$PWD/target/debug/markkit"
 export CONVERTER_TOKEN=local-development-only
-.venv/bin/python services/converter/converter.py api
+target/debug/markkit-converter api
 # Another terminal with the same environment:
-.venv/bin/python services/converter/converter.py cpu
+target/debug/markkit-converter cpu
 ```
+
+Build the service container from the repository root with
+`docker build -f services/converter/Dockerfile --build-arg MARKKIT_REVISION=$(git rev-parse HEAD) -t markkit-converter:local .`.
+Run that same image with `api`, `cpu` or `gpu` arguments; share database/object-store
+settings between roles. Local SQLite/filesystem containers also need the same
+writable `/data` volume and paths below `/data`, owned by UID 10001. This image
+contains no Python runtime. The separately deployed upstream vLLM inference image
+uses its own ML runtime; it does not own our API, jobs or storage.
+
+The service is opt-in: ordinary Markkit library/CLI use and Everruns' default
+native conversion do not start it or require PostgreSQL, S3 or a GPU. The Dockerfile
+and Kubernetes manifests are explicit deployment templates, not an automatic
+Compose/Helm installation.
 
 `POST /v1/conversions` accepts `content_base64`, `file_name`, `mode`
 (`native`, `visual`, `auto`), `model` (`500m`, `2b`) and optional `content_type`. Authenticated requests
@@ -73,7 +84,14 @@ service output, 200 pages, 24 million rendered pixels per page; Everruns additio
 bounds a complete representation to 8 MiB. Oversized output fails explicitly.
 Raster preprocessing applies EXIF orientation and white transparency flattening,
 preserves TIFF pages, and rejects other animated images explicitly. PDF previews
-render page content without annotations or form widgets.
+render page content without annotations or form widgets using Rust Hayro, behind
+`pdf-render`. Its decoded-stream preflight rejects unsupported/unbounded codecs
+(including JBIG2 and CCITT), rather than bypassing resource limits. Rust `image`
+handles PNG/JPEG/TIFF/WebP; other formats fail explicitly. Parsing/rendering run in
+a killable Rust helper process with a 100-second hard deadline. The Rust producer
+profile `markkit-ir-3/granite-v2/rust-1` gives changed preprocessing a new job identity;
+old ready jobs remain readable, but pending jobs from another producer must be
+resubmitted. Assembled model DocLang is also capped at 8 MiB.
 Leases, heartbeats, bounded retry backoff, fenced completion and immutable per-page artifacts support
 restart/retry; no partial result is marked ready. Original bytes remain available.
 Raw per-page model output is retained beside the assembled representation.
@@ -97,9 +115,10 @@ The 500M profile uses fixed `fine_route=true`, not adaptive routing. On a GPU ho
 4. Enable Everruns only after this passes. Preserve the host record with the
    deployment release. No GPU-host result is claimed by the CPU test suite.
 
-Run `just test-converter` to build the CLI, install pinned CPU dependencies in an
-isolated environment and test real rendering/conversion. The same suite can use
-`TEST_CONVERTER_DATABASE_URL` for PostgreSQL coverage.
+Run `just test-converter` for the Rust HTTP/queue/native/image/PDF regression suite.
+For a disposable PostgreSQL database, run
+`TEST_CONVERTER_DATABASE_URL=postgres://... cargo test -p markkit-converter postgres_durable_queue_contract -- --ignored`.
+CI explicitly runs that database contract with PostgreSQL 17.
 Parser acceptance checks XML safety and selected structural invariants, not the
 entire DocLang XSD/Schematron specification. Keep strict normative validation in
 a separately qualified ingest policy when required.

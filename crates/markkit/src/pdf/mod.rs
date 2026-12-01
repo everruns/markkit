@@ -23,6 +23,8 @@ pub(crate) mod guard;
 mod layout;
 #[cfg(all(feature = "pdf-ocr", not(target_arch = "wasm32")))]
 mod ocr;
+#[cfg(all(feature = "pdf-render", not(target_arch = "wasm32")))]
+pub mod raster;
 mod tags;
 
 use std::collections::HashMap;

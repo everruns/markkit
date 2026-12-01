@@ -51,7 +51,8 @@ One engine, every runtime:
 |---|---|---|
 | HTML / XHTML | `html` (default) | Nav, header, footer, scripts, styles, forms stripped; optional main-content detection |
 | PDF | `pdf` | Text layer, reading order, columns, ruled and borderless tables, optional [layout geometry](docs/pdf.md) |
-| PDF OCR | `pdf-ocr` | Textless pages via installed Tesseract; optional Rust `ocrs` backend |
+| PDF OCR | `pdf-render` | No | Bounded Rust Hayro page rasterization without OCR |
+| `pdf-ocr` | Textless pages via installed Tesseract; optional Rust `ocrs` backend |
 | DOCX | `docx` | Headings, lists, tables, links, emphasis, footnotes |
 | PPTX, PPTM, PPSX | `pptx` | One section per slide: titles, bullets, tables, links, speaker notes |
 | XLSX, XLSM, XLSB, XLS, ODS | `spreadsheet` | One Markdown table per sheet; hidden sheets skipped |
@@ -396,4 +397,4 @@ never bundled. Report vulnerabilities privately per [SECURITY.md](SECURITY.md).
 
 ### Structured documents and DocLang
 
-Enable `doclang` (included in `all_formats`) for native `.dclg` import. IR v3 retains the native vocabulary and Markkit-authored semantics. `markkit document input.dclg --output json|markdown|doclang` exposes structured conversion. See the [conversion service](services/converter/README.md) for durable jobs and optional GPU inference.
+Enable `doclang` (included in `all_formats`) for native `.dclg` import. IR v3 retains the native vocabulary and Markkit-authored semantics. `markkit document input.dclg --output json|markdown|doclang` exposes structured conversion. See the separate Rust [`markkit-converter` crate](services/converter/README.md) for optional durable jobs, CPU page rendering and external GPU inference.
