@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-03
+
+### Security
+
+- Require `calamine` 0.39 to fix a denial of service when parsing crafted
+  `.xls`, `.xlsb` and `.ods` spreadsheets (RUSTSEC-2026-0628).
+
 ## [0.3.3] - 2026-11-25
 
 ### Fixed
