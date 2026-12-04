@@ -28,6 +28,10 @@ long nightly runs that find what generators miss. See
   lockfile: nightly-only, never built by `cargo build --workspace`.
 - **Inputs capped at 64 KiB** (`MAX_INPUT`): resource limits are tested
   deterministically in `document_security.rs`; big inputs only slow the fuzzer.
+- **`render_ir` runs without a sanitizer.** It exercises only markkit's safe
+  Rust renderer and the oracle. Under ASan its RSS grew steadily past the 2 GB
+  libFuzzer limit (live heap under 100 MB; flat ~40 MB unsanitised), failing
+  the nightly job with spurious OOMs. Parser targets keep ASan.
 - **Fix panics before the dependency sees the input.** `catch_unwind` in
   `extract.rs` only helps where panics unwind (not the WASM build or
   `panic = "abort"` embedders), and libFuzzer reports caught panics anyway. A
@@ -94,4 +98,6 @@ the Actions cache; crashes upload as `fuzz-crashes-<target>` artifacts.
   cbExtRst, empty CONTINUE), MERGECELLS; u16/u32 underflow in MULRK and
   DIMENSIONS; dozens of unchecked reads in the formula decompiler (formula
   tokens are now neutralised); records after embedded chart substreams escaped
-  the pre-scan.
+  the pre-scan. On calamine 0.39 a STRING (cached formula text) record lands
+  at the last FORMULA cell, (0, 0) before any; the pre-scan did not count it,
+  so one far cell plus an orphan STRING allocated a ~1 GB grid (OOM, Dec 2026).

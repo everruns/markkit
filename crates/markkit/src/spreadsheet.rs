@@ -976,6 +976,8 @@ fn scan_biff_sheet(sheet: &[u8], mut neutralise: impl FnMut(usize)) -> Result<u6
     // their EOF; the first BOF belongs to the sheet itself.
     let mut seen_bof = false;
     let mut depth = 0usize;
+    // calamine places STRING (0x0207) at the last FORMULA cell, (0, 0) before any.
+    let mut fmla_pos = (0u32, 0u32);
     for (at, typ, data) in records_at(sheet) {
         if depth > 0 {
             match typ {
@@ -1034,9 +1036,12 @@ fn scan_biff_sheet(sheet: &[u8], mut neutralise: impl FnMut(usize)) -> Result<u6
                     neutralise(at + 20);
                 }
                 if let (Some(r), Some(c)) = (read_u16(data, 0), read_u16(data, 2)) {
-                    see(r.into(), c.into());
+                    fmla_pos = (r.into(), c.into());
+                    see(fmla_pos.0, fmla_pos.1);
                 }
             }
+            // STRING: cached formula text, a cell at `fmla_pos`.
+            0x0207 => see(fmla_pos.0, fmla_pos.1),
             // MERGECELLS: count, then count × 8-byte ranges (unchecked in calamine).
             0x00E5 => {
                 let n = read_u16(data, 0).unwrap_or(0) as usize;

@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- Count cached formula-text (STRING) records in the XLS grid pre-scan. A
+  crafted `.xls` with one distant cell and an orphan STRING record could make
+  calamine allocate about 1 GB despite `max_spreadsheet_cells`.
+
 ### Changed
 
 - Refresh locked Rust dependencies to their latest compatible releases (53

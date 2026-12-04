@@ -63,7 +63,13 @@ jobs:
           seeds=()
           [ -d "fuzz/seeds/$TARGET" ] && seeds+=("fuzz/seeds/$TARGET")
           [ "$TARGET" = html ] && seeds+=(tests/fixtures/html)
-          cargo +nightly fuzz run -O "$TARGET" "fuzz/corpus/$TARGET" "${seeds[@]}" -- \
+          # render_ir drives only markkit's renderer (no unsafe code, no C
+          # deps): under ASan its RSS climbs past libFuzzer's 2 GB limit from
+          # allocator retention alone (live heap < 100 MB), so it runs
+          # unsanitised. The S17 oracle and the RSS limit still apply.
+          sanitizer=address
+          [ "$TARGET" = render_ir ] && sanitizer=none
+          cargo +nightly fuzz run -O -s "$sanitizer" "$TARGET" "fuzz/corpus/$TARGET" "${seeds[@]}" -- \
             -max_total_time="$DURATION_INPUT" -max_len=65536 -print_final_stats=1
       - name: Upload crashes
         if: failure()
