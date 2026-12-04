@@ -334,6 +334,7 @@ malformed packages, truncated archives):
   `archive_entry_count_capped`, `xlsx_zip_bomb_sheet_rejected`,
   `xlsx_bomb_in_unreferenced_entry_rejected`, `max_input_size_honoured_for_office_documents`
 - `xls_huge_dimensions_rejected`, `xls_far_apart_cells_rejected`,
+  `xls_string_record_position_counts_toward_grid`,
   `xls_inverted_dimensions_rejected_not_panicking`, `xls_bad_sheet_offset_rejected`,
   `xls_truncated_records_rejected_before_calamine`, `xls_records_after_embedded_substream_scanned`,
   `xls_malformed_formula_tokens_neutralised`, `xls_truncated_formula_record_rejected`,

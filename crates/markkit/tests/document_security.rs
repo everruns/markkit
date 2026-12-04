@@ -235,6 +235,41 @@ fn xls_huge_dimensions_rejected() {
     );
 }
 
+/// calamine places a STRING (0x0207, cached formula text) record at the last
+/// FORMULA position, (0, 0) when none came first. Found by the `xls_biff` fuzz
+/// target: one far NUMBER cell plus an orphan STRING allocated a 1 GB grid.
+#[cfg(feature = "spreadsheet")]
+#[test]
+fn xls_string_record_position_counts_toward_grid() {
+    let far = || vec![XlsCell::Num(60_000, 250, 1.0)];
+    // XLUnicodeString: cch = 1, flags = 0 (compressed), "z".
+    let string = vec![1, 0, 0, b'z'];
+    let m = Markkit::builder().max_spreadsheet_cells(1_000_000).build();
+    let err = m
+        .extract_document_sync(
+            &xls_with_records_cells(&[], &[(0x0207, string.clone())], far()),
+            DocumentHint::default(),
+        )
+        .unwrap_err();
+    assert_eq!(
+        err.limit_kind(),
+        Some(LimitKind::MaxSpreadsheetCells),
+        "{err:?}"
+    );
+    // After a FORMULA the STRING lands on the formula's cell: no grid growth.
+    let mut formula = vec![0u8; 22];
+    formula[..2].copy_from_slice(&60_000u16.to_le_bytes());
+    formula[2..4].copy_from_slice(&249u16.to_le_bytes());
+    formula[6..14].copy_from_slice(&[0, 0, 0, 0, 0, 0, 0xFF, 0xFF]); // string result
+    let out = m
+        .extract_document_sync(
+            &xls_with_records_cells(&[], &[(0x0006, formula), (0x0207, string)], far()),
+            DocumentHint::default(),
+        )
+        .unwrap();
+    assert!(out.markdown.contains('z'), "{}", out.markdown);
+}
+
 #[cfg(feature = "spreadsheet")]
 #[test]
 fn xls_far_apart_cells_rejected() {
@@ -292,6 +327,16 @@ type Records = Vec<(u16, Vec<u8>)>;
 /// BOF and the sheet BOF (BOUNDSHEET offset patched).
 #[cfg(feature = "spreadsheet")]
 fn xls_with_records(globals: &[(u16, Vec<u8>)], sheet: &[(u16, Vec<u8>)]) -> Vec<u8> {
+    xls_with_records_cells(globals, sheet, vec![XlsCell::Num(0, 0, 1.0)])
+}
+
+/// [`xls_with_records`] over a sheet holding `cells`.
+#[cfg(feature = "spreadsheet")]
+fn xls_with_records_cells(
+    globals: &[(u16, Vec<u8>)],
+    sheet: &[(u16, Vec<u8>)],
+    cells: Vec<XlsCell>,
+) -> Vec<u8> {
     let enc = |recs: &[(u16, Vec<u8>)]| {
         let mut out = Vec::new();
         for (typ, data) in recs {
@@ -304,7 +349,7 @@ fn xls_with_records(globals: &[(u16, Vec<u8>)], sheet: &[(u16, Vec<u8>)]) -> Vec
     let mut stream = biff8_workbook(&[XlsSheet {
         name: "S",
         dims: None,
-        cells: vec![XlsCell::Num(0, 0, 1.0)],
+        cells,
     }]);
     // BOF record = 4-byte header + 16 bytes.
     let g = enc(globals);
