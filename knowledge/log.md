@@ -2,9 +2,9 @@
 
 ## 2026-12-04
 
-- [Threat Model](security/threat-model.md) T6b/S10: XLS pre-scan counts STRING (0x0207) records at the last FORMULA position, matching calamine 0.39; nightly `xls_biff` found a ~1 GB grid. [Fuzzing](security/fuzzing.md): `render_ir` runs without ASan (spurious RSS OOMs from allocator retention).
+- [Threat Model](security/threat-model.md) T6b/S10: XLS pre-scan counts STRING (0x0207) records at the last FORMULA position, matching calamine 0.39; nightly `xls_biff` found a ~1 GB grid. [Fuzzing](security/fuzzing.md): `render_ir` runs without ASan (spurious RSS OOMs from allocator retention). Dropped the Dependabot fuzz-lockfile entry (cannot resolve the path dependency); maintenance refreshes it by hand.
 
-- [Maintenance](operations/maintenance.md) pass: lockfiles refreshed (workspace and fuzz); all direct Rust dependencies already on latest majors. Tooling: Node 26 LTS in CI/publish, maturin 1.16, okf-lint 0.2.0, markdown-it-py 4.3. Dependabot now also covers the fuzz lockfile, the Node binding's npm tooling and the hash-pinned benchmark pip requirements, and ignores `dtolnay/rust-toolchain` (refs are toolchain names; it proposed an unreleased 1.120.0).
+- [Maintenance](operations/maintenance.md) pass: lockfiles refreshed (workspace and fuzz); all direct Rust dependencies already on latest majors. Tooling: Node 26 LTS in CI/publish, maturin 1.16, okf-lint 0.2.0, markdown-it-py 4.3. Dependabot now also covers the Node binding's npm tooling and the hash-pinned benchmark pip requirements, and ignores `dtolnay/rust-toolchain` (refs are toolchain names; it proposed an unreleased 1.120.0).
 
 ## 2026-11-26
 

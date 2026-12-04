@@ -35,6 +35,8 @@ Preserve security contracts; never weaken limits, tests, or audit policy to ship
 - Direct dependencies at latest versions, including major upgrades: bump
   `[workspace.dependencies]`, build, test, fix API changes
 - `cargo update` after bumps; `Cargo.lock` is tracked and audited
+- `cargo update` in `crates/markkit/fuzz` too: its separate lockfile is outside
+  Dependabot (the updater cannot resolve its path dependency on `markkit`)
 - `cargo audit` and `cargo deny check` clean; every `deny.toml` ignore still
   needed and still justified
 - `cargo tree --duplicates` reviewed; no unused dependencies
@@ -145,7 +147,8 @@ Dependency pass on user request ("bump even major versions"): every direct Rust
 dependency was already on its newest major; `cargo update` refreshed 53 locked
 crates (fuzz workspace: 29). Tooling bumps: Node 24 → 26 LTS, npm fallback
 11.21.3, maturin 1.16.0, okf-lint 0.2.0 (bundle still conforms), markdown-it-py
-4.3.0. Dependabot extended to the fuzz lockfile, npm and pip; dependabot PR #93
+4.3.0. Dependabot extended to npm and pip (a fuzz-lockfile entry failed: the
+updater cannot resolve the path dependency, so it was removed); dependabot PR #93
 (`dtolnay/rust-toolchain` 1.96.0 → unreleased 1.120.0) closed and that action
 ignored. Workflow credential audit clean. Nightly fuzz had been red: `xls_biff`
 found a 1 GB allocation (calamine 0.39 places STRING records at the last FORMULA
