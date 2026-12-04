@@ -4,7 +4,7 @@
 set dotenv-load := false
 
 # Keep in lockstep with the okf-lint step in .github/workflows/ci.yml
-okf_lint_version := "0.1.1"
+okf_lint_version := "0.2.0"
 okf_lint_max_line_length := "10000"
 
 # Default recipe: list all available commands

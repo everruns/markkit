@@ -13,7 +13,6 @@ categories.workspace = true
 description = "Extract clean markdown from any format – HTML, PDF, DOCX, and more"
 readme = "../../README.md"
 documentation = "https://docs.rs/markkit"
-homepage = "https://github.com/everruns/markkit"
 
 # docs.rs documents every public API, with "Available on crate feature ..."
 # badges (doc_cfg, nightly-only, so gated on the `docsrs` cfg docs.rs sets).

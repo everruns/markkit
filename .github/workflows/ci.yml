@@ -38,7 +38,7 @@ jobs:
       # check_okf.py enforces bundle-local conventions it does not cover.
       # Keep the version and --max-line-length in lockstep with the justfile.
       - name: Install okf-lint
-        run: cargo install okf-lint --version 0.1.1 --locked
+        run: cargo install okf-lint --version 0.2.0 --locked
       - name: Check knowledge bundle (OKF)
         run: |
           python3 scripts/check_okf.py knowledge
@@ -145,7 +145,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v7
         with:
-          node-version: "24.22.1"
+          node-version: "26.14.0"
       - name: Check core for wasm32 (no warnings)
         run: cargo check -p markkit --no-default-features --features html,docx,spreadsheet,markdown,tool --target wasm32-unknown-unknown
       - name: Install wasm-bindgen-cli (matches Cargo.lock)

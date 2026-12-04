@@ -139,6 +139,19 @@ majors applied, `deny.toml` ignores and unused license allowances dropped;
 `cargo audit` reports nothing, `cargo deny` one duplicate (`syn` 1/2, proc-macro
 ecosystem split).
 
+### 2026-12-04
+
+Dependency pass on user request ("bump even major versions"): every direct Rust
+dependency was already on its newest major; `cargo update` refreshed 53 locked
+crates (fuzz workspace: 29). Tooling bumps: Node 24 → 26 LTS, npm fallback
+11.21.3, maturin 1.16.0, okf-lint 0.2.0 (bundle still conforms), markdown-it-py
+4.3.0. Dependabot extended to the fuzz lockfile, npm and pip; dependabot PR #93
+(`dtolnay/rust-toolchain` 1.96.0 → unreleased 1.120.0) closed and that action
+ignored. Workflow credential audit clean. Nightly fuzz had been red: `xls_biff`
+found a 1 GB allocation (calamine 0.39 places STRING records at the last FORMULA
+cell, which the pre-scan did not count), fixed in its own PR; `render_ir` OOMs
+were sanitizer allocator growth (flat 40 MB without ASan), not markkit memory.
+
 ## See also
 
 - [Release Process](release-process.md), what follows a pre-release pass
