@@ -27,7 +27,7 @@ npm install @everruns/markkit
 The package ships a prebuilt native addon for **Linux x64 (glibc)**. macOS,
 Windows, ARM64 and musl are not published yet; for those, or for browsers and
 edge runtimes, use [`@everruns/markkit-wasm`](https://www.npmjs.com/package/@everruns/markkit-wasm).
-CI verifies a clean install and extraction on Node.js 24.
+CI verifies a clean install and extraction on Node.js 26.
 
 ## Quick start
 

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Refresh locked Rust dependencies to their latest compatible releases (53
+  crates, including clap 4.6.10, zip 9.9, mail-parser 1.0.4, napi 3.16.3,
+  rustls 0.23.48 and hyper 1.13). Every direct dependency was already on its
+  newest major version.
+- Node.js bindings are built and smoke-tested on Node.js 26 (current LTS).
+
 ## [0.3.4] - 2026-12-03
 
 ### Security

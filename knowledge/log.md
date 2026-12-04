@@ -1,5 +1,9 @@
 # Markkit Knowledge Update Log
 
+## 2026-12-04
+
+- [Maintenance](operations/maintenance.md) pass: lockfiles refreshed (workspace and fuzz); all direct Rust dependencies already on latest majors. Tooling: Node 26 LTS in CI/publish, maturin 1.16, okf-lint 0.2.0, markdown-it-py 4.3. Dependabot now also covers the fuzz lockfile, the Node binding's npm tooling and the hash-pinned benchmark pip requirements, and ignores `dtolnay/rust-toolchain` (refs are toolchain names; it proposed an unreleased 1.120.0).
+
 ## 2026-11-26
 
 - Split decoded email body views into `email-body`, preserving `email` as the full EML feature; add a Rust 1.96 compatibility and dependency-isolation gate.

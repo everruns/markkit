@@ -12,6 +12,18 @@ updates:
         patterns:
           - "*"
 
+  # Fuzz workspace (separate Cargo.lock)
+  - package-ecosystem: "cargo"
+    directory: "/crates/markkit/fuzz"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      fuzz-dependencies:
+        patterns:
+          - "*"
+
   # GitHub Actions
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -21,5 +33,34 @@ updates:
       prefix: "chore(ci)"
     groups:
       github-actions:
+        patterns:
+          - "*"
+    ignore:
+      # Refs are toolchain names (@stable, @nightly, @1.96.0 for the
+      # email-body compatibility floor), not action releases; dependabot
+      # proposes unreleased toolchains (e.g. 1.120.0, PR #93).
+      - dependency-name: "dtolnay/rust-toolchain"
+
+  # Node.js binding dev tooling (@napi-rs/cli)
+  - package-ecosystem: "npm"
+    directory: "/crates/markkit-js"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      npm-dependencies:
+        patterns:
+          - "*"
+
+  # Hash-pinned Python scorer deps for public benchmarks
+  - package-ecosystem: "pip"
+    directory: "/scripts/public_benchmarks"
+    schedule:
+      interval: "weekly"
+    commit-message:
+      prefix: "chore(deps)"
+    groups:
+      python-dependencies:
         patterns:
           - "*"
