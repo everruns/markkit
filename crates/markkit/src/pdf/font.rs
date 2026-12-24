@@ -7,9 +7,15 @@
 //! no reliable Unicode mapping; their text is dropped and reported via the
 //! `pdf_unmapped_font` warning instead of emitting CID garbage.
 //!
+//! How many bytes form a code is decided by the font, never by `ToUnicode`
+//! (ISO 32000-1, 9.4.3 and 9.7.6.2): one byte in simple fonts, the codespace of the
+//! `/Encoding` CMap in composite fonts. Producers get the `ToUnicode` codespace
+//! wrong in both directions, so it only counts if the encoding does not tell.
+//!
 //! CMap `bfrange`s are kept as ranges (never expanded) and looked up by binary
 //! search, so a `<0000> <FFFFFFFF>` range costs nothing.
 
+use std::cmp::Reverse;
 use std::collections::HashMap;
 
 use hayro_syntax::object::{Array, Dict, Name, Object, Stream};
@@ -29,6 +35,8 @@ pub(crate) struct Font {
     cmap: Option<CMap>,
     simple: Option<Vec<Option<String>>>,
     composite: bool,
+    /// Splits strings of composite fonts into codes; unused for simple fonts.
+    codespace: Vec<CodeRange>,
     first_char: u32,
     widths: Vec<f32>,
     cid_widths: Vec<(u32, u32, f32)>,
@@ -54,6 +62,7 @@ impl Font {
             cmap,
             simple: None,
             composite,
+            codespace: Vec::new(),
             first_char: 0,
             widths: Vec::new(),
             cid_widths: Vec::new(),
@@ -67,6 +76,12 @@ impl Font {
         };
 
         if composite {
+            font.codespace = encoding_codespace(dict, cap);
+            if font.codespace.is_empty()
+                && let Some(cmap) = &font.cmap
+            {
+                font.codespace = cmap.codespace.clone();
+            }
             let desc = dict
                 .get::<Array<'_>>(b"DescendantFonts")
                 .and_then(|a| a.iter::<Dict<'_>>().next());
@@ -106,6 +121,7 @@ impl Font {
             cmap: None,
             simple: Some(to_strings(base_table(BaseEncoding::WinAnsi))),
             composite: false,
+            codespace: Vec::new(),
             first_char: 0,
             widths: Vec::new(),
             cid_widths: Vec::new(),
@@ -142,21 +158,11 @@ impl Font {
     }
 
     fn code_len(&self, rest: &[u8]) -> usize {
-        if let Some(cmap) = &self.cmap
-            && !cmap.codespace.is_empty()
-        {
-            for len in 1..=4.min(rest.len()) {
-                let v = rest[..len].iter().fold(0u32, |a, &b| (a << 8) | b as u32);
-                if cmap
-                    .codespace
-                    .iter()
-                    .any(|&(l, lo, hi)| l as usize == len && (lo..=hi).contains(&v))
-                {
-                    return len;
-                }
-            }
+        if self.composite {
+            code_len(&self.codespace, rest)
+        } else {
+            1
         }
-        if self.composite { 2.min(rest.len()) } else { 1 }
     }
 
     fn width(&self, code: u32) -> f32 {
@@ -189,6 +195,52 @@ pub(crate) fn decode_stream(s: &Stream<'_>, cap: usize) -> Option<Vec<u8>> {
         return None;
     }
     guard::decode(&chain, &s.raw_data(), cap).ok()
+}
+
+// ─── Codespaces ─────────────────────────────────────────────────────
+
+/// (code length in bytes, first code, last code). A code is inside if each of
+/// its bytes is between the bytes of the two at the same position.
+type CodeRange = (u8, u32, u32);
+
+/// Every code of a string is compared to all ranges, so their number multiplies
+/// the time of a hostile file. Seven is the most seen in a real one.
+const MAX_CODESPACE_RANGES: usize = 16;
+
+/// Length of the next code. If no range contains it, the range that matches the
+/// most leading bytes decides, then the shortest one (ISO 32000-1, 9.7.6.3).
+fn code_len(codespace: &[CodeRange], rest: &[u8]) -> usize {
+    codespace
+        .iter()
+        .map(|&(len, lo, hi)| {
+            let len = usize::from(len);
+            let (lo, hi) = (lo.to_be_bytes(), hi.to_be_bytes());
+            let matched = rest
+                .iter()
+                .zip(lo[4 - len..].iter().zip(&hi[4 - len..]))
+                .take_while(|&(b, (lo, hi))| (lo..=hi).contains(&b))
+                .count();
+            (matched == len, matched, Reverse(len))
+        })
+        .max()
+        .map_or(2, |(_, _, Reverse(len))| len)
+        .min(rest.len())
+}
+
+/// Codespace of a composite font's `/Encoding`; empty if missing or unknown.
+/// Of the predefined CMaps only Identity is known: fonts with another one and
+/// a `ToUnicode` map did not occur in about 2,600 PDFs.
+fn encoding_codespace(dict: &Dict<'_>, cap: usize) -> Vec<CodeRange> {
+    if let Some(name) = dict.get::<Name<'_>>(b"Encoding") {
+        return match name.as_str() {
+            "Identity-H" | "Identity-V" => vec![(2, 0, 0xFFFF)],
+            _ => Vec::new(),
+        };
+    }
+    dict.get::<Stream<'_>>(b"Encoding")
+        .and_then(|s| decode_stream(&s, cap))
+        .map(|d| CMap::parse(&d).codespace)
+        .unwrap_or_default()
 }
 
 /// `/W` array: `c [w1 w2 ...]` and `c_first c_last w` forms, sorted by start.
@@ -226,11 +278,11 @@ fn parse_cid_widths(w: &Array<'_>) -> Vec<(u32, u32, f32)> {
     out
 }
 
-// ─── ToUnicode CMap ─────────────────────────────────────────────────
+// ─── CMaps (ToUnicode, embedded encodings) ──────────────────────────
 
 #[derive(Default)]
 struct CMap {
-    codespace: Vec<(u8, u32, u32)>,
+    codespace: Vec<CodeRange>,
     chars: HashMap<u32, String>,
     /// (lo, hi, dst): dst is the UTF-16 for `lo` (last unit incremented), or an
     /// explicit per-code array.
@@ -342,7 +394,10 @@ impl CMap {
                 Tok::Word(b"begincodespacerange") => {
                     i += 1;
                     while let (Some(lo), Some(hi)) = (hex(toks.get(i)), hex(toks.get(i + 1))) {
-                        if (1..=4).contains(&lo.len()) {
+                        if (1..=4).contains(&lo.len())
+                            && lo.len() == hi.len()
+                            && cmap.codespace.len() < MAX_CODESPACE_RANGES
+                        {
                             cmap.codespace.push((lo.len() as u8, be(&lo), be(&hi)));
                         }
                         i += 2;
@@ -884,6 +939,60 @@ mod tests {
         assert_eq!(cmap.lookup(0x11).as_deref(), Some("b"));
         assert_eq!(cmap.lookup(0x21).as_deref(), Some("😀"));
         assert_eq!(cmap.lookup(0x13), None);
+    }
+
+    /// Codespace of the CMap 90ms-RKSJ-H (Shift-JIS).
+    const SJIS: &[CodeRange] = &[
+        (1, 0x00, 0x80),
+        (2, 0x8140, 0x9FFC),
+        (1, 0xA0, 0xDF),
+        (2, 0xE040, 0xFCFC),
+    ];
+
+    #[test]
+    fn code_length_from_codespace() {
+        assert_eq!(code_len(SJIS, b"A\x82\xA0"), 1);
+        assert_eq!(code_len(SJIS, b"\x82\xA0A"), 2);
+        assert_eq!(code_len(SJIS, b"\xB1\x82\xA0"), 1);
+        let utf16 = &[
+            (2, 0x0000, 0xD7FF),
+            (4, 0xD800_DC00, 0xDBFF_DFFF),
+            (2, 0xE000, 0xFFFF),
+        ];
+        assert_eq!(code_len(utf16, b"\x30\x42\x30\x44"), 2);
+        assert_eq!(code_len(utf16, b"\xD8\x40\xDC\x0B"), 4);
+    }
+
+    #[test]
+    fn code_length_of_invalid_codes() {
+        // The best partial match decides, then the shortest range.
+        assert_eq!(code_len(SJIS, b"\x81\x20A"), 2);
+        assert_eq!(code_len(SJIS, b"\xFFAA"), 1);
+        assert_eq!(code_len(&[(2, 0x0100, 0x01FF)], b"\x05\x05\x05"), 2);
+        // Never longer than the string, never zero.
+        assert_eq!(code_len(SJIS, b"\x81"), 1);
+        assert_eq!(code_len(&[(2, 0, 0xFFFF)], b"A"), 1);
+        assert_eq!(code_len(&[], b"ABC"), 2);
+    }
+
+    #[test]
+    fn malformed_codespace_ranges_are_ignored() {
+        let cmap = CMap::parse(
+            b"begincodespacerange <00> <FFFF> <0000000000> <FFFFFFFFFF> <> <> <20> <7E>",
+        );
+        assert_eq!(cmap.codespace, vec![(1, 0x20, 0x7E)]);
+    }
+
+    #[test]
+    fn codespace_ranges_are_capped() {
+        // The limit is per CMap, not per block.
+        let block = "begincodespacerange <61616100> <61616160> endcodespacerange ";
+        let ranges = |n| CMap::parse(block.repeat(n).as_bytes()).codespace.len();
+        assert_eq!(ranges(16), 16);
+        assert_eq!(ranges(17), 16);
+        assert_eq!(ranges(10_000), 16);
+        let one_block = format!("begincodespacerange {}", "<00> <FF> ".repeat(10_000));
+        assert_eq!(CMap::parse(one_block.as_bytes()).codespace.len(), 16);
     }
 
     #[test]

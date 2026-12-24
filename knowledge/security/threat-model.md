@@ -426,7 +426,7 @@ decompression or content amplification, crashing the parser, or hiding text.
   ASCIIHex and ASCII85 decoders, measuring every stage. Over `max_pdf_stream_size`
   (64 MiB) for one stream or `max_pdf_decoded_size` (256 MiB) in total →
   `Error::ResourceLimit`.
-- Streams markkit interprets (page content, form XObjects, ToUnicode CMaps) are decoded
+- Streams markkit interprets (page content, form XObjects, ToUnicode and encoding CMaps) are decoded
   with the same bounded decoders, never hayro's `decoded()`.
 - Refused instead of trusted: an indirect or repeated `/Filter` (`Error::PdfExtract`),
   and encrypted files (`/Encrypt` key; the scan would only see ciphertext) →
@@ -447,6 +447,7 @@ decompression or content amplification, crashing the parser, or hiding text.
   10 000 times in `/Contents`, exhausts it → `ResourceLimit`. Operators are charged too.
 - Form XObjects: depth 8, recursion into a form already on the stack is skipped.
 - `q` nesting capped at 256 saved states; non-finite matrices are ignored.
+- CMaps keep at most 16 codespace ranges (each code is compared with all of them; real files have up to 7).
 - CMap `bfrange`s are never expanded (binary-searched ranges); `/W` arrays capped at 65 536 entries.
 - `max_pdf_pages` (10 000) truncates with a `truncated_pdf` warning.
 - Source pages/runs/words, vector segments, structure-tree objects and semantic
