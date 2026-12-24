@@ -12,7 +12,7 @@
 //! (indirect `/Filter`, several `/Filter` keys) or an encrypted document (the
 //! scan would only see ciphertext) is refused instead of trusted.
 //!
-//! Content streams, form XObjects and ToUnicode CMaps are decoded through
+//! Content streams, form XObjects and CMaps are decoded through
 //! [`decode`] (same bounded decoders), never hayro's unbounded `decoded()`.
 //! Image filters (DCT, JPX, JBIG2, CCITT) end a chain: markkit never decodes
 //! images. OCR-enabled builds also enable Hayro image codecs: structural streams
