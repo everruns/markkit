@@ -13,6 +13,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   crafted `.xls` with one distant cell and an orphan STRING record could make
   calamine allocate about 1 GB despite `max_spreadsheet_cells`.
 
+### Fixed
+
+- PDF: take the length of character codes from the font, not from its
+  `ToUnicode` map. Text in simple fonts came out garbled or was lost when the
+  map declares a two-byte codespace, as Adobe PDF Library does. Composite fonts
+  now follow their `/Encoding` CMap if it is Identity or embedded.
+
 ### Changed
 
 - Refresh locked Rust dependencies to their latest compatible releases (53

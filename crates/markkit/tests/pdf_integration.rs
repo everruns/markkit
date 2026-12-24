@@ -123,6 +123,67 @@ endcmap end end";
     assert_eq!(extract(&pdf).markdown.trim(), "Прийк");
 }
 
+/// Text of a page that shows `codes` (hex) in a font with this `ToUnicode` map.
+/// `encoding` is a name, or the data of an embedded CMap; `None` makes the font
+/// a simple one.
+fn text_of_codes(encoding: Option<&str>, to_unicode: &str, codes: &str) -> String {
+    let mut extra = vec![b"<< >>".to_vec()];
+    let font = match encoding {
+        None => "<< /Type /Font /Subtype /TrueType /BaseFont /Sub+Font /ToUnicode 8 0 R >>".into(),
+        Some(e) => format!(
+            "<< /Type /Font /Subtype /Type0 /BaseFont /Sub+Font /Encoding {} /DescendantFonts [9 0 R] /ToUnicode 8 0 R >>",
+            if e.starts_with('/') { e } else { "10 0 R" }
+        ),
+    };
+    extra.push(font.into_bytes());
+    extra.push(pdf_stream("", to_unicode.as_bytes()));
+    extra.push(b"<< /Type /Font /Subtype /CIDFontType2 /BaseFont /Sub+Font /DW 600 >>".to_vec());
+    extra.push(pdf_stream(
+        "/Type /CMap /CMapName /Custom",
+        encoding.unwrap_or_default().as_bytes(),
+    ));
+    let content = format!("BT /F2 12 Tf 72 700 Td <{codes}> Tj ET");
+    let pdf = pdf_pages_with(&[&content], "/F2 7 0 R", &extra);
+    extract(&pdf).markdown.trim().to_string()
+}
+
+#[test]
+fn simple_font_codes_have_one_byte_whatever_to_unicode_says() {
+    // Adobe PDF Library writes the codespace <0000> <FFFF> for simple fonts.
+    let map = "1 begincodespacerange <0000> <FFFF> endcodespacerange\n\
+               2 beginbfchar <01> <0048> <02> <0069> endbfchar";
+    assert_eq!(text_of_codes(None, map, "0102010201"), "HiHiH");
+}
+
+#[test]
+fn identity_codes_have_two_bytes_whatever_to_unicode_says() {
+    let map = "1 begincodespacerange <00> <FF> endcodespacerange\n\
+               2 beginbfchar <0101> <0048> <0102> <0069> endbfchar";
+    assert_eq!(text_of_codes(Some("/Identity-H"), map, "01010102"), "Hi");
+}
+
+#[test]
+fn embedded_encoding_decides_code_lengths() {
+    let encoding = "2 begincodespacerange <00> <7F> <8000> <80FF> endcodespacerange";
+    let map = "1 begincodespacerange <0000> <FFFF> endcodespacerange\n\
+               2 beginbfchar <41> <0041> <8041> <00E9> endbfchar";
+    assert_eq!(text_of_codes(Some(encoding), map, "4180414141"), "AéAA");
+}
+
+#[test]
+fn other_encodings_fall_back_to_the_to_unicode_codespace() {
+    let map = "2 begincodespacerange <00> <80> <8140> <9FFC> endcodespacerange\n\
+               2 beginbfchar <41> <0041> <82A0> <3042> endbfchar";
+    // A predefined name, an unknown one, and an embedded CMap without codespace.
+    for encoding in [
+        "/90ms-RKSJ-H",
+        "/Unknown-H",
+        "begincmap /90ms-RKSJ-H usecmap endcmap",
+    ] {
+        assert_eq!(text_of_codes(Some(encoding), map, "4182A041"), "AあA");
+    }
+}
+
 #[test]
 fn tj_kerning_gap_becomes_space() {
     let pdf = pdf_pages(&["BT /F1 12 Tf 72 700 Td [(Hello) -600 (world) -20 (.)] TJ ET"]);
