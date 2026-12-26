@@ -78,7 +78,7 @@ pub fn weighted_rate<'a>(results: impl IntoIterator<Item = &'a CheckResult>) -> 
             passed += r.weight;
         }
     }
-    (total > 0.0).then(|| passed / total)
+    (total > 0.0).then_some(passed / total)
 }
 
 /// Weighted pass rate per metric (metrics without checks are absent).
