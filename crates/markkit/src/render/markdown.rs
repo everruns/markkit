@@ -13,7 +13,11 @@
 //!   for the output-safety decisions (threat model T1). Structure cannot break out
 //!   of its container: blocks in inline context are flattened to one line, list
 //!   item bodies are indented by the marker width, every block starts on its own
-//!   line, and hard breaks never produce a blank line.
+//!   line, and hard breaks never produce a blank line. Loose inline runs trim like
+//!   paragraphs: a leading space would widen a list item's content column past
+//!   its indentation and drop the item's later blocks out of it.
+//! - Code is emitted with LF line endings only. CommonMark also ends a line at a
+//!   lone CR, and text after one would miss its container's prefix.
 //! - Output size and the deadline are checked per block, list item and table
 //!   row (not per byte). Tables pad every row to the widest row, so output can
 //!   be quadratic in input; checking per row keeps any buffer within
@@ -148,6 +152,7 @@ impl MarkdownRenderer {
 
     /// Render a slice of nodes.
     fn render_nodes(&mut self, nodes: &[Node], depth: usize) {
+        let mut run_start = 0;
         for (i, node) in nodes.iter().enumerate() {
             if self.over_limit() {
                 return;
@@ -164,7 +169,13 @@ impl MarkdownRenderer {
             if !block && (self.buf.is_empty() || self.buf.ends_with('\n')) {
                 self.line_start = true;
             }
+            if starts_inline_run(nodes, i) {
+                run_start = self.buf.len();
+            }
             self.render_node(node, depth);
+            if ends_inline_run(nodes, i) {
+                trim_trailing_inline(&mut self.buf, run_start);
+            }
         }
     }
 
@@ -207,12 +218,8 @@ impl MarkdownRenderer {
             }
 
             Node::BlockQuote { children, .. } => {
-                let inner = {
-                    let mut sub = self.sub();
-                    sub.render_nodes(children, depth);
-                    self.absorb(&sub);
-                    normalize_output(&sub.buf)
-                };
+                let mut inner = self.render_blocks(children, depth);
+                close_container_body(&mut inner);
                 for line in inner.lines() {
                     if line.is_empty() {
                         self.buf.push_str(">\n");
@@ -225,6 +232,7 @@ impl MarkdownRenderer {
             }
 
             Node::CodeBlock { language, code, .. } => {
+                let code = &*escape::lf_line_endings(code);
                 let fence = escape::code_fence(code);
                 self.buf.push_str(&fence);
                 if let Some(lang) = language {
@@ -289,7 +297,8 @@ impl MarkdownRenderer {
             Node::FootnoteDefinition {
                 label, children, ..
             } => {
-                let inner = self.render_blocks(children, depth);
+                let mut inner = self.render_blocks(children, depth);
+                close_container_body(&mut inner);
                 self.buf.push_str("[^");
                 self.buf.push_str(&footnote_label(label));
                 self.buf.push_str("]:");
@@ -390,6 +399,7 @@ impl MarkdownRenderer {
     /// Keep nested lists tight only when their rendered first item can interrupt
     /// the preceding paragraph; empty items require a blank line (S17).
     fn render_item_children(&mut self, nodes: &[Node]) {
+        let mut run_start = 0;
         for (i, node) in nodes.iter().enumerate() {
             if self.over_limit() {
                 return;
@@ -439,10 +449,16 @@ impl MarkdownRenderer {
             if !block && (self.buf.is_empty() || self.buf.ends_with('\n')) {
                 self.line_start = true;
             }
+            if starts_inline_run(nodes, i) {
+                run_start = self.buf.len();
+            }
             if let Some(body) = list_body {
                 self.buf.push_str(&body);
             } else {
                 self.render_node(node, 0);
+            }
+            if ends_inline_run(nodes, i) {
+                trim_trailing_inline(&mut self.buf, run_start);
             }
         }
     }
@@ -806,6 +822,55 @@ fn output_error(max: usize) -> crate::Error {
         format!("output exceeds max_output_size {max}"),
     )
     .into()
+}
+
+/// Make a blockquote or footnote body safe to close: drop empty list items at
+/// its end and escape a checkbox there that has no text.
+///
+/// pulldown-cmark (0.13) misreads such an item in a loose list: when the
+/// container closes it also closes the list item around it, so later blocks and
+/// their fences leave that item (S17). Empty items hold no content, and the
+/// checkbox still reads `[x]`. The check on rendered lines is exact because text
+/// that looks like a marker is escaped and code always ends with its fence.
+fn close_container_body(body: &mut String) {
+    loop {
+        body.truncate(body.trim_end_matches('\n').len());
+        let start = body.rfind('\n').map_or(0, |i| i + 1);
+        let line = &body[start..];
+        if line.is_empty() {
+            break;
+        }
+        if is_marker_run(line) {
+            body.truncate(start);
+            continue;
+        }
+        let markers = line.strip_suffix("[x]").or(line.strip_suffix("[ ]"));
+        if let Some(markers) = markers.filter(|m| is_marker_run(m)) {
+            body.insert(start + markers.len(), '\\');
+        }
+        break;
+    }
+}
+
+fn is_marker_run(line: &str) -> bool {
+    line.split_whitespace().all(is_list_marker)
+}
+
+fn is_list_marker(word: &str) -> bool {
+    word == "-"
+        || word
+            .strip_suffix('.')
+            .is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()))
+}
+
+/// `nodes[i]` is the first node of a run of loose inline nodes between blocks.
+fn starts_inline_run(nodes: &[Node], i: usize) -> bool {
+    !nodes[i].is_block() && (i == 0 || nodes[i - 1].is_block())
+}
+
+/// `nodes[i]` is the last node of a run of loose inline nodes between blocks.
+fn ends_inline_run(nodes: &[Node], i: usize) -> bool {
+    !nodes[i].is_block() && nodes.get(i + 1).is_none_or(Node::is_block)
 }
 
 /// Trim leading and trailing whitespace from inline content rendered since `start`.

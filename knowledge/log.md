@@ -1,5 +1,9 @@
 # Markkit Knowledge Update Log
 
+## 2026-12-26
+
+- [Threat Model](security/threat-model.md) T1/S17: code blocks use LF only (a CR from `&#13;` in `<pre>` left its list or quote as raw HTML in CommonMark readers), loose inline runs trim like paragraphs, quote and footnote bodies never end in an item without content, and Unicode spaces no longer hide a line-start marker. [Fuzzing](security/fuzzing.md): the oracle now also checks CR as a line ending; four `render_ir` seeds and one `html` seed added.
+
 ## 2026-12-04
 
 - [Threat Model](security/threat-model.md) T6b/S10: XLS pre-scan counts STRING (0x0207) records at the last FORMULA position, matching calamine 0.39; nightly `xls_biff` found a ~1 GB grid. [Fuzzing](security/fuzzing.md): `render_ir` runs without ASan (spurious RSS OOMs from allocator retention). Dropped the Dependabot fuzz-lockfile entry (cannot resolve the path dependency); maintenance refreshes it by hand.
