@@ -1428,6 +1428,7 @@ fn carriage_return_in_code_stays_inside_its_container() {
 }
 
 #[test]
+#[cfg(feature = "html")]
 fn carriage_return_in_html_pre_does_not_leak_markup() {
     let html = "<ul><li><pre>a&#13;&lt;script>alert(1)&lt;/script></pre></li></ul>\
                 <blockquote><pre>b&#13;&lt;img src=x></pre></blockquote>";
