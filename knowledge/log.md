@@ -1,5 +1,9 @@
 # Markkit Knowledge Update Log
 
+## 2026-12-24
+
+- [Format Support](formats/format-support.md): PDF code lengths come from the font (one byte in simple fonts, `/Encoding` codespace in Type0 fonts if Identity or embedded), no longer from the `ToUnicode` codespace, which Adobe PDF Library declares as two bytes for simple fonts. [Threat Model](security/threat-model.md) T8: codespace ranges capped at 16 per CMap.
+
 ## 2026-12-04
 
 - [Threat Model](security/threat-model.md) T6b/S10: XLS pre-scan counts STRING (0x0207) records at the last FORMULA position, matching calamine 0.39; nightly `xls_biff` found a ~1 GB grid. [Fuzzing](security/fuzzing.md): `render_ir` runs without ASan (spurious RSS OOMs from allocator retention). Dropped the Dependabot fuzz-lockfile entry (cannot resolve the path dependency); maintenance refreshes it by hand.

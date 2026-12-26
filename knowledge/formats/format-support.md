@@ -261,8 +261,13 @@ Text and spatial structure (`crates/markkit/src/pdf/`); optional native OCR. Bas
 | `track_sources(true)` | `Source::page` (1-based) on each top-level block |
 | Images, annotations, outlines, form fields | Skipped |
 
-Unicode per font, in order: `ToUnicode` CMap (`bfchar`, `bfrange` incl. arrays, code
-lengths from `codespacerange`); simple fonts: `/Encoding` (WinAnsi, MacRoman, Standard)
+Code length comes from the font: one byte in simple fonts; in Type0 fonts the codespace
+of the `/Encoding` CMap (Identity: two bytes; embedded stream: its own ranges). Real files
+declare wrong `ToUnicode` codespaces, so that one only counts for any other encoding (other
+predefined names, `usecmap` without own ranges, missing); without any, two bytes. Invalid
+codes take the length of the range matching most leading bytes, then of the shortest.
+
+Unicode per font, in order: `ToUnicode` CMap (`bfchar`, `bfrange` incl. arrays); simple fonts: `/Encoding` (WinAnsi, MacRoman, Standard)
 + `/Differences` glyph names (AGL subset, `uniXXXX`, `uXXXX`, `a_b` ligatures, `.suffix`
 stripped); otherwise WinAnsi. Type0 fonts without `ToUnicode` are skipped with
 `pdf_unmapped_font` (no CID guessing). Ligature presentation forms are expanded
