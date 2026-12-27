@@ -32,6 +32,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- Update calamine to 0.41 (hardening against malformed XLS/XLSB: truncated
+  records, invalid shared string headers, deeply nested formulas) and refresh
+  locked Rust dependencies (70 crates, including mail-parser 1.1.2, napi 3.18,
+  thiserror 2.0.24, rustls 0.23.49 and wasm-bindgen 0.2.131).
+- CI and publishing use Node.js 26.15.1 and maturin 1.17.1.
 - Refresh locked Rust dependencies to their latest compatible releases (53
   crates, including clap 4.6.10, zip 9.9, mail-parser 1.0.4, napi 3.16.3,
   rustls 0.23.48 and hyper 1.13). Every direct dependency was already on its

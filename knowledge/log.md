@@ -1,5 +1,9 @@
 # Markkit Knowledge Update Log
 
+## 2026-12-27
+
+- [Maintenance](operations/maintenance.md) pass: calamine 0.41 (no change to XLS cell placement; pre-scan unchanged), lockfiles refreshed (workspace and fuzz), Node 26.15.1, maturin 1.17.1. [Threat Model](security/threat-model.md) T6d names the current quick-xml versions; [Examples](operations/examples.md) lists `email_body.rs`; AGENTS.md lists the MCP Server concept.
+
 ## 2026-12-26
 
 - [Threat Model](security/threat-model.md) T1/S17: code blocks use LF only (a CR from `&#13;` in `<pre>` left its list or quote as raw HTML in CommonMark readers), loose inline runs trim like paragraphs, quote and footnote bodies never end in an item without content, and Unicode spaces no longer hide a line-start marker. [Fuzzing](security/fuzzing.md): the oracle now also checks CR as a line ending; four `render_ir` seeds and one `html` seed added.

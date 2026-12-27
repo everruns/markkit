@@ -145,7 +145,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v7
         with:
-          node-version: "26.14.0"
+          node-version: "26.15.1"
       - name: Check core for wasm32 (no warnings)
         run: cargo check -p markkit --no-default-features --features html,docx,spreadsheet,markdown,tool --target wasm32-unknown-unknown
       - name: Install wasm-bindgen-cli (matches Cargo.lock)
