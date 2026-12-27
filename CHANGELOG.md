@@ -23,6 +23,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Escape block markers (`#`, `-`, `1.`) that follow a no-break or other Unicode
   space at the start of a line.
 
+### Fixed
+
+- PDF: take the length of character codes from the font, not from its
+  `ToUnicode` map. Text in simple fonts came out garbled or was lost when the
+  map declares a two-byte codespace, as Adobe PDF Library does. Composite fonts
+  now follow their `/Encoding` CMap if it is Identity or embedded.
+
 ### Changed
 
 - Refresh locked Rust dependencies to their latest compatible releases (53
