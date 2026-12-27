@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 
+- Nightly fuzzing now covers EML, Jupyter notebooks, ODT, PPTX, EPUB and
+  decoded email body views, each with its own target; the raw-bytes `document`
+  target sniffs every format. Previously these parsers were reached only by
+  deterministic tests.
 - Count cached formula-text (STRING) records in the XLS grid pre-scan. A
   crafted `.xls` with one distant cell and an orphan STRING record could make
   calamine allocate about 1 GB despite `max_spreadsheet_cells`.
