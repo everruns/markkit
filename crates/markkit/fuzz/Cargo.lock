@@ -610,7 +610,7 @@ dependencies = [
 
 [[package]]
 name = "markkit"
-version = "0.3.4"
+version = "0.3.5"
 dependencies = [
  "calamine",
  "cfb 0.17.0",

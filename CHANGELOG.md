@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-27
+
+### Highlights
+
+- Security: a crafted `.xls` can no longer force a ~1 GB allocation past `max_spreadsheet_cells`, and code blocks inside lists or quotes can no longer leak raw HTML into CommonMark output.
+- PDF text in simple fonts with a two-byte `ToUnicode` codespace (Adobe PDF Library) is no longer garbled.
+- calamine 0.41 hardening against malformed XLS/XLSB.
+
 ### Security
 
 - Nightly fuzzing now covers EML, Jupyter notebooks, ODT, PPTX, EPUB and
