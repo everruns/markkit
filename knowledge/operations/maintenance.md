@@ -155,6 +155,19 @@ found a 1 GB allocation (calamine 0.39 places STRING records at the last FORMULA
 cell, which the pre-scan did not count), fixed in its own PR; `render_ir` OOMs
 were sanitizer allocator growth (flat 40 MB without ASan), not markkit memory.
 
+### 2026-12-27
+
+Deep pass on user request (dependency work landed in #106). Every direct
+dependency is on its newest major: calamine 0.41 (XLS STRING pre-scan still
+matches its record placement; security suite green), mail-parser constraint
+raised to 1.1; workspace and fuzz lockfiles refreshed. `cargo audit` clean;
+`cargo deny check` clean (duplicates only: miniz_oxide, phf, quick-xml, syn,
+windows-link). Workflow credential audit clean. Nightly `render_ir` fuzz had
+been red since 2026-12-10; #105 (code blocks staying inside list items and
+quotes) fixed it, and manual Fuzz runs on its merge commit and on the pass
+branch are green. Smoke: indented multi-block HTML, XLSX, DOCX, PPTX and a live
+URL read correctly.
+
 ## See also
 
 - [Release Process](release-process.md), what follows a pre-release pass
