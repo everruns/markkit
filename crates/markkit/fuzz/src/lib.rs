@@ -2,7 +2,9 @@
 //!
 //! Every target asserts the output-safety oracle (invariant S17), not just
 //! "no panic": rendered Markdown parsed with pulldown-cmark (GFM) has no raw
-//! HTML and no link/image with a non-allowlisted scheme.
+//! HTML and no link/image with a non-allowlisted scheme. A lone CR is a line
+//! ending in CommonMark, but pulldown-cmark ignores it inside code blocks, so
+//! output with a CR is checked a second time with LF in its place.
 
 use markkit::{DocumentHint, Markkit};
 use pulldown_cmark::{Event, Options, Parser, Tag};
@@ -29,6 +31,13 @@ pub fn extract_and_check(bytes: &[u8], hint: DocumentHint<'_>) {
 
 /// Panic when `md` would emit raw HTML or an unsafe destination when rendered.
 pub fn check_markdown(md: &str) {
+    check_events(md);
+    if md.contains('\r') {
+        check_events(&md.replace('\r', "\n"));
+    }
+}
+
+fn check_events(md: &str) {
     let opts = Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS;
     for ev in Parser::new_ext(md, opts) {
         match ev {

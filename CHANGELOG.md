@@ -12,6 +12,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Count cached formula-text (STRING) records in the XLS grid pre-scan. A
   crafted `.xls` with one distant cell and an orphan STRING record could make
   calamine allocate about 1 GB despite `max_spreadsheet_cells`.
+- Write code blocks with LF line endings only. A carriage return in code (for
+  example `&#13;` in a `<pre>` inside a list or quote) ended the line without the
+  container's indentation, so CommonMark readers saw the rest of the code,
+  including any HTML tags, outside the code block.
+- Keep every block of a list item inside the item when its loose text starts with
+  whitespace, and avoid quotes and footnotes that end in an item without content,
+  which pulldown-cmark misreads. Both could push a later code block out of its
+  fence. They were found in IR built by callers, not in parsed documents.
+- Escape block markers (`#`, `-`, `1.`) that follow a no-break or other Unicode
+  space at the start of a line.
 
 ### Fixed
 

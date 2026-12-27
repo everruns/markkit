@@ -1,5 +1,9 @@
 # Markkit Knowledge Update Log
 
+## 2026-12-26
+
+- [Threat Model](security/threat-model.md) T1/S17: code blocks use LF only (a CR from `&#13;` in `<pre>` left its list or quote as raw HTML in CommonMark readers), loose inline runs trim like paragraphs, quote and footnote bodies never end in an item without content, and Unicode spaces no longer hide a line-start marker. [Fuzzing](security/fuzzing.md): the oracle now also checks CR as a line ending; four `render_ir` seeds and one `html` seed added.
+
 ## 2026-12-24
 
 - [Format Support](formats/format-support.md): PDF code lengths come from the font (one byte in simple fonts, `/Encoding` codespace in Type0 fonts if Identity or embedded), no longer from the `ToUnicode` codespace, which Adobe PDF Library declares as two bytes for simple fonts. [Threat Model](security/threat-model.md) T8: codespace ranges capped at 16 per CMap.

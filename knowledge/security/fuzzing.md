@@ -21,6 +21,8 @@ long nightly runs that find what generators miss. See
   pulldown-cmark (GFM): no `Html` / `InlineHtml` event, no link or image with a
   non-allowlisted scheme (invariant S17). The oracle lives in
   `fuzz/src/lib.rs` (`check_markdown`) and mirrors `tests/output_safety.rs`.
+  pulldown-cmark ignores a lone CR inside code blocks although CommonMark ends the
+  line there, so output with a CR is checked again with LF in its place.
 - **Structure-aware targets.** Raw bytes rarely get past a ZIP or OLE2 header,
   so most targets fuzz the inner XML / BIFF stream and wrap it in a valid
   container with the `tests/common` builders (`#[path]`-included, one copy).
@@ -93,6 +95,10 @@ the Actions cache; crashes upload as `fuzz-crashes-<target>` artifacts.
   followed by text beginning with `(` could also combine into an inline link and
   consume later delimiters. Exact crash seeds for
   these cases are retained in `fuzz/seeds/render_ir/` and `fuzz/seeds/markdown/`.
+  From Dec 7 to 26, 2026 every nightly failure (20 crashes) was one bug: a list
+  item starting with a space, which put later blocks outside the item. It masked a
+  second one, pulldown-cmark closing the outer item after a quote that ends in an
+  item without content (valid output; commonmark.js and markdown-it read it right).
 - XLS (found on calamine 0.37; pre-scan kept on 0.38): unchecked reads in FILEPASS, CODEPAGE, DATEMODE, BOF,
   BOUNDSHEET, LBL (incl. defined-name tokens), EXTERNSHEET, SST (cRun /
   cbExtRst, empty CONTINUE), MERGECELLS; u16/u32 underflow in MULRK and

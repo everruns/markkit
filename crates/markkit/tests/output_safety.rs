@@ -29,7 +29,16 @@ fn events(md: &str) -> Vec<Event<'_>> {
 }
 
 /// Oracle: no raw HTML and every link/image destination uses a safe scheme.
+/// A lone CR is a line ending in CommonMark, but pulldown-cmark ignores it
+/// inside code blocks, so output with a CR is also checked with LF.
 fn assert_safe(md: &str) {
+    assert_safe_events(md);
+    if md.contains('\r') {
+        assert_safe_events(&md.replace('\r', "\n"));
+    }
+}
+
+fn assert_safe_events(md: &str) {
     for ev in events(md) {
         match ev {
             Event::Html(h) | Event::InlineHtml(h) => panic!("raw HTML {h:?} in {md:?}"),
@@ -1311,4 +1320,221 @@ fn ir_fuzz_footnote_link_code_regression() {
     let doc: Document =
         serde_json::from_str(include_str!("fixtures/ir/footnote-link-code.json")).unwrap();
     assert_safe(&MarkdownRenderer::new().render(&doc));
+}
+
+// ─── Item content column and line endings (nightly fuzz, Dec 2026) ───
+
+fn code(s: &str) -> Node {
+    Node::CodeBlock {
+        source: None,
+        language: None,
+        code: s.into(),
+    }
+}
+
+fn ordered(items: Vec<Vec<Node>>) -> Node {
+    Node::List {
+        source: None,
+        ordered: true,
+        start: None,
+        items: items.into_iter().map(ListItem::new).collect(),
+    }
+}
+
+#[test]
+fn leading_space_in_loose_item_text_keeps_later_blocks_inside() {
+    // `1.  c` moved the content column to 4, so the 3-space body left the item,
+    // became a paragraph, and swallowed the next marker and its fence.
+    for lead in [" c", "  c", "\tc", "     c", "\u{a0} c"] {
+        let first = [
+            vec![text(lead)],
+            vec![text(" "), text(lead)],
+            vec![Node::Image {
+                src: "javascript:x".into(),
+                alt: lead.into(),
+            }],
+            vec![Node::Link {
+                url: "javascript:x".into(),
+                title: None,
+                children: vec![text(lead)],
+            }],
+        ];
+        for mut nodes in first {
+            nodes.push(para(vec![text("tail")]));
+            let list = ordered(vec![nodes, vec![code("<script>x</script>")]]);
+            for doc in [
+                vec![list.clone()],
+                vec![Node::BlockQuote {
+                    children: vec![list.clone()],
+                    source: None,
+                }],
+            ] {
+                let md = render(doc);
+                assert_safe(&md);
+                let items = events(&md)
+                    .iter()
+                    .filter(|e| matches!(e, Event::Start(Tag::Item)))
+                    .count();
+                assert_eq!(items, 2, "{lead:?} -> {md:?}");
+                assert!(
+                    block_tags(&md).iter().any(|t| t.starts_with("CodeBlock")),
+                    "{lead:?} -> {md:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn loose_text_indentation_is_not_an_indented_code_block() {
+    let md = render(vec![text("     a"), code("x"), text("\t<b>")]);
+    assert_safe(&md);
+    assert_eq!(
+        md, "a\n\n```\nx\n```\n\n\\<b>\n",
+        "loose inline runs trim like paragraphs"
+    );
+}
+
+#[test]
+fn carriage_return_in_code_stays_inside_its_container() {
+    // CommonMark ends a line at a lone CR; the text after it had no item
+    // indentation or `>` marker, so it left the fence as raw HTML.
+    for eol in ["\r", "\r\n", "\n\r", "\r\r"] {
+        let body = format!("a{eol}<script>x</script>{eol}```{eol}b");
+        for block in [
+            code(&body),
+            Node::MathBlock {
+                tex: body.clone(),
+                source: None,
+            },
+        ] {
+            let md = render(vec![
+                ordered(vec![vec![block.clone()]]),
+                Node::BlockQuote {
+                    children: vec![block.clone()],
+                    source: None,
+                },
+                Node::FootnoteDefinition {
+                    label: "n".into(),
+                    children: vec![block.clone()],
+                    source: None,
+                },
+                block,
+            ]);
+            assert_safe(&md);
+            assert!(!md.contains('\r'), "{eol:?} -> {md:?}");
+        }
+    }
+}
+
+#[test]
+#[cfg(feature = "html")]
+fn carriage_return_in_html_pre_does_not_leak_markup() {
+    let html = "<ul><li><pre>a&#13;&lt;script>alert(1)&lt;/script></pre></li></ul>\
+                <blockquote><pre>b&#13;&lt;img src=x></pre></blockquote>";
+    let md = markkit::Markkit::builder()
+        .build()
+        .extract_document_sync(html.as_bytes(), markkit::DocumentHint::file_name("x.html"))
+        .expect("extract")
+        .markdown;
+    assert!(md.contains("<script>"), "code text kept: {md:?}");
+    assert_safe(&md);
+}
+
+#[test]
+fn unicode_space_before_block_marker_is_still_escaped() {
+    // Paragraph trimming drops any Unicode whitespace, which put an unescaped
+    // marker at the line start.
+    for space in ["\u{a0}", "\u{2003}", "\u{c}", "\u{3000} "] {
+        for marker in ["# h", "- li", "1. li", "> q", "---"] {
+            for md in [
+                render(vec![para(vec![text(&format!("{space}{marker}"))])]),
+                render(vec![para(vec![text(space), text(marker)])]),
+                render(vec![text(&format!("{space}{marker}"))]),
+            ] {
+                assert_eq!(
+                    block_tags(&md),
+                    vec!["Paragraph"],
+                    "{space:?} {marker:?} -> {md:?}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn container_ending_in_bare_item_does_not_close_the_outer_item() {
+    // pulldown-cmark 0.13 closes the outer item together with a quote or
+    // footnote whose loose list ends in an item without content; the next
+    // item's fence then never opens.
+    let quote = |children| Node::BlockQuote {
+        children,
+        source: None,
+    };
+    let footnote = |children| Node::FootnoteDefinition {
+        label: "n".into(),
+        children,
+        source: None,
+    };
+    let empty = || ListItem::new(vec![]);
+    let nested = ListItem::new(vec![ordered(vec![vec![]])]);
+    for (tail, shown) in [
+        (vec![empty()], ""),
+        (vec![empty(), empty()], ""),
+        (vec![nested], ""),
+        (vec![ListItem::task(vec![], true)], "[x]"),
+        (vec![ListItem::task(vec![], false)], "[ ]"),
+        (vec![ListItem::task(vec![], true), empty()], "[x]"),
+    ] {
+        let first = ListItem::new(vec![para(vec![text("a")]), para(vec![text("b")])]);
+        let list = |ordered| Node::List {
+            source: None,
+            ordered,
+            start: None,
+            items: [vec![first.clone()], tail.clone()].concat(),
+        };
+        for container in [
+            quote(vec![list(true)]),
+            quote(vec![list(false)]),
+            quote(vec![quote(vec![list(true)])]),
+            footnote(vec![list(false)]),
+        ] {
+            let md = render(vec![ordered(vec![
+                vec![container.clone(), para(vec![text("tail")])],
+                vec![code("<script>x</script>")],
+            ])]);
+            assert_safe(&md);
+            let opts = Options::ENABLE_TASKLISTS | Options::ENABLE_FOOTNOTES;
+            let seen: String = Parser::new_ext(&md, opts)
+                .filter_map(|e| match e {
+                    Event::Html(h) | Event::InlineHtml(h) => panic!("raw HTML {h:?} in {md:?}"),
+                    Event::Text(t) => Some(t.to_string()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(seen, format!("ab{shown}tail<script>x</script>\n"), "{md:?}");
+        }
+    }
+}
+
+#[test]
+fn quote_keeps_content_that_resembles_an_empty_item() {
+    for last in ["-", "2.", "- -", "3. 4."] {
+        let md = render(vec![Node::BlockQuote {
+            children: vec![para(vec![text("a")]), para(vec![text(last)])],
+            source: None,
+        }]);
+        assert_eq!(visible_text(&md), format!("a{last}"), "{md:?}");
+        let md = render(vec![Node::BlockQuote {
+            children: vec![code(last)],
+            source: None,
+        }]);
+        assert_eq!(visible_text(&md), format!("{last}\n"), "{md:?}");
+    }
+    // Empty items before a filled one stay: they carry the numbering.
+    let md = render(vec![Node::BlockQuote {
+        children: vec![ordered(vec![vec![], vec![text("b")]])],
+        source: None,
+    }]);
+    assert_eq!(md, "> 1.\n> 2. b\n");
 }

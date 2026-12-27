@@ -15,7 +15,11 @@
 //! - Destinations are emitted bare with `( ) < > \ backtick space` percent-encoded and entity-like
 //!   `&` backslash-escaped, so a destination can neither end early nor decode into
 //!   another scheme (`javascript&colon;`).
+//! - Any leading Unicode whitespace keeps a run at the line start: the renderer trims
+//!   it later, so a marker after it must already be escaped.
 //! - Fences are one backtick longer than the longest backtick run in the code.
+
+use std::borrow::Cow;
 
 /// Where a text run starts, for block-marker escaping.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -47,7 +51,7 @@ pub(crate) fn push_text(buf: &mut String, s: &str, pos: Position) -> bool {
         )
     });
     if inert {
-        let lead = s.bytes().find(|b| !matches!(b, b' ' | b'\t'));
+        let lead = s.chars().find(|c| !c.is_whitespace());
         if pos == Position::Inline {
             buf.push_str(s);
             return false;
@@ -57,7 +61,7 @@ pub(crate) fn push_text(buf: &mut String, s: &str, pos: Position) -> bool {
                 buf.push_str(s);
                 return true;
             }
-            Some(b) if !matches!(b, b'#' | b'>' | b'-' | b'+' | b'=' | b'0'..=b'9') => {
+            Some(c) if !matches!(c, '#' | '>' | '-' | '+' | '=' | '0'..='9') => {
                 buf.push_str(s);
                 return false;
             }
@@ -77,7 +81,7 @@ fn push_text_slow(buf: &mut String, s: &str, pos: Position) -> bool {
     while i < chars.len() {
         let c = chars[i];
         if line_start {
-            if c == ' ' || c == '\t' {
+            if c.is_whitespace() {
                 buf.push(c);
                 i += 1;
                 continue;
@@ -179,6 +183,15 @@ pub(crate) fn push_code_span(buf: &mut String, code: &str, in_table: bool) {
 /// Opening/closing fence for a fenced code block holding `code`.
 pub(crate) fn code_fence(code: &str) -> String {
     "`".repeat((longest_run(code, '`') + 1).max(3))
+}
+
+/// Code with every CommonMark line ending (LF, CRLF, lone CR) written as LF.
+pub(crate) fn lf_line_endings(code: &str) -> Cow<'_, str> {
+    if code.contains('\r') {
+        Cow::Owned(code.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        Cow::Borrowed(code)
+    }
 }
 
 /// Info string for a fenced code block: first word, no backticks or control chars.
@@ -373,6 +386,9 @@ mod tests {
             "trail ",
             "  9",
             "\u{a0}-",
+            "\u{a0}",
+            "\u{3000}1. x",
+            "\u{c}# h",
         ];
         for s in samples {
             for pos in [Position::LineStart, Position::Inline] {
