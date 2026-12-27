@@ -1,4 +1,5 @@
 # Fuzz targets for markkit (threat model T1, T2, T6, T7, T8, T9).
+# `all_formats` so the sniffing `document` target reaches every parser.
 # Run: cargo +nightly fuzz run <target> -- -max_total_time=60   (from crates/markkit)
 # Targets and corpus layout: knowledge/security/fuzzing.md
 
@@ -23,7 +24,7 @@ miniz_oxide = "0.9"
 [dependencies.markkit]
 path = ".."
 default-features = false
-features = ["html", "docx", "spreadsheet", "pdf", "markdown"]
+features = ["all_formats"]
 
 # Keep out of the main workspace (nightly-only, separate lockfile).
 [workspace]
@@ -105,6 +106,48 @@ bench = false
 [[bin]]
 name = "csv"
 path = "fuzz_targets/csv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "eml"
+path = "fuzz_targets/eml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "notebook"
+path = "fuzz_targets/notebook.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "odt_xml"
+path = "fuzz_targets/odt_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pptx_xml"
+path = "fuzz_targets/pptx_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "epub_xhtml"
+path = "fuzz_targets/epub_xhtml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "email_body"
+path = "fuzz_targets/email_body.rs"
 test = false
 doc = false
 bench = false

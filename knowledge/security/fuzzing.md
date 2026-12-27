@@ -26,6 +26,9 @@ long nightly runs that find what generators miss. See
 - **Structure-aware targets.** Raw bytes rarely get past a ZIP or OLE2 header,
   so most targets fuzz the inner XML / BIFF stream and wrap it in a valid
   container with the `tests/common` builders (`#[path]`-included, one copy).
+- **Every format feature.** The crate builds markkit with `all_formats`, so
+  `document` sniffing reaches every parser; each format also gets its own
+  hinted or structure-aware target.
 - **Separate crate.** `crates/markkit/fuzz` has its own `[workspace]` and
   lockfile: nightly-only, never built by `cargo build --workspace`.
 - **Inputs capped at 64 KiB** (`MAX_INPUT`): resource limits are tested
@@ -55,6 +58,12 @@ long nightly runs that find what generators miss. See
 | `markdown` | Raw bytes, `.md` hint | Markdown re-parse and render (T7) |
 | `csv` | Raw bytes, `.csv` / `.tsv` hint | CSV/TSV reader and table caps |
 | `render_ir` | Arbitrary IR tree (`arbitrary`) | Renderer on trees no parser emits yet |
+| `eml` | Raw bytes, `.eml` hint | mail-parser MIME walk, header folding, HTML bodies (T7) |
+| `notebook` | Raw bytes, `.ipynb` hint | Notebook JSON, ANSI stripping, Markdown cells (T7) |
+| `odt_xml` | Automatic styles + `<office:text>` in a valid ODT | ODF text walker (T6) |
+| `pptx_xml` | Slide `spTree` XML, notes, links in a valid deck | PresentationML walker (T6) |
+| `epub_xhtml` | OPF and chapters in a valid EPUB container | Spine walk, XHTML via the HTML path (T6) |
+| `email_body` | Decoded text/HTML alternatives | `email::extract_body`: `clean` prefix of `full`, disjoint in-bounds spans on char boundaries, S17 for HTML (T7) |
 
 Seeds: `fuzz/seeds/<target>/` (committed, small) plus `tests/fixtures/html`
 for `html`. November 2026 regressions retain the HTML table-title, Markdown
