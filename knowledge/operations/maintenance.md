@@ -169,7 +169,7 @@ EML, notebook, ODT, PPTX, EPUB and decoded email bodies had no target and the
 fuzz crate did not enable their features; six targets added and `document` now
 builds with `all_formats`. Knowledge drift fixed: examples list, AGENTS.md
 knowledge table (MCP Server), quick-xml versions in T6d, `extract_body` on the
-attack surface. Accepted: `logging` feature stays reserved (documented no-op).
+attack surface; mail-parser constraint raised to 1.1 (#107). Accepted: `logging` feature stays reserved (documented no-op).
 
 ## See also
 
