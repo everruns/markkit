@@ -1,0 +1,21 @@
+From: a@example.com
+Subject: att
+Content-Type: multipart/mixed; boundary=x
+
+--x
+Content-Type: text/plain
+
+body
+--x
+Content-Type: message/rfc822
+
+Subject: inner
+
+inner body
+--x
+Content-Type: application/pdf; name="a.pdf"
+Content-Disposition: attachment; filename="a.pdf"
+Content-Transfer-Encoding: base64
+
+JVBERi0=
+--x--

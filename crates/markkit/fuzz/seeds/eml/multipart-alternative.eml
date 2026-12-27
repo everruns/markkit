@@ -1,0 +1,17 @@
+From: Alice <a@example.com>
+To: b@example.com
+Subject: =?UTF-8?B?SGVsbG8=?=
+MIME-Version: 1.0
+Content-Type: multipart/alternative; boundary="b1"
+
+--b1
+Content-Type: text/plain; charset=utf-8
+
+Hi *there*
+> quoted
+--b1
+Content-Type: text/html; charset=utf-8
+Content-Transfer-Encoding: quoted-printable
+
+<p>Hi <b>there</b><script>x()</script> <a href=3D"javascript:x">l</a></p>
+--b1--

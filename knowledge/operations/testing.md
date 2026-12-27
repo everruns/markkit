@@ -48,7 +48,7 @@ each security test states exactly which bytes it feeds the parser.
 - **Property** (`proptest`): arbitrary input never panics, output never contains
   `<script>`/`<style>`, extraction is deterministic, limits hold, source
   indentation between blocks never changes output
-- **Fuzz** (cargo-fuzz, nightly): seven targets assert the S17 output oracle; see
+- **Fuzz** (cargo-fuzz, nightly): one or more targets per input format, all asserting the S17 output oracle; see
   [Fuzzing](../security/fuzzing.md)
 - **Security**: one or more tests per mitigated threat; the
   [Threat Model](../security/threat-model.md) maps threats to test names

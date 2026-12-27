@@ -51,6 +51,8 @@ Preserve security contracts; never weaken limits, tests, or audit policy to ship
 - [Threat Model](../security/threat-model.md) covers every input surface and feature
 - Every mitigated threat has a test listed in its Test Coverage block
 - New parsers or limits add a threat entry and tests
+- Every input format has a fuzz target in `fuzz.yml`, and the fuzz crate enables
+  every format feature ([Fuzzing](../security/fuzzing.md))
 - Status of open threats (T3 SSRF) is stated honestly
 
 ### Tests
@@ -157,16 +159,17 @@ were sanitizer allocator growth (flat 40 MB without ASan), not markkit memory.
 
 ### 2026-12-27
 
-Deep pass on user request (dependency work landed in #106). Every direct
-dependency is on its newest major: calamine 0.41 (XLS STRING pre-scan still
-matches its record placement; security suite green), mail-parser constraint
-raised to 1.1; workspace and fuzz lockfiles refreshed. `cargo audit` clean;
-`cargo deny check` clean (duplicates only: miniz_oxide, phf, quick-xml, syn,
-windows-link). Workflow credential audit clean. Nightly `render_ir` fuzz had
-been red since 2026-12-10; #105 (code blocks staying inside list items and
-quotes) fixed it, and manual Fuzz runs on its merge commit and on the pass
-branch are green. Smoke: indented multi-block HTML, XLSX, DOCX, PPTX and a live
-URL read correctly.
+Deep pass. calamine 0.40 → 0.41 (malformed XLS/XLSB hardening; XLS cell
+placement unchanged, so the BIFF pre-scan stands); `cargo update` refreshed 70
+crates (fuzz workspace: 33); Node 26.15.1, maturin 1.17.1. `cargo audit` clean,
+`cargo deny` clean (duplicates only: quick-xml 0.42/0.43 via calamine, phf, syn,
+miniz_oxide). Workflow credential audit clean. Nightly fuzz had been red
+2026-12-17..27 (`render_ir`), fixed by #105 before this pass. Fuzz coverage gap:
+EML, notebook, ODT, PPTX, EPUB and decoded email bodies had no target and the
+fuzz crate did not enable their features; six targets added and `document` now
+builds with `all_formats`. Knowledge drift fixed: examples list, AGENTS.md
+knowledge table (MCP Server), quick-xml versions in T6d, `extract_body` on the
+attack surface; mail-parser constraint raised to 1.1 (#107). Accepted: `logging` feature stays reserved (documented no-op).
 
 ## See also
 

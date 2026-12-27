@@ -18,6 +18,7 @@ tags:
 | URL fetching | `extract_url()` (http_client feature) | Untrusted remote |
 | Byte input | `extract_bytes()` with content-type | Untrusted |
 | Document input | `extract_document()`, `extract_document_sync()` | Untrusted (bytes and `DocumentHint`) |
+| Decoded email bodies | `email::extract_body()` (email-body feature) | Untrusted (provider-decoded text/HTML alternatives); see T7 |
 | LLM tool arguments | `MarkkitTool::execution()` (tool feature) | Untrusted (model output); validated before execution, see [Tool Contract](../integrations/tool-contract.md) |
 | MCP messages | `markkit mcp` stdin (JSON-RPC lines) | Untrusted; line size capped, malformed input answered with errors, tool args go through `MarkkitTool`, see [MCP Server](../integrations/mcp-server.md) |
 | Configuration | `MarkkitBuilder` methods | Trusted (caller-controlled) |
@@ -298,7 +299,8 @@ process, or smuggling content past a human reviewer.
   past embedded chart substreams. Formula token streams are neutralised (`cce = 0`;
   only cached values render). calamine reads a container rebuilt from the exact
   stream scanned, so its own CFB reader cannot see different bytes.
-- Found and kept fixed by nightly fuzzing ([Fuzzing](fuzzing.md), `xls_biff` target).
+- Found and kept fixed by nightly fuzzing ([Fuzzing](fuzzing.md), `xls_biff` target). ODT,
+  PPTX and EPUB have structure-aware targets (`odt_xml`, `pptx_xml`, `epub_xhtml`).
 - XML: depth capped at 256, tree built iteratively, unclosed elements tolerated.
 - Parsers run under `catch_unwind` (defence in depth; only effective with
   `panic = "unwind"`, which the workspace release profile uses so the CLI and the
@@ -411,6 +413,7 @@ in a `.txt`) is emitted as `Node::Text` and escaped by the renderer (S17), like 
 - `email::tests::security_*`: forwarded/empty deadline and node limits, controls,
   plain-text markup preservation, Unicode omission boundaries; `alternatives_and_unicode_are_bounded`
   checks combined input and output limits; `html_fallback_drops_active_content` checks script stripping
+- Nightly fuzzing: `eml`, `notebook`, `email_body`, `markdown`, `csv` targets ([Fuzzing](fuzzing.md))
 
 ### T8: Malicious PDFs
 
