@@ -25,6 +25,7 @@ examples/
   ir_access.rs         # Parse to IR, inspect nodes, render separately
   agent_tool.rs        # LLM tool definition, system prompt, execution
   transforms.rs        # Built-in and closure IR transform passes
+  email_body.rs        # Decoded email clean/full views, omission spans (email-body)
   python/              # quickstart.py, documents.py, limits.py (installed markkit wheel)
   node/                # quickstart.cjs, documents.cjs (MARKKIT_MODULE overrides the package)
   wasm/                # quickstart.mjs (crates/markkit-wasm/pkg by default)
@@ -62,6 +63,8 @@ hand-edit; commit the outputs.
 - `agent_tool.rs`: `required-features = ["html", "tool"]`; OpenAI tool
   definition, system prompt, `ToolOutput::result` (see [Tool Contract](../integrations/tool-contract.md))
 - `transforms.rs`: `transform(NormalizeHeadings)`, `transform::from_fn` + `Document::visit_mut`
+- `email_body.rs`: `required-features = ["email-body"]`; `email::extract_body` on a
+  provider-decoded reply, prints the clean view and each omitted span from `full`
 
 ## Binding examples
 

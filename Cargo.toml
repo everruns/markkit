@@ -51,7 +51,7 @@ schemars = "1"
 html5ever = "0.40"
 
 # Document formats
-calamine = "0.40"       # Excel/spreadsheet (XLSX/XLS/ODS)
+calamine = "0.41"       # Excel/spreadsheet (XLSX/XLS/ODS)
 zip = { version = "9", default-features = false, features = ["deflate"] }  # OOXML/ODF containers; matches calamine's zip
 quick-xml = "0.43"      # DOCX/ODS XML parsing
 cfb = "0.17"            # XLS (OLE2) container pre-scan
