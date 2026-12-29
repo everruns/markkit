@@ -131,8 +131,10 @@ traineddata; `tesseract-cli` is plain `tesseract --psm 3` on the PNG, to separat
 engine quality from Markkit's layout.
 
 - Tesseract via Markkit: CER 0 on 8 of 11 pages, but 0.55 on the skewed page:
-  Markkit's OCR layout splits skewed lines into fragments and reorders them
-  (raw `tesseract` reads the same page at 0.001). Recorded in the baseline.
+  Markkit's OCR layout split skewed lines into fragments and reordered them
+  (raw `tesseract` read the same page at 0.001). Fixed the same day by keeping
+  OCR engine lines as spans; skewed and two-column now score 0 and the baseline
+  was tightened.
 - ocrs: fails the gate on 9 of 10 slices (noisy 0.39, table 0.46, skewed 0.92
   CER; English only, so Cyrillic and CJK fail).
 - pdfc-ocr: fails on CJK (CER 0.72) and multi-column (0.40, reads across

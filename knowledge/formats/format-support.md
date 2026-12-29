@@ -316,6 +316,10 @@ when layout is requested (independent of track_sources). Geometry remains source
 data if IR transforms rewrite nodes. Coordinates are display points from the
 intersected crop/media top-left, x right, y down after rotation/UserUnit. Font bounds
 use 0.8 em ascent / 0.2 em descent, not outlines; OCR uses recognized word bounds.
+OCR spans are the engine's text lines (Tesseract block/paragraph/line, ocrs
+lines), each holding its words; the span baseline follows the line's skew and
+analysis groups OCR words by their span, so a skewed scan keeps whole lines.
+Span size is the tallest word box, ignoring boxes over 1.5x the line median.
 Off-page text remains. Invalid/non-finite geometry fails explicitly. JSON remains
 optional; `--layout` requires `--json`. Node/WASM recursively expose camelCase keys;
 Python/Rust/CLI serialize snake_case keys.

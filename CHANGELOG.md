@@ -41,6 +41,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   predictors (`/DecodeParms << /Predictor 15 >>`), the encoding most scanners
   and PDF writers use. Previously OCR refused the whole document with
   "OCR rendering supports ... without DecodeParms".
+- PDF OCR of skewed scans: text is no longer split into fragments and
+  reordered. A page scanned 2.5° off read at 55% character error rate; it
+  now matches the ground truth, with paragraphs intact.
+
+### Changed
+
+- PDF OCR layout spans are now whole recognized lines (Tesseract and ocrs) with
+  their words inside, instead of one span per word. Word boxes are unchanged.
 
 ### Testing
 

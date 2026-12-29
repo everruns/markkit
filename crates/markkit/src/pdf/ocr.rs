@@ -279,7 +279,7 @@ pub(super) fn recognize(
         for span in spans {
             capture.charge(
                 std::mem::size_of::<PdfTextSpan>()
-                    + std::mem::size_of::<PdfWord>()
+                    + std::mem::size_of::<PdfWord>() * span.words.len()
                     + span.text.len() * 2,
             )?;
             capture.output.pages[index].spans.push(span);
@@ -287,20 +287,62 @@ pub(super) fn recognize(
     }
     Ok(())
 }
-fn word_span(id: usize, text: String, bbox: [f64; 4]) -> PdfTextSpan {
-    let baseline = [[bbox[0], bbox[3]], [bbox[2], bbox[3]]];
+pub(super) fn ocr_word(text: String, bbox: [f64; 4]) -> PdfWord {
+    PdfWord {
+        text,
+        bbox,
+        baseline: [[bbox[0], bbox[3]], [bbox[2], bbox[3]]],
+    }
+}
+
+/// One span per recognized text line, as the engine segmented it.
+///
+/// Decision: OCR words are grouped by the engine's own line structure instead
+/// of leaving one span per word for geometric row grouping. On a skewed scan a
+/// line's words drift by more than a line height, so per-word baselines split
+/// one line into fragments and interleave neighbouring lines. The span baseline
+/// runs from the first word's bottom-left to the last word's bottom-right (it
+/// follows the skew), and analysis groups OCR words by their span's baseline.
+/// Word boxes stay the engine's source geometry.
+pub(super) fn line_span(id: usize, words: Vec<PdfWord>) -> PdfTextSpan {
+    let bbox = words.iter().skip(1).fold(words[0].bbox, |b, w| {
+        [
+            b[0].min(w.bbox[0]),
+            b[1].min(w.bbox[1]),
+            b[2].max(w.bbox[2]),
+            b[3].max(w.bbox[3]),
+        ]
+    });
+    let first = &words[0];
+    let last = &words[words.len() - 1];
+    let baseline = [[first.bbox[0], first.bbox[3]], [last.bbox[2], last.bbox[3]]];
+    // Tallest word box (ascender to descender approximates the font size, as
+    // the per-word maximum did before), ignoring boxes over 1.5× the median:
+    // a speck merged into a short word would otherwise make a body line look
+    // like a heading.
+    let mut heights = words
+        .iter()
+        .map(|w| w.bbox[3] - w.bbox[1])
+        .collect::<Vec<_>>();
+    heights.sort_by(f64::total_cmp);
+    let median = heights[heights.len() / 2];
+    let size = heights
+        .into_iter()
+        .filter(|h| *h <= 1.5 * median)
+        .fold(median, f64::max);
+    let text = words
+        .iter()
+        .map(|w| w.text.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
     PdfTextSpan {
         id,
-        words: vec![PdfWord {
-            text: text.clone(),
-            bbox,
-            baseline,
-        }],
+        words,
         text,
         bbox,
         baseline,
         font: None,
-        size: bbox[3] - bbox[1],
+        size,
         angle: 0.0,
         bold: false,
         italic: false,
@@ -317,11 +359,22 @@ fn parse_tsv(
     clock: &Budget,
 ) -> Result<Vec<PdfTextSpan>, Error> {
     let mut spans = Vec::new();
-    for line in String::from_utf8_lossy(data).lines().skip(1) {
+    let mut words = Vec::new();
+    let mut current: Option<[String; 4]> = None;
+    let text_data = String::from_utf8_lossy(data);
+    for line in text_data.lines().skip(1) {
         clock.check_time()?;
         let fields = line.splitn(12, '\t').collect::<Vec<_>>();
         if fields.len() != 12 || fields[0] != "5" {
             continue;
+        }
+        // page, block, paragraph and line numbers identify Tesseract's line.
+        let key = [fields[1], fields[2], fields[3], fields[4]].map(str::to_owned);
+        if current.as_ref() != Some(&key) {
+            if !words.is_empty() {
+                spans.push(line_span(spans.len(), std::mem::take(&mut words)));
+            }
+            current = Some(key);
         }
         let values = fields[6..10]
             .iter()
@@ -353,9 +406,10 @@ fn parse_tsv(
             })?;
         clock.add_nodes(2)?;
         let bbox = [v[0] * sx, v[1] * sy, (v[0] + v[2]) * sx, (v[1] + v[3]) * sy];
-        let mut span = word_span(spans.len(), text, bbox);
-        span.size = v[3] * sy;
-        spans.push(span);
+        words.push(ocr_word(text, bbox));
+    }
+    if !words.is_empty() {
+        spans.push(line_span(spans.len(), words));
     }
     Ok(spans)
 }
@@ -382,6 +436,29 @@ mod tests {
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].bbox, [5.0, 10.0, 20.0, 15.0]);
         assert!(out[0].ocr);
+    }
+    #[test]
+    fn tsv_words_are_grouped_into_tesseract_lines_even_when_skewed() {
+        let b = Budget::new(&crate::Limits::default());
+        // Line 1 drifts down 40px across the page (skew); line 2 starts
+        // above where line 1 ends. Geometric row grouping would interleave them.
+        let data = b"level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n\
+5\t1\t1\t1\t1\t1\t100\t100\t80\t30\t95\tThe\n\
+5\t1\t1\t1\t1\t2\t600\t120\t80\t30\t95\tquick\n\
+5\t1\t1\t1\t1\t3\t1100\t140\t80\t30\t95\tfox\n\
+5\t1\t1\t1\t2\t1\t100\t135\t80\t30\t95\tjumps\n\
+5\t1\t1\t1\t2\t2\t600\t155\t80\t30\t95\tover\n";
+        let out = parse_tsv(data, 1.0, 1.0, 65536, &b).unwrap();
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].text, "The quick fox");
+        assert_eq!(out[0].words.len(), 3);
+        assert_eq!(out[0].baseline, [[100.0, 130.0], [1180.0, 170.0]]);
+        assert_eq!(out[0].bbox, [100.0, 100.0, 1180.0, 170.0]);
+        assert_eq!(out[0].size, 30.0);
+        assert_eq!(out[1].text, "jumps over");
+        assert_eq!((out[0].id, out[1].id), (0, 1));
+        // Word geometry is unchanged.
+        assert_eq!(out[0].words[1].bbox, [600.0, 120.0, 680.0, 150.0]);
     }
     #[test]
     fn output_caps_keep_the_limit_kind() {
