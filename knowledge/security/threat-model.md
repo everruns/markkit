@@ -429,7 +429,7 @@ decompression or content amplification, crashing the parser, or hiding text.
 #### T8a: Decompression bombs
 - hayro-syntax decodes object and xref streams itself, without limits, while resolving
   objects. So before hayro sees the file, `guard::prescan` finds every `stream` keyword
-  in the raw bytes (streams cannot be nested in object streams), reads `/Filter` from the
+  in the raw bytes (streams cannot be nested in object streams), reads the filter list from the
   preceding dictionary text (`#xx` name escapes resolved, abbreviations accepted) and
   decodes the chain with markkit's own bounded Flate (miniz_oxide), LZW, RunLength,
   ASCIIHex and ASCII85 decoders, measuring every stage. Over `max_pdf_stream_size`
@@ -446,7 +446,15 @@ decompression or content amplification, crashing the parser, or hiding text.
 - Dictionary key/name matching honors PDF #xx escapes, including Filter,
   Encrypt, Subtype and image dimensions. Compressed prefixes before an image
   codec are still measured through bounded decoders; image termination cannot
-  bypass prefix caps. Regression tests: pdf::guard::tests::image_filter_prefixes_cannot_bypass_decoded_caps,
+  bypass prefix caps.
+- The scan selects filters exactly as hayro-syntax does (`Stream::filters_and_params`):
+  a known single name under `/F` wins over `/Filter`, then the `/F` array, then the
+  `/Filter` array; unknown names are dropped and a leading `/Crypt` is skipped. A
+  later `/Crypt` is measured as identity. Before 2026-12-29 the scan read only `/Filter`
+  and stopped at unknown or `/Crypt` names, so an object stream spelled
+  `/F /FlateDecode`, `[/Bogus /FlateDecode]` or `[/Crypt /FlateDecode]` decoded unbounded
+  inside hayro (`filter_spellings_hayro_decodes_are_measured`).
+- Regression tests: pdf::guard::tests::image_filter_prefixes_cannot_bypass_decoded_caps,
   escaped_dictionary_keys_cannot_bypass_stream_guards and
   escaped_image_names_and_dimensions_are_preflighted.
 
@@ -514,9 +522,27 @@ decompression or content amplification, crashing the parser, or hiding text.
   of scanned PDFs are stored; white-on-white or off-page text is also extracted. Treat
   PDF text as untrusted content (prompt-injection vector), as with any source.
 
+#### T8e: Links and outlines
+- Link annotations are mapped geometrically, never executed. Only `/S /URI` actions with
+  `http`/`https`/`mailto` URIs (≤ 8 KiB, no whitespace/controls, UTF-8) become links;
+  `javascript:`, `file:`, `data:`, relative URIs and every other action type are dropped,
+  and the renderer's scheme allowlist (S17) still applies.
+- Annotations, QuadPoints numbers (≤ 256 quads per annotation), outline items and
+  name-tree nodes are charged to `max_nodes`; outline and name-tree traversal skips seen
+  object ids (`/Next`, `/First`, `/Kids` cycles) and stops descending past
+  `max_nesting_depth`. Named destinations resolve one level only.
+- Residual: link text and outline titles are document-controlled (as is any PDF text); a
+  link's visible text need not match its URL.
+- Tests: `pdf_navigation::*` (`unsafe_and_non_uri_actions_leave_text_plain`,
+  `malformed_annotations_are_ignored`, `annotation_count_is_bounded_by_max_nodes`,
+  `cyclic_outline_terminates`, `malformed_outlines_are_ignored`,
+  `outline_depth_is_bounded_by_max_nesting_depth`, `outline_size_is_bounded_by_max_nodes`),
+  `pdf::nav::tests::uri_allowlist`. Fuzz: the `pdf` target reaches both paths.
+
 **Test Coverage** (`tests/pdf_security.rs`):
 - `flate_bomb_content_stream_rejected`, `bomb_in_unreferenced_object_stream_rejected_before_parsing`,
   `chained_filters_are_measured_after_every_stage`, `escaped_filter_name_cannot_evade_scan`,
+  `filter_spellings_hayro_decodes_are_measured`,
   `total_decoded_size_capped_across_streams`, `run_length_bomb_rejected`
 - `form_xobject_reuse_hits_interpretation_budget`, `repeated_contents_reference_is_charged_each_time`,
   `self_referencing_form_does_not_recurse_forever`, `deep_save_state_nesting_and_degenerate_matrices`,

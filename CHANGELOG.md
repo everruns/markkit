@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- PDF link annotations become Markdown links: text under a `/URI` link
+  (`http`, `https` or `mailto`) renders as `[text](url)`. Other schemes and
+  actions (`javascript:`, `GoTo`, `Launch`, ...) keep the text plain and are
+  never executed.
+- PDF outlines (bookmarks) feed headings: a line on the bookmark's destination
+  page that matches its title becomes a heading at the bookmark's depth, even
+  when it is set in body-size type.
+
+### Security
+
+- PDF decompression-bomb pre-scan now reads stream filters the way hayro-syntax
+  decodes them: from `/F` as well as `/Filter`, with unknown names dropped and a
+  leading `/Crypt` skipped. Previously an object stream declared as
+  `/F /FlateDecode`, `[/Bogus /FlateDecode]` or `[/Crypt /FlateDecode]` escaped
+  `max_pdf_stream_size` / `max_pdf_decoded_size` and could exhaust memory.
+
 ### Testing
 
 - OCR verification pipeline (`just eval-ocr-verify`): a pinned 11-page corpus

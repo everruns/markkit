@@ -27,6 +27,7 @@ tags:
 | `crates/markkit/tests/limits.rs` | Every `Limits` field enforced for HTML, DOCX, spreadsheets; small-stack depth ceiling |
 | `crates/markkit/tests/pdf_integration.rs` | PDF text layout, fonts/encodings, forms, page cap |
 | `crates/markkit/tests/pdf_structure.rs` | Columns, narrow gutters, tagged roles/ActualText, ruled/borderless/wrapped/merged cells, prose negatives, grid caps |
+| `crates/markkit/tests/pdf_navigation.rs` | Link annotations → Markdown links (quads, wrapped links, unsafe schemes/actions dropped), outline → headings (named dests, cycles, depth/node caps) |
 | `crates/markkit/tests/pdf_ocr.rs` | Native OCR language validation and explicit helper-backed image-only integration |
 | `crates/markkit/tests/pdf_layout.rs` | Optional geometry, crop/rotation/UserUnit, transformed runs, stable IDs, layout budgets and malformed inputs |
 | `crates/markkit/tests/pdf_security.rs` | PDF bombs, interpretation budget, encrypted/unverifiable input, malformed PDFs |
