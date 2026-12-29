@@ -30,11 +30,11 @@ fn empty_user_password_opens_without_configuration() {
 #[test]
 fn user_and_owner_passwords_open_protected_files() {
     for alg in ALGORITHMS {
-        for password in ["secret", "owner"] {
+        for (role, password) in [("user", "secret"), ("owner", "owner")] {
             let m = Markkit::builder().pdf_password(password).build();
             let e = run(&m, &fixture(&format!("{alg}-user")))
-                .unwrap_or_else(|err| panic!("{alg}/{password}: {err}"));
-            assert_eq!(e.markdown.trim(), "Encrypted hello", "{alg}/{password}");
+                .unwrap_or_else(|err| panic!("{alg}/{role}: {err}"));
+            assert_eq!(e.markdown.trim(), "Encrypted hello", "{alg}/{role}");
         }
     }
 }
