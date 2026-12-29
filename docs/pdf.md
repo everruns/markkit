@@ -26,8 +26,28 @@ PDF pages are positioned glyphs, not paragraphs. Markkit rebuilds:
 | Python | `extract_document_sync(data, file_name="report.pdf", pdf_remove_repeated_headers=True)` |
 | Node.js / WASM | `{ pdfRemoveRepeatedHeaders: true }` |
 
-Encrypted PDFs are rejected with `Error::UnsupportedFormat`. A page without a
-text layer produces a `pdf_no_text` warning, unless OCR is enabled.
+A page without a text layer produces a `pdf_no_text` warning, unless OCR is
+enabled.
+
+### Encrypted PDFs
+
+Files encrypted with the Standard security handler (RC4 40/128-bit, AES-128,
+AES-256 R5/R6) are decrypted. Most "protected" PDFs only restrict printing or
+copying and have an empty user password: they open with no configuration.
+Permission flags are not enforced. For a file that needs a password, pass the
+user or owner password:
+
+| Surface | Password |
+|---|---|
+| Rust | `Markkit::builder().pdf_password("secret")` |
+| CLI | `markkit extract --file report.pdf --pdf-password secret` (visible in process listings) |
+| Python | `extract_document_sync(data, file_name="report.pdf", pdf_password="secret")` |
+| Node.js / WASM | `{ pdfPassword: "secret" }` |
+
+A missing or wrong password is `Error::PdfPassword`; other security handlers
+(certificate/PubSec) are `Error::UnsupportedFormat`. Passwords never appear in
+error messages or `Debug` output. The agent tool and MCP server take no
+password.
 
 ## Layout geometry
 

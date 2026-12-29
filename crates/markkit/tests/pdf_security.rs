@@ -235,13 +235,34 @@ fn huge_cmap_range_and_width_arrays_are_cheap() {
 // ─── Refused input ──────────────────────────────────────────────────
 
 #[test]
-fn encrypted_pdf_is_explicitly_unsupported() {
+fn encrypted_pdf_that_does_not_open_fails_closed() {
+    // O/U entries no password matches: a password error, never empty output.
     let mut objs = catalog_page("5 0 R");
     objs.push(pdf_stream("", b"BT /F1 12 Tf 72 700 Td (secret) Tj ET"));
     objs.push(b"<< /Filter /Standard /V 1 /R 2 /O <00> /U <00> /P -4 >>".to_vec());
     let pdf = pdf_bytes_with_trailer(&objs, "/Encrypt 6 0 R /ID [<00> <00>]");
     let err = run(&Markkit::builder().build(), &pdf).unwrap_err();
-    assert!(matches!(err, Error::UnsupportedFormat(_)), "{err:?}");
+    assert!(matches!(err, Error::PdfPassword(_)), "{err:?}");
+
+    // Unresolvable or indirect encryption parameters are refused, not guessed.
+    for (dict, trailer) in [
+        (
+            "<< /Filter /Standard /V 2 /R 3 /Length 7 0 R /O <00> /U <00> /P -4 >>",
+            "/Encrypt 6 0 R",
+        ),
+        ("<< /Filter /PubSec /V 4 /R 4 >>", "/Encrypt 6 0 R"),
+        ("<< >>", "/Encrypt 99 0 R"),
+    ] {
+        let mut objs = catalog_page("5 0 R");
+        objs.push(pdf_stream("", b"BT /F1 12 Tf 72 700 Td (secret) Tj ET"));
+        objs.push(dict.as_bytes().to_vec());
+        let pdf = pdf_bytes_with_trailer(&objs, trailer);
+        let err = run(&Markkit::builder().build(), &pdf).unwrap_err();
+        assert!(
+            matches!(err, Error::UnsupportedFormat(_)),
+            "{dict}: {err:?}"
+        );
+    }
 }
 
 #[test]

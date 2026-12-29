@@ -280,7 +280,11 @@ bold, italic and numbered lists, and uses tagged-PDF headings and
 - **OCR**: `pdf_ocr(true)` / `--ocr` recognizes pages without text using
   installed Tesseract, or the Rust `ocrs` backend with local ONNX models.
 
-Encrypted PDFs are rejected. Details, coordinates, OCR setup and limits:
+- **Encrypted PDFs**: Standard-handler encryption (RC4, AES-128/256) is
+  decrypted; files with an empty user password open as is, others take
+  `pdf_password("...")` / `--pdf-password` / `pdfPassword`.
+
+Details, coordinates, OCR setup and limits:
 [docs/pdf.md](docs/pdf.md).
 
 ## Agent tool

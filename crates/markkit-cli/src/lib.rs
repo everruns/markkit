@@ -235,6 +235,8 @@ struct Cli {
     command: Commands,
 }
 
+// Parsed once per process; boxing fields would only complicate clap derive.
+#[allow(clippy::large_enum_variant)]
 #[derive(Subcommand)]
 enum Commands {
     /// Extract markdown from a URL or file
@@ -289,6 +291,10 @@ enum Commands {
         /// Suppress headers/footers repeated in PDF page margins
         #[arg(long)]
         remove_pdf_headers: bool,
+        /// Password for an encrypted PDF (user or owner). Files with an empty
+        /// user password open without it. Visible in process listings.
+        #[arg(long, value_name = "PASSWORD")]
+        pdf_password: Option<String>,
 
         /// Resolve relative links and images in files / stdin against this URL
         /// (URLs use the final response URL)
@@ -442,6 +448,7 @@ async fn execute<H: CliHost>(cli: Cli, host: &H) -> Result<()> {
             ocr_detection_model,
             ocr_recognition_model,
             remove_pdf_headers,
+            pdf_password,
             base_url,
             main_content,
         } => {
@@ -462,6 +469,9 @@ async fn execute<H: CliHost>(cli: Cli, host: &H) -> Result<()> {
                 .pdf_remove_repeated_headers(remove_pdf_headers)
                 .main_content(main_content);
 
+            if let Some(password) = pdf_password {
+                builder = builder.pdf_password(password);
+            }
             if let Some(backend) = ocr_backend {
                 builder = builder.pdf_ocr_backend(backend.parse().map_err(anyhow::Error::msg)?);
             }

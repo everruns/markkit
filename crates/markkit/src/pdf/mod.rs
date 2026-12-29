@@ -20,6 +20,7 @@
 //! cannot multiply CPU time without bound.
 
 mod analyze;
+mod crypt;
 mod font;
 pub(crate) mod guard;
 mod layout;
@@ -47,9 +48,13 @@ const MAX_FORM_DEPTH: usize = 8;
 
 fn prescan_error(e: PrescanError) -> Error {
     match e {
-        PrescanError::Encrypted => {
-            Error::UnsupportedFormat("encrypted PDFs are not supported".into())
-        }
+        PrescanError::Encrypted => Error::UnsupportedFormat(
+            "PDF encryption other than the Standard security handler (R2-R6) is not supported"
+                .into(),
+        ),
+        PrescanError::Password => Error::PdfPassword(
+            "the file is encrypted; supply the user or owner password (pdf_password)".into(),
+        ),
         PrescanError::Unverifiable => Error::PdfExtract(
             "stream filter declared indirectly or ambiguously; refusing to decode".into(),
         ),
@@ -74,19 +79,22 @@ pub(crate) fn parse(
     cfg: &MarkkitBuilder,
     clock: &Budget,
 ) -> Result<PdfOutput, Error> {
+    let password = cfg.pdf_password.as_ref().map_or("", |p| p.expose());
     guard::prescan(
         bytes,
         cfg.limits.max_pdf_stream_size,
         cfg.limits.max_pdf_decoded_size,
+        password,
     )
     .map_err(prescan_error)?;
 
     clock.check_time()?;
 
-    let pdf = Pdf::new(bytes.to_vec()).map_err(|e| match e {
-        hayro_syntax::LoadPdfError::Decryption(_) => {
-            Error::UnsupportedFormat("encrypted PDFs are not supported".into())
-        }
+    let pdf = Pdf::new_with_password(bytes.to_vec(), password).map_err(|e| match e {
+        hayro_syntax::LoadPdfError::Decryption(
+            hayro_syntax::DecryptionError::PasswordProtected,
+        ) => prescan_error(PrescanError::Password),
+        hayro_syntax::LoadPdfError::Decryption(_) => prescan_error(PrescanError::Encrypted),
         _ => Error::PdfExtract("malformed PDF: no readable page tree".into()),
     })?;
 

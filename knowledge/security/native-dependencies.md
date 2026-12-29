@@ -42,6 +42,19 @@ profiles. Root `NOTICE` reproduces them; see Licensing below. The renderer and i
 color dependencies are implemented in Rust. It replaces the Poppler executable;
 Tesseract remains necessary for text recognition.
 
+## PDF decryption primitives (2026-12-29)
+
+The `pdf` feature adds RustCrypto `aes` 0.9.4, `md-5` 0.11.0 and `sha2` 0.11.3
+(with `cipher`, `digest`, `crypto-common`, `block-buffer`, `hybrid-array`,
+`inout`, `cpufeatures`), all MIT OR Apache-2.0, `default-features = false`.
+[Crates.io owners](https://crates.io/api/v1/crates/aes/owners): the
+RustCrypto GitHub teams plus maintainers newpavlov and tarcieri. Pure Rust;
+`cpufeatures` probes CPU features for AES-NI/SHA intrinsics. They only
+reproduce hayro-syntax's private Standard-handler key derivation for the bomb
+prescan (`pdf/crypt.rs`); hayro still decrypts the document itself. Used for
+decryption, not secrecy: no constant-time requirement. RC4 is a few lines in
+`crypt.rs` (no maintained crate).
+
 ## Email parser review (2026-11-25 Chicago)
 
 `mail-parser` 1.0.2 is a Rust MIME parser under MIT OR Apache-2.0 from

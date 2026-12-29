@@ -30,7 +30,7 @@ const doc = m.extractDocumentSync(buf, { fileName: 'report.docx' });
 
 Every function takes an optional trailing `options` object (`MarkkitOptions`):
 the camelCase builder fields shared with the [WASM Package](wasm-package.md)
-(`pdfLayout`, `pdfRemoveRepeatedHeaders`, `pdfOcr`, `pdfOcrLanguage`, `pdfOcrBackend`, `pdfOcrDetectionModel`, `pdfOcrRecognitionModel`, `maxInputSize`, `maxOutputSize`, `maxNodes`, `maxNestingDepth`, `baseUrl`, `mainContent`, `preserveLinks`, `preserveImages`, `includeSelectors`,
+(`pdfLayout`, `pdfRemoveRepeatedHeaders`, `pdfOcr`, `pdfOcrLanguage`, `pdfOcrBackend`, `pdfOcrDetectionModel`, `pdfOcrRecognitionModel`, `pdfPassword`, `maxInputSize`, `maxOutputSize`, `maxNodes`, `maxNestingDepth`, `baseUrl`, `mainContent`, `preserveLinks`, `preserveImages`, `includeSelectors`,
 `excludeSelectors`, archive and sheet limits, `includeHiddenSheets`) plus the URL
 policy fields `timeout` (seconds, float; whole call), `maxProcessingSecs`
 (whole-second alias, `timeout` wins), `allowPrivateNetworks`, `allowedHosts`,
@@ -52,6 +52,7 @@ Errors reject (or throw) with the Rust error's `Display` text as the reason.
 | Structured documents | `extract_document_sync` | yes | yes |
 | PDF tables + optional source layout | `pdf_layout=True` | `pdfLayout: true` | `pdfLayout: true` |
 | Native PDF OCR | `pdf_ocr=True` | `pdfOcr: true` | no native processes |
+| Encrypted PDF password | `pdf_password="..."` | `pdfPassword` | `pdfPassword` |
 | Agent tool | no | no | `MarkkitTool` |
 
 Tests: `crates/markkit-js/__test__/*.test.cjs` (`node --test`, run by `js.yml`

@@ -213,3 +213,13 @@ trailer << /Root 1 0 R >>
   assert.throws(() => new Markkit({ pdfLayout: true, maxNodes: 1 }).extractDocument(data, hint), /max_nodes/);
   assert.throws(() => new Markkit({ pdfLayout: true, maxOutputSize: 50 }).extractDocument(data, hint), /max_output_size/);
 });
+
+test("encrypted PDFs open with the empty or supplied password", () => {
+  const dir = new URL("../../markkit/tests/fixtures/pdf-encrypted/", import.meta.url);
+  const hint = { fileName: "a.pdf" };
+  const open = new Uint8Array(readFileSync(new URL("rc4-40.pdf", dir)));
+  assert.equal(new Markkit().extractDocument(open, hint).markdown.trim(), "Encrypted hello");
+  const locked = new Uint8Array(readFileSync(new URL("aes-256-user.pdf", dir)));
+  assert.throws(() => new Markkit().extractDocument(locked, hint), /PDF password/);
+  assert.equal(new Markkit({ pdfPassword: "secret" }).extractDocument(locked, hint).markdown.trim(), "Encrypted hello");
+});

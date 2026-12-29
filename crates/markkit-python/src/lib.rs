@@ -254,7 +254,7 @@ fn extract_bytes<'py>(
 /// Extract document bytes to a Python dictionary containing Markdown, metadata
 /// and optional PDF layout. OCR is local and opt-in; helpers must be installed.
 #[pyfunction]
-#[pyo3(signature = (data, *, file_name=None, content_type=None, pdf_layout=false, pdf_remove_repeated_headers=false, pdf_ocr=false, pdf_ocr_language="eng", pdf_ocr_backend="tesseract", pdf_ocr_detection_model=None, pdf_ocr_recognition_model=None, limits=None))]
+#[pyo3(signature = (data, *, file_name=None, content_type=None, pdf_layout=false, pdf_remove_repeated_headers=false, pdf_ocr=false, pdf_ocr_language="eng", pdf_ocr_backend="tesseract", pdf_ocr_detection_model=None, pdf_ocr_recognition_model=None, pdf_password=None, limits=None))]
 #[allow(clippy::too_many_arguments)]
 fn extract_document_sync<'py>(
     py: Python<'py>,
@@ -268,6 +268,7 @@ fn extract_document_sync<'py>(
     pdf_ocr_backend: &str,
     pdf_ocr_detection_model: Option<String>,
     pdf_ocr_recognition_model: Option<String>,
+    pdf_password: Option<String>,
     limits: Option<PyRef<'py, Limits>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let mut config = builder(limits.as_deref())
@@ -281,6 +282,9 @@ fn extract_document_sync<'py>(
     }
     if let Some(path) = pdf_ocr_recognition_model {
         config = config.pdf_ocr_recognition_model(path);
+    }
+    if let Some(password) = pdf_password {
+        config = config.pdf_password(password);
     }
     let e = config
         .build()

@@ -39,6 +39,11 @@ pub enum Error {
     #[error("Encoding error: {0}")]
     Encoding(String),
 
+    /// An encrypted PDF did not open with the empty password or
+    /// `pdf_password`. The message never contains the password.
+    #[error("PDF password required or incorrect: {0}")]
+    PdfPassword(String),
+
     #[error("Unsupported format: {0}")]
     UnsupportedFormat(String),
 

@@ -29,6 +29,8 @@ struct Options {
     main_content: Option<bool>,
     pdf_layout: Option<bool>,
     pdf_remove_repeated_headers: Option<bool>,
+    /// User or owner password for an encrypted PDF.
+    pdf_password: Option<String>,
     max_pdf_pages: Option<usize>,
     max_pdf_stream_size: Option<usize>,
     max_pdf_decoded_size: Option<usize>,
@@ -64,6 +66,7 @@ impl Options {
             main_content,
             pdf_layout,
             pdf_remove_repeated_headers,
+            pdf_password,
             max_pdf_pages,
             max_pdf_stream_size,
             max_pdf_decoded_size,

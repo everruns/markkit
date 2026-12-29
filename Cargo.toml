@@ -56,6 +56,10 @@ zip = { version = "9", default-features = false, features = ["deflate"] }  # OOX
 quick-xml = "0.43"      # DOCX/ODS XML parsing
 cfb = "0.17"            # XLS (OLE2) container pre-scan
 hayro-syntax = { version = "0.10", default-features = false, features = ["std"] }  # PDF object/content parsing; OCR also enables image decoding
+# Encrypted PDF prescan (pdf/crypt.rs): decrypt streams before bounded decoding.
+aes = { version = "0.9", default-features = false }
+md-5 = { version = "0.11", default-features = false }
+sha2 = { version = "0.11", default-features = false }
 hayro = { version = "0.10", default-features = false, features = ["embed-fonts", "embed-cmaps"] }
 ocrs = { version = "0.14.0", default-features = false, features = ["onnx"] }
 rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
