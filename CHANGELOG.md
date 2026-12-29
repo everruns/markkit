@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Testing
+
+- OCR verification pipeline (`just eval-ocr-verify`): a pinned 11-page corpus
+  with authored ground truth (clean, noisy, skewed, rotated, multi-column,
+  table, small font, low DPI, Ukrainian, Simplified Chinese) scored by
+  CER/WER and reading order. CI fails if Tesseract OCR regresses against the
+  committed baseline; any other OCR engine must match Tesseract on every slice
+  before adoption. First results: ocrs and pdfc-ocr do not pass yet.
+
 ## [0.3.5] - 2026-12-27
 
 ### Highlights

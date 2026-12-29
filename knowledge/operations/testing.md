@@ -90,6 +90,12 @@ RAYON_NUM_THREADS=1 cargo test --release -p markkit --features pdf-ocr-ocrs
 CI explicitly runs the ocrs recognition fixture after pinned model setup; ordinary
 all-feature tests cover missing/invalid/oversized models and backend selection.
 
+`ci.yml` job `OCR verification` runs `scripts/ocr_verify.py --engines tesseract`
+on the pinned synthetic OCR corpus and fails on a regression against the
+committed per-case CER/WER/reading-order baseline. `scripts/tests/test_ocr_verify.py`
+covers corpus pins, path escapes, the PDF wrapper (PNG filters, size caps), the
+metrics and both gates. See [Evaluation Harness](eval.md) OCR verification pipeline.
+
 ## See also
 
 - [Threat Model](../security/threat-model.md), threat-to-test map

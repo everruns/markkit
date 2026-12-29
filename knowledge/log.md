@@ -1,5 +1,9 @@
 # Markkit Knowledge Update Log
 
+## 2026-12-29
+
+- [Evaluation Harness](operations/eval.md): OCR verification pipeline (pinned synthetic corpus with ground truth, CER/WER/reading-order metrics, Tesseract baseline gate in CI, per-slice candidate gate). First run: ocrs and pdfc-ocr 0.1.0 both fail adoption; Markkit's OCR layout garbles skewed scans. [Testing](operations/testing.md) lists the CI job; [Native Dependencies](security/native-dependencies.md) records the pdfc-ocr review.
+
 ## 2026-12-27
 
 - [Maintenance](operations/maintenance.md) pass: calamine 0.41 (no change to XLS cell placement; pre-scan unchanged), lockfiles refreshed (workspace and fuzz), Node 26.15.1, maturin 1.17.1, mail-parser constraint 1.1. [Threat Model](security/threat-model.md) T6d names the current quick-xml versions; [Examples](operations/examples.md) lists `email_body.rs`; AGENTS.md lists the MCP Server concept.

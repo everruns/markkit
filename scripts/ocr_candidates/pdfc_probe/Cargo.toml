@@ -1,0 +1,15 @@
+# Out-of-tree OCR candidate probe for scripts/ocr_verify.py (--command-engine).
+# Not a workspace member and not linked into any published crate: evaluating a
+# candidate must not add it to markkit's dependency tree. Exact pins so the
+# recorded results are reproducible.
+[package]
+name = "pdfc-probe"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "MIT"
+
+[dependencies]
+pdfc-ocr = "=0.1.0"
+
+[workspace]

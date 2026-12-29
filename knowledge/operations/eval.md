@@ -82,6 +82,66 @@ Run only with approved local models; weights are never fetched during extraction
 Public quality gates and corpus baselines remain unchanged. Neither backend is
 removed from comparisons if execution/geometry/repeatability fails.
 
+## OCR verification pipeline
+
+Adoption gate for any OCR engine (`just eval-ocr-verify`, `scripts/ocr_verify.py`).
+Upstream accuracy claims do not count: an engine is adopted only after it passes
+here. Tesseract is the reference.
+
+- **Corpus** (`crates/markkit-eval/data/ocr/`): 11 synthetic pages rendered by
+  `scripts/ocr_corpus.py` from authored ground truth (`truth/*.txt`), so truth is
+  exact and the corpus is MIT with no third-party text. Slices: clean (2),
+  noisy, skewed (2.5°), rotated (`/Rotate 90`), multi-column, table, small font
+  (6.5 pt), low DPI (75), Cyrillic (`ukr`), CJK (`chi_sim`). `manifest.json` pins
+  each PNG and truth file by SHA256; loading rejects mismatches, duplicate ids and
+  paths outside the corpus. Pixels depend on Pillow and fonts, so regeneration
+  (`just ocr-corpus --write`) is a reviewed change, never a CI step.
+- **Input path**: each PNG is wrapped as a one-page image-only PDF (stdlib; row
+  filters undone, plain Flate because Markkit's OCR preflight rejects Flate
+  images with `DecodeParms`) and run through the release CLI (`--ocr --json
+  --layout`), so rendering, limits, layout and Markdown are the production path.
+- **Engines**: built-in `tesseract` and `ocrs` (empty PATH), plus
+  `--command-engine name=CMD` for out-of-tree candidates that read the page PNG
+  and print text (`{image} {pdf} {language} {rotate}`). An unsupported language,
+  error, timeout, invalid word geometry or output that differs across fresh
+  processes scores CER/WER 1 for that case.
+- **Metrics**: CER and WER are edit distance over NFKC, whitespace-collapsed
+  text with Markdown syntax (headings, table pipes, escapes) removed; CJK drops
+  whitespace and has no WER. Reading order is the longest increasing subsequence
+  of located truth lines over all truth lines. Time and peak process-tree RSS
+  are medians of fresh-process runs after a warm-up.
+- **Gates**: (1) baseline: Tesseract per-case scores in
+  `crates/markkit-eval/data/ocr/baseline.json` (tolerance CER +0.02, WER +0.03,
+  order −0.05; coverage must match) fail CI on regression. `--write-baseline`
+  needs the full corpus and a clean reference run. (2) candidate: every slice
+  mean within CER +0.01, WER +0.02, order −0.02 of the reference. Reported by
+  default; `--require-candidates` makes it fail the run for adoption decisions.
+- **CI**: `ci.yml` job `OCR verification` installs Tesseract 5 with eng, ukr and
+  chi_sim and runs the Tesseract baseline gate on every PR (about a minute after
+  the build). Candidates are not run on PRs.
+- **Adoption also requires** (not measured here): the candidate runs under the
+  existing raster/page/deadline limits, a cargo-fuzz target for its model loader
+  and recognizer, a provenance review in
+  [Native Dependencies](../security/native-dependencies.md), and a feature flag.
+
+Recorded run: [OCR verification, 2026-12-29](../../crates/markkit-eval/results/ocr-verify-2026-12-29.json)
+(`just eval-ocr-verify-pdfc`, three timed runs). pdfc-ocr 0.1.0 ran out of tree
+through `scripts/ocr_candidates/pdfc_probe` with Ubuntu's Tesseract 5.3.4
+traineddata; `tesseract-cli` is plain `tesseract --psm 3` on the PNG, to separate
+engine quality from Markkit's layout.
+
+- Tesseract via Markkit: CER 0 on 8 of 11 pages, but 0.55 on the skewed page:
+  Markkit's OCR layout splits skewed lines into fragments and reorders them
+  (raw `tesseract` reads the same page at 0.001). Recorded in the baseline.
+- ocrs: fails the gate on 9 of 10 slices (noisy 0.39, table 0.46, skewed 0.92
+  CER; English only, so Cyrillic and CJK fail).
+- pdfc-ocr: fails on CJK (CER 0.72) and multi-column (0.40, reads across
+  columns); matches or beats the reference on the other 8 slices, including
+  skew and rotation. Median page time 0.20 s and 17 MiB peak RSS, versus
+  0.40 s and 42 MiB for plain `tesseract` on the same PNG (Markkit's Tesseract
+  path, which also renders the PDF: 0.50 s, 57 MiB). Not adopted: it fails two
+  slices and the crate was 2 days old with one author.
+
 ## Architecture
 
 `markkit-eval` is a **mira study**: a binary that advertises its evals to the
