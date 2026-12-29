@@ -489,8 +489,9 @@ decompression or content amplification, crashing the parser, or hiding text.
 - Opt-in OCR uses Rust Hayro rendering with Tesseract via direct argv or optional
   Rust ocrs/RTen inference using explicit local ONNX models.
   Image allocation estimates and raster dimensions/bytes are checked first; inline
-  images, DecodeParms and JBIG2/CCITT OCR are explicitly unsupported pending
-  bounded decoder support. Raster dimensions cap at 1800 per side; f32 scale
+  images, codec DecodeParms and JBIG2/CCITT OCR are explicitly unsupported pending
+  bounded decoder support. Flate/LZW predictor DecodeParms are accepted: Hayro
+  undoes them in place, so output never exceeds the bounded decode. Raster dimensions cap at 1800 per side; f32 scale
   finiteness and resulting dimensions are checked before Hayro allocation,
   including extreme aspect ratios. Hayro rendering
   is non-interruptible; check the deadline before and after, per S16. This is not

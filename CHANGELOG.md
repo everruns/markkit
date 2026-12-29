@@ -35,6 +35,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   and a later `[x][label]` could then re-pair backticks and expose raw HTML.
   Found by nightly fuzzing in IR built by callers, not in parsed documents.
 
+### Fixed
+
+- PDF OCR now reads scanned pages stored as Flate/LZW images with PNG or TIFF
+  predictors (`/DecodeParms << /Predictor 15 >>`), the encoding most scanners
+  and PDF writers use. Previously OCR refused the whole document with
+  "OCR rendering supports ... without DecodeParms".
+
 ### Testing
 
 - OCR verification pipeline (`just eval-ocr-verify`): a pinned 11-page corpus

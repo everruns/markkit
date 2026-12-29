@@ -96,9 +96,9 @@ here. Tesseract is the reference.
   each PNG and truth file by SHA256; loading rejects mismatches, duplicate ids and
   paths outside the corpus. Pixels depend on Pillow and fonts, so regeneration
   (`just ocr-corpus --write`) is a reviewed change, never a CI step.
-- **Input path**: each PNG is wrapped as a one-page image-only PDF (stdlib; row
-  filters undone, plain Flate because Markkit's OCR preflight rejects Flate
-  images with `DecodeParms`) and run through the release CLI (`--ocr --json
+- **Input path**: each PNG is wrapped as a one-page image-only PDF (stdlib; the
+  PNG IDAT stream is embedded as Flate with `/DecodeParms << /Predictor 15 >>`,
+  like most scanners write) and run through the release CLI (`--ocr --json
   --layout`), so rendering, limits, layout and Markdown are the production path.
 - **Engines**: built-in `tesseract` and `ocrs` (empty PATH), plus
   `--command-engine name=CMD` for out-of-tree candidates that read the page PNG

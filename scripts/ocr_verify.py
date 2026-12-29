@@ -17,8 +17,8 @@ Decisions:
   plain-text stdout, for out-of-tree candidates before they are integrated.
 - An engine that cannot handle a case (unsupported language, error, timeout,
   invalid geometry) scores CER/WER 1 for it: a candidate must cover every slice.
-- Stdlib only: the PDF wrapper embeds the PNG IDAT stream with a PNG predictor,
-  so no imaging library is needed at verification time.
+- Stdlib only: the PDF wrapper embeds the PNG IDAT stream with a PNG predictor
+  (the common scanner encoding), so no imaging library is needed.
 """
 import argparse
 import json
@@ -79,34 +79,6 @@ def load_manifest(corpus):
     return cases
 
 
-def unfilter(raw, width, height):
-    """Reverse PNG per-row filters for 8-bit, one-channel samples."""
-    out, previous = bytearray(), bytearray(width)
-    for row in range(height):
-        start = row * (width + 1)
-        kind, line = raw[start], bytearray(raw[start + 1:start + 1 + width])
-        for i in range(width):
-            left = line[i - 1] if i else 0
-            up = previous[i]
-            corner = previous[i - 1] if i else 0
-            if kind == 1:
-                line[i] = (line[i] + left) & 0xFF
-            elif kind == 2:
-                line[i] = (line[i] + up) & 0xFF
-            elif kind == 3:
-                line[i] = (line[i] + (left + up) // 2) & 0xFF
-            elif kind == 4:
-                p = left + up - corner
-                pa, pb, pc = abs(p - left), abs(p - up), abs(p - corner)
-                predictor = left if pa <= pb and pa <= pc else up if pb <= pc else corner
-                line[i] = (line[i] + predictor) & 0xFF
-            elif kind != 0:
-                raise ValueError('invalid PNG filter type')
-        out += line
-        previous = line
-    return bytes(out)
-
-
 def png_to_pdf(png, dpi, rotate=0):
     """Wrap an 8-bit grayscale non-interlaced PNG as a one-page image-only PDF."""
     if len(png) > MAX_PNG_BYTES or png[:8] != b'\x89PNG\r\n\x1a\n':
@@ -129,12 +101,11 @@ def png_to_pdf(png, dpi, rotate=0):
     width, height, depth, color, _, _, interlace = header
     if depth != 8 or color != 0 or interlace != 0 or not (0 < width <= 10000 and 0 < height <= 10000):
         raise ValueError('only 8-bit grayscale non-interlaced PNG pages are supported')
-    # Markkit's OCR preflight accepts Flate images only without DecodeParms, so
-    # undo the PNG row filters and store plain Flate-compressed samples.
-    raw = zlib.decompressobj().decompress(b''.join(idat), (width + 1) * height + 1)
-    if len(raw) != (width + 1) * height:
+    # Embed IDAT as is: Flate with the PNG predictor, as most scanners write.
+    stream = b''.join(idat)
+    probe = zlib.decompressobj().decompress(stream, (width + 1) * height + 1)
+    if len(probe) != (width + 1) * height:
         raise ValueError('PNG image data has the wrong size')
-    stream = zlib.compress(unfilter(raw, width, height), 9)
     page_w, page_h = width * 72 / dpi, height * 72 / dpi
     content = f'q {page_w:.4f} 0 0 {page_h:.4f} 0 0 cm /Im0 Do Q'.encode()
     objects = [
@@ -143,7 +114,8 @@ def png_to_pdf(png, dpi, rotate=0):
         (f'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {page_w:.4f} {page_h:.4f}] /Rotate {rotate} '
          f'/Resources << /XObject << /Im0 4 0 R >> >> /Contents 5 0 R >>').encode(),
         (f'<< /Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace /DeviceGray '
-         f'/BitsPerComponent 8 /Filter /FlateDecode /Length {len(stream)} >>\nstream\n').encode() + stream + b'\nendstream',
+         f'/BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 1 '
+         f'/BitsPerComponent 8 /Columns {width} >> /Length {len(stream)} >>\nstream\n').encode() + stream + b'\nendstream',
         f'<< /Length {len(content)} >>\nstream\n'.encode() + content + b'\nendstream',
     ]
     out, offsets = bytearray(b'%PDF-1.7\n%\xe2\xe3\xcf\xd3\n'), []

@@ -56,7 +56,7 @@ fn prescan_error(e: PrescanError) -> Error {
             "stream filter declared indirectly or ambiguously; refusing to decode".into(),
         ),
         PrescanError::RenderUnsupported => Error::UnsupportedFormat(
-            "OCR rendering supports JPEG, header-bounded JPEG2000 and generic-filter images without DecodeParms; inline, JBIG2 and CCITT images require bounded decoder support".into(),
+            "OCR rendering supports JPEG, header-bounded JPEG2000 and Flate/LZW images (with or without predictors); inline, JBIG2, CCITT and codec DecodeParms require bounded decoder support".into(),
         ),
         PrescanError::Limit(m) => Error::ResourceLimit(m),
     }
