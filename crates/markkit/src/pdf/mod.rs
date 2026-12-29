@@ -11,6 +11,8 @@
 //! tables with spans and conservative borderless tables. Optional native OCR
 //! (`pdf-ocr`) recognizes textless pages using Hayro and installed Tesseract.
 //! `pdf_layout(true)` exposes source runs/words and semantic block/cell geometry.
+//! URI link annotations become Markdown links and outline (bookmark) titles
+//! mark headings (nav.rs).
 //!
 //! Limits: `max_pdf_pages` (truncate + `truncated_pdf` warning),
 //! `max_pdf_stream_size` / `max_pdf_decoded_size` for decoding, and the same
@@ -23,6 +25,7 @@ mod cjk;
 mod font;
 pub(crate) mod guard;
 mod layout;
+mod nav;
 #[cfg(all(feature = "pdf-ocr", not(target_arch = "wasm32")))]
 mod ocr;
 mod tags;
@@ -107,11 +110,17 @@ pub(crate) fn parse(
     interp.layout = Some(layout::Capture::new(cfg));
     interp.tag_roles = tags::roles(&pdf, cfg, clock)?;
     let mut page_rules = Vec::new();
-    for page in pages.iter().take(cfg.limits.max_pdf_pages) {
+    let mut page_links = Vec::new();
+    let mut page_ids = HashMap::new();
+    for (i, page) in pages.iter().take(cfg.limits.max_pdf_pages).enumerate() {
         clock.check_time()?;
         interp.current_page = page.raw().obj_id();
+        if let Some(id) = interp.current_page {
+            page_ids.entry(id).or_insert(i);
+        }
         if let Some(layout) = &mut interp.layout {
             layout.page(page, clock)?;
+            page_links.push(nav::page_links(page, &layout.space, clock)?);
         }
         let res = page.resources().clone();
         if let Some(contents) = page.raw().get::<Object<'_>>(b"Contents") {
@@ -166,8 +175,18 @@ pub(crate) fn parse(
             "native PDF OCR requires the pdf-ocr feature".into(),
         ));
     }
+    let outline = nav::outline(&pdf, &page_ids, cfg, clock)?;
     let capture = interp.layout.as_mut().unwrap();
-    let nodes = analyze::analyze(&mut capture.output, &page_rules, cfg, clock)?;
+    let nodes = analyze::analyze(
+        &mut capture.output,
+        &analyze::PageHints {
+            rules: &page_rules,
+            links: &page_links,
+            outline: &outline,
+        },
+        cfg,
+        clock,
+    )?;
     if nodes.is_empty() && !pages.is_empty() {
         warnings.push(crate::extract::Warning::new(
             crate::extract::WarningCode::PdfNoText,
