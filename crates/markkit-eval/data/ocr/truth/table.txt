@@ -1,0 +1,11 @@
+Regional Sales Summary
+
+Region	Units	Revenue	Change
+North	1240	48,360	+4.2%
+South	985	37,415	-1.8%
+East	1530	61,200	+7.5%
+West	1102	44,080	+0.9%
+Central	876	32,412	-3.1%
+Total	5733	223,467	+2.1%
+
+Figures are in thousands of units shipped and revenue in dollars.

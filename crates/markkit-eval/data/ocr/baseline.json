@@ -1,0 +1,66 @@
+{
+  "reference": "tesseract",
+  "tolerance": {
+    "cer": 0.02,
+    "wer": 0.03,
+    "order": 0.05
+  },
+  "tesseract": "tesseract 5.3.4",
+  "cases": {
+    "clean-serif": {
+      "cer": 0.0,
+      "wer": 0.0,
+      "reading_order": 1.0
+    },
+    "clean-sans": {
+      "cer": 0.0,
+      "wer": 0.0,
+      "reading_order": 1.0
+    },
+    "noisy-scan": {
+      "cer": 0.0,
+      "wer": 0.0,
+      "reading_order": 1.0
+    },
+    "skewed-scan": {
+      "cer": 0.54558,
+      "wer": 0.68382,
+      "reading_order": 0.90909
+    },
+    "rotated-page": {
+      "cer": 0.0,
+      "wer": 0.0,
+      "reading_order": 1.0
+    },
+    "two-column": {
+      "cer": 0.00281,
+      "wer": 0.03008,
+      "reading_order": 1.0
+    },
+    "table": {
+      "cer": 0.0,
+      "wer": 0.0,
+      "reading_order": 1.0
+    },
+    "small-font": {
+      "cer": 0.00152,
+      "wer": 0.01266,
+      "reading_order": 1.0
+    },
+    "low-dpi": {
+      "cer": 0.0,
+      "wer": 0.0,
+      "reading_order": 1.0
+    },
+    "cyrillic-ukr": {
+      "cer": 0.0,
+      "wer": 0.0,
+      "reading_order": 1.0
+    },
+    "cjk-chi-sim": {
+      "cer": 0.0,
+      "wer": null,
+      "reading_order": 1.0
+    }
+  }
+}

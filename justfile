@@ -218,3 +218,19 @@ ocr-models *args:
 # Repeated Tesseract vs ocrs comparisons on the existing pinned public scans.
 eval-ocr *args:
     target/public-benchmarks/venv/bin/python scripts/compare_pdf_ocr.py {{args}}
+
+# OCR verification: pinned corpus + ground truth, CER/WER gates vs Tesseract (eng, ukr, chi_sim).
+eval-ocr-verify *args:
+    python3 scripts/ocr_verify.py {{args}}
+
+# Check (or with --write, regenerate) the OCR corpus against its manifest.
+ocr-corpus *args:
+    python3 scripts/ocr_corpus.py {{args}}
+
+# Score the out-of-tree pdfc-ocr candidate against Tesseract and ocrs.
+eval-ocr-verify-pdfc tessdata="/usr/share/tesseract-ocr/5/tessdata" *args="":
+    cargo build --release --locked --manifest-path scripts/ocr_candidates/pdfc_probe/Cargo.toml
+    python3 scripts/prepare_ocr_models.py
+    python3 scripts/ocr_verify.py --engines tesseract,ocrs --runs 3 \
+        --command-engine 'pdfc-ocr=scripts/ocr_candidates/pdfc_probe/target/release/pdfc-probe {image} {{tessdata}}/{language}.traineddata' \
+        --command-engine 'tesseract-cli=tesseract {image} - -l {language} --psm 3' {{args}}

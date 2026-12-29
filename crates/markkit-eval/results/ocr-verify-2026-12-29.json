@@ -1,0 +1,1696 @@
+{
+  "scope": "Synthetic pinned OCR corpus with authored ground truth; reference engine vs candidates.",
+  "source_revision": "68888daf8e39c252fc0dfeac883fa732d870e225",
+  "source_dirty": true,
+  "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+  "tesseract": "tesseract 5.3.4",
+  "reference": "tesseract",
+  "method": {
+    "runs": 3,
+    "warmups": 1,
+    "timeout_seconds": 120,
+    "candidate_tolerance": {
+      "cer": 0.01,
+      "wer": 0.02,
+      "order": 0.02
+    },
+    "baseline_tolerance": {
+      "cer": 0.02,
+      "wer": 0.03,
+      "order": 0.05
+    },
+    "metrics": "CER/WER: edit distance over NFKC, whitespace-collapsed text (CJK: whitespace removed, WER n/a); reading order: longest increasing subsequence of located truth lines.",
+    "timing": "Fresh process end-to-end including model loading and rendering; scoring outside.",
+    "thread_environment": {
+      "OMP_THREAD_LIMIT": "1",
+      "RTEN_NUM_THREADS": "1",
+      "RAYON_NUM_THREADS": "1"
+    }
+  },
+  "engines": {
+    "tesseract": {
+      "kind": "markkit-cli",
+      "backend": "tesseract",
+      "binary_sha256": "375a159d611f58a8383e64d1bebcfb419e9b9cf234dc2eb8cbd491e89f057132"
+    },
+    "ocrs": {
+      "kind": "markkit-cli",
+      "backend": "ocrs",
+      "binary_sha256": "375a159d611f58a8383e64d1bebcfb419e9b9cf234dc2eb8cbd491e89f057132"
+    },
+    "pdfc-ocr": {
+      "kind": "command",
+      "template": "scripts/ocr_candidates/pdfc_probe/target/release/pdfc-probe {image} /usr/share/tesseract-ocr/5/tessdata/{language}.traineddata",
+      "geometry": "not checked (plain text output)"
+    },
+    "tesseract-cli": {
+      "kind": "command",
+      "template": "tesseract {image} - -l {language} --psm 3",
+      "geometry": "not checked (plain text output)"
+    }
+  },
+  "baseline_gate": {
+    "passed": true,
+    "failures": []
+  },
+  "candidate_verdicts": {
+    "ocrs": {
+      "passed": false,
+      "failures": [
+        "cjk: CER 1.0000 > reference 0.0000 + 0.01",
+        "cjk: reading order 0.0 < reference 1.0000 - 0.02",
+        "clean: WER 0.0284 > reference 0.0000 + 0.02",
+        "cyrillic: CER 1.0000 > reference 0.0000 + 0.01",
+        "cyrillic: WER 1.0 > reference 0.0000 + 0.02",
+        "cyrillic: reading order 0.0 < reference 1.0000 - 0.02",
+        "low-dpi: CER 0.0239 > reference 0.0000 + 0.01",
+        "low-dpi: WER 0.12766 > reference 0.0000 + 0.02",
+        "noisy: CER 0.3927 > reference 0.0000 + 0.01",
+        "noisy: WER 0.94815 > reference 0.0000 + 0.02",
+        "noisy: reading order 0.91667 < reference 1.0000 - 0.02",
+        "rotated: CER 0.0154 > reference 0.0000 + 0.01",
+        "rotated: WER 0.08696 > reference 0.0000 + 0.02",
+        "skewed: CER 0.9213 > reference 0.5456 + 0.01",
+        "skewed: WER 1.0 > reference 0.6838 + 0.02",
+        "skewed: reading order 0.81818 < reference 0.9091 - 0.02",
+        "small-font: CER 0.0213 > reference 0.0015 + 0.01",
+        "small-font: WER 0.10127 > reference 0.0127 + 0.02",
+        "table: CER 0.4595 > reference 0.0000 + 0.01",
+        "table: WER 0.59524 > reference 0.0000 + 0.02",
+        "table: reading order 0.44444 < reference 1.0000 - 0.02"
+      ]
+    },
+    "pdfc-ocr": {
+      "passed": false,
+      "failures": [
+        "cjk: CER 0.7239 > reference 0.0000 + 0.01",
+        "cjk: reading order 0.0 < reference 1.0000 - 0.02",
+        "multi-column: CER 0.3952 > reference 0.0028 + 0.01",
+        "multi-column: WER 0.54135 > reference 0.0301 + 0.02",
+        "multi-column: reading order 0.75 < reference 1.0000 - 0.02"
+      ]
+    },
+    "tesseract-cli": {
+      "passed": false,
+      "failures": [
+        "cjk: CER 0.0614 > reference 0.0000 + 0.01",
+        "low-dpi: WER 0.04255 > reference 0.0000 + 0.02",
+        "rotated: CER 0.8295 > reference 0.0000 + 0.01",
+        "rotated: WER 1.0 > reference 0.0000 + 0.02",
+        "rotated: reading order 0.0 < reference 1.0000 - 0.02"
+      ]
+    }
+  },
+  "slices": {
+    "tesseract": {
+      "cjk": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": null,
+        "reading_order": 1.0
+      },
+      "clean": {
+        "cases": 2,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "cyrillic": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "low-dpi": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "multi-column": {
+        "cases": 1,
+        "cer": 0.00281,
+        "wer": 0.03008,
+        "reading_order": 1.0
+      },
+      "noisy": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "rotated": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "skewed": {
+        "cases": 1,
+        "cer": 0.54558,
+        "wer": 0.68382,
+        "reading_order": 0.90909
+      },
+      "small-font": {
+        "cases": 1,
+        "cer": 0.00152,
+        "wer": 0.01266,
+        "reading_order": 1.0
+      },
+      "table": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      }
+    },
+    "ocrs": {
+      "cjk": {
+        "cases": 1,
+        "cer": 1.0,
+        "wer": 1.0,
+        "reading_order": 0.0
+      },
+      "clean": {
+        "cases": 2,
+        "cer": 0.00574,
+        "wer": 0.0284,
+        "reading_order": 1.0
+      },
+      "cyrillic": {
+        "cases": 1,
+        "cer": 1.0,
+        "wer": 1.0,
+        "reading_order": 0.0
+      },
+      "low-dpi": {
+        "cases": 1,
+        "cer": 0.0239,
+        "wer": 0.12766,
+        "reading_order": 1.0
+      },
+      "multi-column": {
+        "cases": 1,
+        "cer": 0.00703,
+        "wer": 0.03008,
+        "reading_order": 1.0
+      },
+      "noisy": {
+        "cases": 1,
+        "cer": 0.39271,
+        "wer": 0.94815,
+        "reading_order": 0.91667
+      },
+      "rotated": {
+        "cases": 1,
+        "cer": 0.01536,
+        "wer": 0.08696,
+        "reading_order": 1.0
+      },
+      "skewed": {
+        "cases": 1,
+        "cer": 0.92127,
+        "wer": 1.0,
+        "reading_order": 0.81818
+      },
+      "small-font": {
+        "cases": 1,
+        "cer": 0.02126,
+        "wer": 0.10127,
+        "reading_order": 1.0
+      },
+      "table": {
+        "cases": 1,
+        "cer": 0.45946,
+        "wer": 0.59524,
+        "reading_order": 0.44444
+      }
+    },
+    "pdfc-ocr": {
+      "cjk": {
+        "cases": 1,
+        "cer": 0.72393,
+        "wer": null,
+        "reading_order": 0.0
+      },
+      "clean": {
+        "cases": 2,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "cyrillic": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "low-dpi": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "multi-column": {
+        "cases": 1,
+        "cer": 0.39522,
+        "wer": 0.54135,
+        "reading_order": 0.75
+      },
+      "noisy": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "rotated": {
+        "cases": 1,
+        "cer": 0.00154,
+        "wer": 0.01739,
+        "reading_order": 1.0
+      },
+      "skewed": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "small-font": {
+        "cases": 1,
+        "cer": 0.00456,
+        "wer": 0.02532,
+        "reading_order": 1.0
+      },
+      "table": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      }
+    },
+    "tesseract-cli": {
+      "cjk": {
+        "cases": 1,
+        "cer": 0.06135,
+        "wer": null,
+        "reading_order": 1.0
+      },
+      "clean": {
+        "cases": 2,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "cyrillic": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "low-dpi": {
+        "cases": 1,
+        "cer": 0.00735,
+        "wer": 0.04255,
+        "reading_order": 1.0
+      },
+      "multi-column": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "noisy": {
+        "cases": 1,
+        "cer": 0.0014,
+        "wer": 0.01481,
+        "reading_order": 1.0
+      },
+      "rotated": {
+        "cases": 1,
+        "cer": 0.82949,
+        "wer": 1.0,
+        "reading_order": 0.0
+      },
+      "skewed": {
+        "cases": 1,
+        "cer": 0.00138,
+        "wer": 0.00735,
+        "reading_order": 1.0
+      },
+      "small-font": {
+        "cases": 1,
+        "cer": 0.00076,
+        "wer": 0.00844,
+        "reading_order": 1.0
+      },
+      "table": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "clean-serif",
+      "slice": "clean",
+      "language": "eng",
+      "image_sha256": "796d3df237669e5b83bf59425191ad542eb6e9334942e74abfb5f5b36d054da4",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 881,
+            "hypothesis_chars": 881
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 150,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 0.5449,
+          "median_peak_process_tree_rss_bytes": 61120512,
+          "measurements": [
+            {
+              "seconds": 0.5458,
+              "peak_process_tree_rss_bytes": 60952576
+            },
+            {
+              "seconds": 0.5258,
+              "peak_process_tree_rss_bytes": 61120512
+            },
+            {
+              "seconds": 0.5449,
+              "peak_process_tree_rss_bytes": 61812736
+            }
+          ]
+        },
+        "ocrs": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.00227,
+            "wer": 0.01333,
+            "reading_order": 1.0,
+            "truth_chars": 881,
+            "hypothesis_chars": 881
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 150,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 2.2499,
+          "median_peak_process_tree_rss_bytes": 195457024,
+          "measurements": [
+            {
+              "seconds": 2.2482,
+              "peak_process_tree_rss_bytes": 195149824
+            },
+            {
+              "seconds": 2.2499,
+              "peak_process_tree_rss_bytes": 195502080
+            },
+            {
+              "seconds": 2.2693,
+              "peak_process_tree_rss_bytes": 195457024
+            }
+          ]
+        },
+        "pdfc-ocr": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 881,
+            "hypothesis_chars": 881
+          },
+          "geometry": null,
+          "median_seconds": 0.1956,
+          "median_peak_process_tree_rss_bytes": 18153472,
+          "measurements": [
+            {
+              "seconds": 0.2061,
+              "peak_process_tree_rss_bytes": 18141184
+            },
+            {
+              "seconds": 0.186,
+              "peak_process_tree_rss_bytes": 18182144
+            },
+            {
+              "seconds": 0.1956,
+              "peak_process_tree_rss_bytes": 18153472
+            }
+          ]
+        },
+        "tesseract-cli": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 881,
+            "hypothesis_chars": 881
+          },
+          "geometry": null,
+          "median_seconds": 0.4721,
+          "median_peak_process_tree_rss_bytes": 45694976,
+          "measurements": [
+            {
+              "seconds": 0.4721,
+              "peak_process_tree_rss_bytes": 45662208
+            },
+            {
+              "seconds": 0.5337,
+              "peak_process_tree_rss_bytes": 45694976
+            },
+            {
+              "seconds": 0.4416,
+              "peak_process_tree_rss_bytes": 45723648
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "clean-sans",
+      "slice": "clean",
+      "language": "eng",
+      "image_sha256": "3f98a3045a2a20565f3c5490d09964bdb68f014f9e16ca2356ced94a3550de16",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 760,
+            "hypothesis_chars": 760
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 138,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 0.6471,
+          "median_peak_process_tree_rss_bytes": 59355136,
+          "measurements": [
+            {
+              "seconds": 0.6471,
+              "peak_process_tree_rss_bytes": 59744256
+            },
+            {
+              "seconds": 0.6661,
+              "peak_process_tree_rss_bytes": 59355136
+            },
+            {
+              "seconds": 0.454,
+              "peak_process_tree_rss_bytes": 59215872
+            }
+          ]
+        },
+        "ocrs": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.00921,
+            "wer": 0.04348,
+            "reading_order": 1.0,
+            "truth_chars": 760,
+            "hypothesis_chars": 755
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 138,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 1.9007,
+          "median_peak_process_tree_rss_bytes": 195342336,
+          "measurements": [
+            {
+              "seconds": 1.9007,
+              "peak_process_tree_rss_bytes": 195244032
+            },
+            {
+              "seconds": 2.3459,
+              "peak_process_tree_rss_bytes": 195436544
+            },
+            {
+              "seconds": 1.8261,
+              "peak_process_tree_rss_bytes": 195342336
+            }
+          ]
+        },
+        "pdfc-ocr": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 760,
+            "hypothesis_chars": 760
+          },
+          "geometry": null,
+          "median_seconds": 0.1755,
+          "median_peak_process_tree_rss_bytes": 17985536,
+          "measurements": [
+            {
+              "seconds": 0.1649,
+              "peak_process_tree_rss_bytes": 17985536
+            },
+            {
+              "seconds": 0.1755,
+              "peak_process_tree_rss_bytes": 17899520
+            },
+            {
+              "seconds": 0.2079,
+              "peak_process_tree_rss_bytes": 18083840
+            }
+          ]
+        },
+        "tesseract-cli": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 760,
+            "hypothesis_chars": 760
+          },
+          "geometry": null,
+          "median_seconds": 0.3809,
+          "median_peak_process_tree_rss_bytes": 44527616,
+          "measurements": [
+            {
+              "seconds": 0.3809,
+              "peak_process_tree_rss_bytes": 44527616
+            },
+            {
+              "seconds": 0.3705,
+              "peak_process_tree_rss_bytes": 44539904
+            },
+            {
+              "seconds": 0.5289,
+              "peak_process_tree_rss_bytes": 44478464
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "noisy-scan",
+      "slice": "noisy",
+      "language": "eng",
+      "image_sha256": "b6e4b7d5441f79a1213a75c01ef22b2dd7c818eb1b0b36cb831e4290b000ccad",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 713,
+            "hypothesis_chars": 713
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 135,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 0.4742,
+          "median_peak_process_tree_rss_bytes": 59723776,
+          "measurements": [
+            {
+              "seconds": 0.4742,
+              "peak_process_tree_rss_bytes": 59723776
+            },
+            {
+              "seconds": 0.476,
+              "peak_process_tree_rss_bytes": 59793408
+            },
+            {
+              "seconds": 0.4642,
+              "peak_process_tree_rss_bytes": 59629568
+            }
+          ]
+        },
+        "ocrs": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.39271,
+            "wer": 0.94815,
+            "reading_order": 0.91667,
+            "truth_chars": 713,
+            "hypothesis_chars": 973
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 238,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 3.5097,
+          "median_peak_process_tree_rss_bytes": 195989504,
+          "measurements": [
+            {
+              "seconds": 3.7033,
+              "peak_process_tree_rss_bytes": 195989504
+            },
+            {
+              "seconds": 3.4813,
+              "peak_process_tree_rss_bytes": 196009984
+            },
+            {
+              "seconds": 3.5097,
+              "peak_process_tree_rss_bytes": 195813376
+            }
+          ]
+        },
+        "pdfc-ocr": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 713,
+            "hypothesis_chars": 713
+          },
+          "geometry": null,
+          "median_seconds": 0.1754,
+          "median_peak_process_tree_rss_bytes": 18272256,
+          "measurements": [
+            {
+              "seconds": 0.1751,
+              "peak_process_tree_rss_bytes": 18362368
+            },
+            {
+              "seconds": 0.248,
+              "peak_process_tree_rss_bytes": 18272256
+            },
+            {
+              "seconds": 0.1754,
+              "peak_process_tree_rss_bytes": 18186240
+            }
+          ]
+        },
+        "tesseract-cli": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0014,
+            "wer": 0.01481,
+            "reading_order": 1.0,
+            "truth_chars": 713,
+            "hypothesis_chars": 713
+          },
+          "geometry": null,
+          "median_seconds": 0.5439,
+          "median_peak_process_tree_rss_bytes": 44396544,
+          "measurements": [
+            {
+              "seconds": 0.5439,
+              "peak_process_tree_rss_bytes": 44326912
+            },
+            {
+              "seconds": 0.7141,
+              "peak_process_tree_rss_bytes": 44396544
+            },
+            {
+              "seconds": 0.4282,
+              "peak_process_tree_rss_bytes": 44412928
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "skewed-scan",
+      "slice": "skewed",
+      "language": "eng",
+      "image_sha256": "53c71b0235989b4e4bada2c0be41f928b434282a4f8837c785e30930cb5b5008",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.54558,
+            "wer": 0.68382,
+            "reading_order": 0.90909,
+            "truth_chars": 724,
+            "hypothesis_chars": 723
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 136,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 0.495,
+          "median_peak_process_tree_rss_bytes": 60284928,
+          "measurements": [
+            {
+              "seconds": 0.495,
+              "peak_process_tree_rss_bytes": 60284928
+            },
+            {
+              "seconds": 0.4739,
+              "peak_process_tree_rss_bytes": 60284928
+            },
+            {
+              "seconds": 0.5594,
+              "peak_process_tree_rss_bytes": 60416000
+            }
+          ]
+        },
+        "ocrs": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.92127,
+            "wer": 1.0,
+            "reading_order": 0.81818,
+            "truth_chars": 724,
+            "hypothesis_chars": 1047
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 269,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 3.3661,
+          "median_peak_process_tree_rss_bytes": 196624384,
+          "measurements": [
+            {
+              "seconds": 3.9906,
+              "peak_process_tree_rss_bytes": 196784128
+            },
+            {
+              "seconds": 3.3661,
+              "peak_process_tree_rss_bytes": 196599808
+            },
+            {
+              "seconds": 3.2237,
+              "peak_process_tree_rss_bytes": 196624384
+            }
+          ]
+        },
+        "pdfc-ocr": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 724,
+            "hypothesis_chars": 724
+          },
+          "geometry": null,
+          "median_seconds": 0.3215,
+          "median_peak_process_tree_rss_bytes": 17666048,
+          "measurements": [
+            {
+              "seconds": 0.2273,
+              "peak_process_tree_rss_bytes": 17653760
+            },
+            {
+              "seconds": 0.3285,
+              "peak_process_tree_rss_bytes": 17690624
+            },
+            {
+              "seconds": 0.3215,
+              "peak_process_tree_rss_bytes": 17666048
+            }
+          ]
+        },
+        "tesseract-cli": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.00138,
+            "wer": 0.00735,
+            "reading_order": 1.0,
+            "truth_chars": 724,
+            "hypothesis_chars": 724
+          },
+          "geometry": null,
+          "median_seconds": 0.3914,
+          "median_peak_process_tree_rss_bytes": 43024384,
+          "measurements": [
+            {
+              "seconds": 0.3919,
+              "peak_process_tree_rss_bytes": 43008000
+            },
+            {
+              "seconds": 0.3814,
+              "peak_process_tree_rss_bytes": 43024384
+            },
+            {
+              "seconds": 0.3914,
+              "peak_process_tree_rss_bytes": 43175936
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "rotated-page",
+      "slice": "rotated",
+      "language": "eng",
+      "image_sha256": "ea7562ac487055d6d9e3744c004e5daeb46c1489eea3782faf3115022317f698",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 651,
+            "hypothesis_chars": 651
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 115,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 0.4449,
+          "median_peak_process_tree_rss_bytes": 58777600,
+          "measurements": [
+            {
+              "seconds": 0.4586,
+              "peak_process_tree_rss_bytes": 58703872
+            },
+            {
+              "seconds": 0.4449,
+              "peak_process_tree_rss_bytes": 58777600
+            },
+            {
+              "seconds": 0.4135,
+              "peak_process_tree_rss_bytes": 59510784
+            }
+          ]
+        },
+        "ocrs": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.01536,
+            "wer": 0.08696,
+            "reading_order": 1.0,
+            "truth_chars": 651,
+            "hypothesis_chars": 644
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 115,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 1.9139,
+          "median_peak_process_tree_rss_bytes": 195481600,
+          "measurements": [
+            {
+              "seconds": 1.9139,
+              "peak_process_tree_rss_bytes": 195604480
+            },
+            {
+              "seconds": 1.9032,
+              "peak_process_tree_rss_bytes": 195088384
+            },
+            {
+              "seconds": 2.0677,
+              "peak_process_tree_rss_bytes": 195481600
+            }
+          ]
+        },
+        "pdfc-ocr": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.00154,
+            "wer": 0.01739,
+            "reading_order": 1.0,
+            "truth_chars": 651,
+            "hypothesis_chars": 650
+          },
+          "geometry": null,
+          "median_seconds": 0.2183,
+          "median_peak_process_tree_rss_bytes": 18178048,
+          "measurements": [
+            {
+              "seconds": 0.2183,
+              "peak_process_tree_rss_bytes": 18128896
+            },
+            {
+              "seconds": 0.2278,
+              "peak_process_tree_rss_bytes": 18210816
+            },
+            {
+              "seconds": 0.1658,
+              "peak_process_tree_rss_bytes": 18178048
+            }
+          ]
+        },
+        "tesseract-cli": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.82949,
+            "wer": 1.0,
+            "reading_order": 0.0,
+            "truth_chars": 651,
+            "hypothesis_chars": 632
+          },
+          "geometry": null,
+          "median_seconds": 0.3517,
+          "median_peak_process_tree_rss_bytes": 50515968,
+          "measurements": [
+            {
+              "seconds": 0.3517,
+              "peak_process_tree_rss_bytes": 51408896
+            },
+            {
+              "seconds": 0.4974,
+              "peak_process_tree_rss_bytes": 50495488
+            },
+            {
+              "seconds": 0.3506,
+              "peak_process_tree_rss_bytes": 50515968
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "two-column",
+      "slice": "multi-column",
+      "language": "eng",
+      "image_sha256": "31df5e05f97cf95a9de560b53ec262628124cff4742d516050c03918fe847d30",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.00281,
+            "wer": 0.03008,
+            "reading_order": 1.0,
+            "truth_chars": 711,
+            "hypothesis_chars": 709
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 133,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 0.5021,
+          "median_peak_process_tree_rss_bytes": 59117568,
+          "measurements": [
+            {
+              "seconds": 0.4778,
+              "peak_process_tree_rss_bytes": 59084800
+            },
+            {
+              "seconds": 0.5021,
+              "peak_process_tree_rss_bytes": 59117568
+            },
+            {
+              "seconds": 0.709,
+              "peak_process_tree_rss_bytes": 59195392
+            }
+          ]
+        },
+        "ocrs": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.00703,
+            "wer": 0.03008,
+            "reading_order": 1.0,
+            "truth_chars": 711,
+            "hypothesis_chars": 711
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 133,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 2.3498,
+          "median_peak_process_tree_rss_bytes": 195252224,
+          "measurements": [
+            {
+              "seconds": 2.3498,
+              "peak_process_tree_rss_bytes": 195252224
+            },
+            {
+              "seconds": 2.2704,
+              "peak_process_tree_rss_bytes": 194994176
+            },
+            {
+              "seconds": 2.7689,
+              "peak_process_tree_rss_bytes": 195534848
+            }
+          ]
+        },
+        "pdfc-ocr": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.39522,
+            "wer": 0.54135,
+            "reading_order": 0.75,
+            "truth_chars": 711,
+            "hypothesis_chars": 712
+          },
+          "geometry": null,
+          "median_seconds": 0.2281,
+          "median_peak_process_tree_rss_bytes": 17719296,
+          "measurements": [
+            {
+              "seconds": 0.2384,
+              "peak_process_tree_rss_bytes": 17649664
+            },
+            {
+              "seconds": 0.2281,
+              "peak_process_tree_rss_bytes": 17719296
+            },
+            {
+              "seconds": 0.2181,
+              "peak_process_tree_rss_bytes": 17825792
+            }
+          ]
+        },
+        "tesseract-cli": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 711,
+            "hypothesis_chars": 711
+          },
+          "geometry": null,
+          "median_seconds": 0.4026,
+          "median_peak_process_tree_rss_bytes": 43212800,
+          "measurements": [
+            {
+              "seconds": 0.4438,
+              "peak_process_tree_rss_bytes": 43192320
+            },
+            {
+              "seconds": 0.4026,
+              "peak_process_tree_rss_bytes": 43212800
+            },
+            {
+              "seconds": 0.3814,
+              "peak_process_tree_rss_bytes": 43216896
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "table",
+      "slice": "table",
+      "language": "eng",
+      "image_sha256": "b2457ed92c153dc5b48785a37267e601024188c654f34c7e7808a670f8b29fc6",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 259,
+            "hypothesis_chars": 259
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 42,
+            "valid": true,
+            "tables": 1
+          },
+          "median_seconds": 0.2908,
+          "median_peak_process_tree_rss_bytes": 58474496,
+          "measurements": [
+            {
+              "seconds": 0.2906,
+              "peak_process_tree_rss_bytes": 58494976
+            },
+            {
+              "seconds": 0.2908,
+              "peak_process_tree_rss_bytes": 58425344
+            },
+            {
+              "seconds": 0.3035,
+              "peak_process_tree_rss_bytes": 58474496
+            }
+          ]
+        },
+        "ocrs": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.45946,
+            "wer": 0.59524,
+            "reading_order": 0.44444,
+            "truth_chars": 259,
+            "hypothesis_chars": 252
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 39,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 1.8918,
+          "median_peak_process_tree_rss_bytes": 194887680,
+          "measurements": [
+            {
+              "seconds": 1.8918,
+              "peak_process_tree_rss_bytes": 194727936
+            },
+            {
+              "seconds": 1.8701,
+              "peak_process_tree_rss_bytes": 194969600
+            },
+            {
+              "seconds": 2.4823,
+              "peak_process_tree_rss_bytes": 194887680
+            }
+          ]
+        },
+        "pdfc-ocr": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 259,
+            "hypothesis_chars": 259
+          },
+          "geometry": null,
+          "median_seconds": 0.1452,
+          "median_peak_process_tree_rss_bytes": 18051072,
+          "measurements": [
+            {
+              "seconds": 0.1461,
+              "peak_process_tree_rss_bytes": 18051072
+            },
+            {
+              "seconds": 0.1452,
+              "peak_process_tree_rss_bytes": 18030592
+            },
+            {
+              "seconds": 0.145,
+              "peak_process_tree_rss_bytes": 18087936
+            }
+          ]
+        },
+        "tesseract-cli": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 259,
+            "hypothesis_chars": 259
+          },
+          "geometry": null,
+          "median_seconds": 0.2169,
+          "median_peak_process_tree_rss_bytes": 43016192,
+          "measurements": [
+            {
+              "seconds": 0.2169,
+              "peak_process_tree_rss_bytes": 43016192
+            },
+            {
+              "seconds": 0.2165,
+              "peak_process_tree_rss_bytes": 42979328
+            },
+            {
+              "seconds": 0.2273,
+              "peak_process_tree_rss_bytes": 43048960
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "small-font",
+      "slice": "small-font",
+      "language": "eng",
+      "image_sha256": "9174811f617a41c4a4604b187c373d025653ec106f256060e1f440c066c34b36",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.00152,
+            "wer": 0.01266,
+            "reading_order": 1.0,
+            "truth_chars": 1317,
+            "hypothesis_chars": 1316
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 236,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 0.7144,
+          "median_peak_process_tree_rss_bytes": 64348160,
+          "measurements": [
+            {
+              "seconds": 0.7144,
+              "peak_process_tree_rss_bytes": 64589824
+            },
+            {
+              "seconds": 0.7232,
+              "peak_process_tree_rss_bytes": 64217088
+            },
+            {
+              "seconds": 0.5517,
+              "peak_process_tree_rss_bytes": 64348160
+            }
+          ]
+        },
+        "ocrs": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.02126,
+            "wer": 0.10127,
+            "reading_order": 1.0,
+            "truth_chars": 1317,
+            "hypothesis_chars": 1302
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 234,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 2.4389,
+          "median_peak_process_tree_rss_bytes": 333856768,
+          "measurements": [
+            {
+              "seconds": 2.4989,
+              "peak_process_tree_rss_bytes": 335749120
+            },
+            {
+              "seconds": 2.3204,
+              "peak_process_tree_rss_bytes": 333651968
+            },
+            {
+              "seconds": 2.4389,
+              "peak_process_tree_rss_bytes": 333856768
+            }
+          ]
+        },
+        "pdfc-ocr": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.00456,
+            "wer": 0.02532,
+            "reading_order": 1.0,
+            "truth_chars": 1317,
+            "hypothesis_chars": 1311
+          },
+          "geometry": null,
+          "median_seconds": 0.2794,
+          "median_peak_process_tree_rss_bytes": 26746880,
+          "measurements": [
+            {
+              "seconds": 0.2794,
+              "peak_process_tree_rss_bytes": 26734592
+            },
+            {
+              "seconds": 0.269,
+              "peak_process_tree_rss_bytes": 26746880
+            },
+            {
+              "seconds": 0.2795,
+              "peak_process_tree_rss_bytes": 26804224
+            }
+          ]
+        },
+        "tesseract-cli": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.00076,
+            "wer": 0.00844,
+            "reading_order": 1.0,
+            "truth_chars": 1317,
+            "hypothesis_chars": 1316
+          },
+          "geometry": null,
+          "median_seconds": 0.5361,
+          "median_peak_process_tree_rss_bytes": 52793344,
+          "measurements": [
+            {
+              "seconds": 0.9424,
+              "peak_process_tree_rss_bytes": 52793344
+            },
+            {
+              "seconds": 0.5361,
+              "peak_process_tree_rss_bytes": 52809728
+            },
+            {
+              "seconds": 0.5356,
+              "peak_process_tree_rss_bytes": 52752384
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "low-dpi",
+      "slice": "low-dpi",
+      "language": "eng",
+      "image_sha256": "aade512a72df6fcea0bc217c760094a71b066d64d048e67aa35b1ae367853c7e",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 544,
+            "hypothesis_chars": 544
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 94,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 0.4062,
+          "median_peak_process_tree_rss_bytes": 59510784,
+          "measurements": [
+            {
+              "seconds": 0.372,
+              "peak_process_tree_rss_bytes": 59457536
+            },
+            {
+              "seconds": 0.4062,
+              "peak_process_tree_rss_bytes": 59551744
+            },
+            {
+              "seconds": 0.6047,
+              "peak_process_tree_rss_bytes": 59510784
+            }
+          ]
+        },
+        "ocrs": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0239,
+            "wer": 0.12766,
+            "reading_order": 1.0,
+            "truth_chars": 544,
+            "hypothesis_chars": 534
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 94,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 1.8514,
+          "median_peak_process_tree_rss_bytes": 185962496,
+          "measurements": [
+            {
+              "seconds": 1.8514,
+              "peak_process_tree_rss_bytes": 186064896
+            },
+            {
+              "seconds": 1.6138,
+              "peak_process_tree_rss_bytes": 185835520
+            },
+            {
+              "seconds": 2.3055,
+              "peak_process_tree_rss_bytes": 185962496
+            }
+          ]
+        },
+        "pdfc-ocr": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 544,
+            "hypothesis_chars": 544
+          },
+          "geometry": null,
+          "median_seconds": 0.1044,
+          "median_peak_process_tree_rss_bytes": 9191424,
+          "measurements": [
+            {
+              "seconds": 0.0937,
+              "peak_process_tree_rss_bytes": 9179136
+            },
+            {
+              "seconds": 0.1044,
+              "peak_process_tree_rss_bytes": 9191424
+            },
+            {
+              "seconds": 0.1358,
+              "peak_process_tree_rss_bytes": 9256960
+            }
+          ]
+        },
+        "tesseract-cli": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.00735,
+            "wer": 0.04255,
+            "reading_order": 1.0,
+            "truth_chars": 544,
+            "hypothesis_chars": 548
+          },
+          "geometry": null,
+          "median_seconds": 0.2392,
+          "median_peak_process_tree_rss_bytes": 37650432,
+          "measurements": [
+            {
+              "seconds": 0.2487,
+              "peak_process_tree_rss_bytes": 37597184
+            },
+            {
+              "seconds": 0.1969,
+              "peak_process_tree_rss_bytes": 37650432
+            },
+            {
+              "seconds": 0.2392,
+              "peak_process_tree_rss_bytes": 37732352
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cyrillic-ukr",
+      "slice": "cyrillic",
+      "language": "ukr",
+      "image_sha256": "0e0593d47157cf2b8b165ab87b96d332483a33de682f4660f29a73d5dcff4442",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 535,
+            "hypothesis_chars": 535
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 80,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 0.3822,
+          "median_peak_process_tree_rss_bytes": 51507200,
+          "measurements": [
+            {
+              "seconds": 0.4041,
+              "peak_process_tree_rss_bytes": 51507200
+            },
+            {
+              "seconds": 0.3822,
+              "peak_process_tree_rss_bytes": 51671040
+            },
+            {
+              "seconds": 0.3724,
+              "peak_process_tree_rss_bytes": 51363840
+            }
+          ]
+        },
+        "ocrs": {
+          "status": "unsupported",
+          "scores": {
+            "cer": 1.0,
+            "wer": 1.0,
+            "reading_order": 0.0
+          },
+          "error": "ocrs does not support ukr"
+        },
+        "pdfc-ocr": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 535,
+            "hypothesis_chars": 535
+          },
+          "geometry": null,
+          "median_seconds": 0.1655,
+          "median_peak_process_tree_rss_bytes": 18780160,
+          "measurements": [
+            {
+              "seconds": 0.1662,
+              "peak_process_tree_rss_bytes": 18780160
+            },
+            {
+              "seconds": 0.1652,
+              "peak_process_tree_rss_bytes": 18898944
+            },
+            {
+              "seconds": 0.1655,
+              "peak_process_tree_rss_bytes": 18751488
+            }
+          ]
+        },
+        "tesseract-cli": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0,
+            "truth_chars": 535,
+            "hypothesis_chars": 535
+          },
+          "geometry": null,
+          "median_seconds": 0.4444,
+          "median_peak_process_tree_rss_bytes": 36061184,
+          "measurements": [
+            {
+              "seconds": 0.2989,
+              "peak_process_tree_rss_bytes": 36098048
+            },
+            {
+              "seconds": 0.456,
+              "peak_process_tree_rss_bytes": 36057088
+            },
+            {
+              "seconds": 0.4444,
+              "peak_process_tree_rss_bytes": 36061184
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "cjk-chi-sim",
+      "slice": "cjk",
+      "language": "chi_sim",
+      "image_sha256": "d823820f30d6f6fd7039df26216c2421667eedded73cd9f6495ef828c752d1e3",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": null,
+            "reading_order": 1.0,
+            "truth_chars": 163,
+            "hypothesis_chars": 163
+          },
+          "geometry": {
+            "pages": 1,
+            "words": 132,
+            "valid": true,
+            "tables": 0
+          },
+          "median_seconds": 0.5401,
+          "median_peak_process_tree_rss_bytes": 91594752,
+          "measurements": [
+            {
+              "seconds": 0.4661,
+              "peak_process_tree_rss_bytes": 91688960
+            },
+            {
+              "seconds": 0.6541,
+              "peak_process_tree_rss_bytes": 91570176
+            },
+            {
+              "seconds": 0.5401,
+              "peak_process_tree_rss_bytes": 91594752
+            }
+          ]
+        },
+        "ocrs": {
+          "status": "unsupported",
+          "scores": {
+            "cer": 1.0,
+            "wer": 1.0,
+            "reading_order": 0.0
+          },
+          "error": "ocrs does not support chi_sim"
+        },
+        "pdfc-ocr": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.72393,
+            "wer": null,
+            "reading_order": 0.0,
+            "truth_chars": 163,
+            "hypothesis_chars": 76
+          },
+          "geometry": null,
+          "median_seconds": 0.2702,
+          "median_peak_process_tree_rss_bytes": 21716992,
+          "measurements": [
+            {
+              "seconds": 0.2702,
+              "peak_process_tree_rss_bytes": 21716992
+            },
+            {
+              "seconds": 0.2905,
+              "peak_process_tree_rss_bytes": 21667840
+            },
+            {
+              "seconds": 0.2588,
+              "peak_process_tree_rss_bytes": 21725184
+            }
+          ]
+        },
+        "tesseract-cli": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.06135,
+            "wer": null,
+            "reading_order": 1.0,
+            "truth_chars": 163,
+            "hypothesis_chars": 166
+          },
+          "geometry": null,
+          "median_seconds": 0.4225,
+          "median_peak_process_tree_rss_bytes": 76337152,
+          "measurements": [
+            {
+              "seconds": 0.4223,
+              "peak_process_tree_rss_bytes": 76337152
+            },
+            {
+              "seconds": 0.4225,
+              "peak_process_tree_rss_bytes": 76386304
+            },
+            {
+              "seconds": 0.6127,
+              "peak_process_tree_rss_bytes": 76300288
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

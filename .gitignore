@@ -1,5 +1,6 @@
 # Rust
 /target/
+scripts/ocr_candidates/*/target/
 
 # Environment
 .env

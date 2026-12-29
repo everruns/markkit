@@ -4,6 +4,7 @@
 
 - [Format Support](formats/format-support.md): PDF `/URI` link annotations become Markdown links (`http`/`https`/`mailto`), and outline (bookmark) titles mark matching lines on their destination page as headings at outline depth. [Threat Model](security/threat-model.md) T8e and [Security Model](security/security-model.md): actions never executed, scheme allowlist, bounded cycle-safe outline/name-tree walks.
 - [Threat Model](security/threat-model.md) T8a: the PDF pre-scan selects filters like hayro-syntax (`/F` before `/Filter`, unknown names dropped, leading `/Crypt` skipped); three spellings previously escaped the decompression caps.
+- [Evaluation Harness](operations/eval.md): OCR verification pipeline (pinned synthetic corpus with ground truth, CER/WER/reading-order metrics, Tesseract baseline gate in CI, per-slice candidate gate). First run: ocrs and pdfc-ocr 0.1.0 both fail adoption; Markkit's OCR layout garbles skewed scans. [Testing](operations/testing.md) lists the CI job; [Native Dependencies](security/native-dependencies.md) records the pdfc-ocr review.
 
 ## 2026-12-27
 
