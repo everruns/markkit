@@ -12,6 +12,13 @@ use crate::limits::{Budget, LimitExceeded, LimitKind};
 use crate::{Error, MarkkitBuilder};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+/// Per-page inputs gathered during interpretation (indexed by page order).
+pub(super) struct PageHints<'a> {
+    pub rules: &'a [Vec<Rule>],
+    pub links: &'a [Vec<super::nav::LinkArea>],
+    pub outline: &'a HashMap<usize, Vec<super::nav::OutlineEntry>>,
+}
+
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Rule {
     pub a: [f64; 2],
@@ -90,6 +97,7 @@ struct Word {
     bold: bool,
     italic: bool,
     role: Option<String>,
+    link: Option<String>,
 }
 #[derive(Clone, Debug)]
 struct Line {
@@ -97,6 +105,8 @@ struct Line {
     rect: [f64; 4],
     size: f64,
     y: f64,
+    /// Heading level from a matching outline (bookmark) entry.
+    outline: Option<u8>,
 }
 impl Line {
     fn new(words: Vec<Word>) -> Self {
@@ -108,6 +118,7 @@ impl Line {
             rect,
             size,
             y,
+            outline: None,
         }
     }
     fn text(&self) -> String {
@@ -142,7 +153,57 @@ fn plain(words: &[Word]) -> String {
     }
     s
 }
+fn gap(p: &Word, w: &Word) -> bool {
+    (w.y - p.y).abs() > w.size * 0.4 || w.rect[0] - p.rect[2] > w.size * 0.15
+}
+/// Styled inline nodes; consecutive words under one link annotation become a
+/// single `Node::Link` (separating spaces stay outside the link).
 fn inline(words: &[Word]) -> Vec<Node> {
+    let mut nodes = Vec::new();
+    let mut start = 0;
+    while start < words.len() {
+        let link = &words[start].link;
+        let end = words[start..]
+            .iter()
+            .position(|w| &w.link != link)
+            .map_or(words.len(), |n| start + n);
+        if start > 0 && gap(&words[start - 1], &words[start]) {
+            nodes.push(Node::Text(" ".into()));
+        }
+        let children = styled(&words[start..end]);
+        match link {
+            Some(url) => nodes.push(Node::Link {
+                url: url.clone(),
+                title: None,
+                children,
+            }),
+            None => nodes.extend(children),
+        }
+        start = end;
+    }
+    nodes
+}
+/// Join a link split across wrapped lines: `Link(u) " " Link(u)` → one link.
+fn merge_links(nodes: &mut Vec<Node>) {
+    let mut out: Vec<Node> = Vec::with_capacity(nodes.len());
+    for n in nodes.drain(..) {
+        if let Node::Link { url, children, .. } = &n
+            && out.len() >= 2
+            && matches!(&out[out.len() - 1], Node::Text(t) if t == " ")
+            && matches!(&out[out.len() - 2], Node::Link { url: u, .. } if u == url)
+        {
+            out.pop();
+            if let Some(Node::Link { children: prev, .. }) = out.last_mut() {
+                prev.push(Node::Text(" ".into()));
+                prev.extend(children.iter().cloned());
+            }
+            continue;
+        }
+        out.push(n);
+    }
+    *nodes = out;
+}
+fn styled(words: &[Word]) -> Vec<Node> {
     let mut nodes = Vec::new();
     let mut buffer = String::new();
     let mut style = (false, false);
@@ -165,9 +226,7 @@ fn inline(words: &[Word]) -> Vec<Node> {
         nodes.push(node);
     };
     for w in words {
-        let gap = prev.is_some_and(|p| {
-            (w.y - p.y).abs() > w.size * 0.4 || w.rect[0] - p.rect[2] > w.size * 0.15
-        });
+        let gap = prev.is_some_and(|p| gap(p, w));
         if (w.bold, w.italic) != style {
             flush(&mut nodes, &mut buffer, style);
             if gap {
@@ -246,7 +305,7 @@ impl Region {
 
 pub(super) fn analyze(
     layout: &mut PdfLayout,
-    rules: &[Vec<Rule>],
+    hints: &PageHints<'_>,
     cfg: &MarkkitBuilder,
     clock: &Budget,
 ) -> Result<Vec<Node>, Error> {
@@ -288,11 +347,23 @@ pub(super) fn analyze(
                 .max_by_key(|(a, n)| (*n, std::cmp::Reverse(*a)))
                 .map_or(0, |(a, _)| a),
         );
+        let links = hints.links.get(pi).map_or(&[][..], Vec::as_slice);
+        let mut titles = hints
+            .outline
+            .get(&pi)
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .map(|e| (e, false))
+            .collect::<Vec<_>>();
         let words = page
             .spans
             .iter()
             .flat_map(|s| {
                 s.words.iter().map(move |w| Word {
+                    link: links
+                        .iter()
+                        .find(|l| l.contains(cx(w.bbox), cy(w.bbox)))
+                        .map(|l| l.url.clone()),
                     text: w.text.clone(),
                     rect: coords.rect(w.bbox),
                     display: w.bbox,
@@ -325,7 +396,8 @@ pub(super) fn analyze(
             }
         }
         let mut used = vec![false; active.len()];
-        let rs = rules
+        let rs = hints
+            .rules
             .get(pi)
             .map_or(&[][..], Vec::as_slice)
             .iter()
@@ -361,8 +433,15 @@ pub(super) fn analyze(
                 force = true;
                 continue;
             }
+            let text = r.lines[0].text();
+            if !titles.is_empty() {
+                let key = super::nav::title_key(&text);
+                if let Some((e, used)) = titles.iter_mut().find(|(e, u)| !*u && e.key == key) {
+                    *used = true;
+                    r.lines[0].outline = Some(e.level);
+                }
+            }
             let line = &r.lines[0];
-            let text = line.text();
             let item = list_prefix(&text).is_some();
             let heading = is_heading(line, body);
             let join = !force
@@ -432,6 +511,7 @@ pub(super) fn analyze(
                     children.extend(inline(&l.words));
                     text.push_str(&value);
                 }
+                merge_links(&mut children);
                 if let Some((ordered, start, len)) = list_prefix(&text) {
                     block.kind = "list".into();
                     remove_prefix(&mut children, len);
@@ -452,6 +532,7 @@ pub(super) fn analyze(
                                 .and_then(|r| r.strip_prefix('H'))
                                 .and_then(|n| n.parse::<u8>().ok())
                         })
+                        .or(r.lines[0].outline)
                         .unwrap_or_else(|| {
                             (heading_sizes
                                 .iter()
@@ -545,11 +626,13 @@ pub(super) fn analyze(
     Ok(nodes)
 }
 fn is_heading(l: &Line, body: f64) -> bool {
-    l.words.iter().any(|w| {
-        w.role
-            .as_deref()
-            .is_some_and(|r| matches!(r, "H1" | "H2" | "H3" | "H4" | "H5" | "H6"))
-    }) || (l.size >= body * 1.2 && l.text().chars().count() <= 200)
+    l.outline.is_some()
+        || l.words.iter().any(|w| {
+            w.role
+                .as_deref()
+                .is_some_and(|r| matches!(r, "H1" | "H2" | "H3" | "H4" | "H5" | "H6"))
+        })
+        || (l.size >= body * 1.2 && l.text().chars().count() <= 200)
 }
 fn trim_hyphen(nodes: &mut [Node]) {
     if let Some(n) = nodes.last_mut() {
@@ -559,7 +642,9 @@ fn trim_hyphen(nodes: &mut [Node]) {
                     s.pop();
                 }
             }
-            Node::Bold { children } | Node::Italic { children } => trim_hyphen(children),
+            Node::Bold { children } | Node::Italic { children } | Node::Link { children, .. } => {
+                trim_hyphen(children)
+            }
             _ => {}
         }
     }

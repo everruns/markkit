@@ -514,6 +514,23 @@ decompression or content amplification, crashing the parser, or hiding text.
   of scanned PDFs are stored; white-on-white or off-page text is also extracted. Treat
   PDF text as untrusted content (prompt-injection vector), as with any source.
 
+#### T8e: Links and outlines
+- Link annotations are mapped geometrically, never executed. Only `/S /URI` actions with
+  `http`/`https`/`mailto` URIs (≤ 8 KiB, no whitespace/controls, UTF-8) become links;
+  `javascript:`, `file:`, `data:`, relative URIs and every other action type are dropped,
+  and the renderer's scheme allowlist (S17) still applies.
+- Annotations, QuadPoints numbers (≤ 256 quads per annotation), outline items and
+  name-tree nodes are charged to `max_nodes`; outline and name-tree traversal skips seen
+  object ids (`/Next`, `/First`, `/Kids` cycles) and stops descending past
+  `max_nesting_depth`. Named destinations resolve one level only.
+- Residual: link text and outline titles are document-controlled (as is any PDF text); a
+  link's visible text need not match its URL.
+- Tests: `pdf_navigation::*` (`unsafe_and_non_uri_actions_leave_text_plain`,
+  `malformed_annotations_are_ignored`, `annotation_count_is_bounded_by_max_nodes`,
+  `cyclic_outline_terminates`, `malformed_outlines_are_ignored`,
+  `outline_depth_is_bounded_by_max_nesting_depth`, `outline_size_is_bounded_by_max_nodes`),
+  `pdf::nav::tests::uri_allowlist`. Fuzz: the `pdf` target reaches both paths.
+
 **Test Coverage** (`tests/pdf_security.rs`):
 - `flate_bomb_content_stream_rejected`, `bomb_in_unreferenced_object_stream_rejected_before_parsing`,
   `chained_filters_are_measured_after_every_stage`, `escaped_filter_name_cannot_evade_scan`,
