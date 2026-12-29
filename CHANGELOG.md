@@ -25,6 +25,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `/F /FlateDecode`, `[/Bogus /FlateDecode]` or `[/Crypt /FlateDecode]` escaped
   `max_pdf_stream_size` / `max_pdf_decoded_size` and could exhaust memory.
 
+### Fixed
+
+- PDF OCR now reads scanned pages stored as Flate/LZW images with PNG or TIFF
+  predictors (`/DecodeParms << /Predictor 15 >>`), the encoding most scanners
+  and PDF writers use. Previously OCR refused the whole document with
+  "OCR rendering supports ... without DecodeParms".
+
 ### Testing
 
 - OCR verification pipeline (`just eval-ocr-verify`): a pinned 11-page corpus

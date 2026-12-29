@@ -93,20 +93,17 @@ class Corpus(unittest.TestCase):
 
 
 class PdfWrapper(unittest.TestCase):
-    def test_png_filters_are_undone_and_page_is_sized_by_dpi(self):
+    def test_png_stream_is_embedded_with_predictor_and_page_is_sized_by_dpi(self):
         rows = [[0, 50, 100, 150], [200, 210, 220, 230]]
         for filter_type in (0, 1):
-            pdf = v.png_to_pdf(png(4, 2, rows, filter_type), dpi=144, rotate=90)
-            start = pdf.index(b'stream\n') + 7
-            samples = zlib.decompress(pdf[start:pdf.index(b'\nendstream', start)])
-            self.assertEqual(samples, bytes(rows[0] + rows[1]))
+            image = png(4, 2, rows, filter_type)
+            pdf = v.png_to_pdf(image, dpi=144, rotate=90)
+            start = pdf.index(b'stream\n', pdf.index(b'/Subtype /Image')) + 7
+            stream = pdf[start:pdf.index(b'\nendstream', start)]
+            self.assertEqual(stream, image[41:41 + len(stream)])
             self.assertIn(b'/MediaBox [0 0 2.0000 1.0000] /Rotate 90', pdf)
-            self.assertNotIn(b'DecodeParms', pdf)
+            self.assertIn(b'/Predictor 15 /Colors 1 /BitsPerComponent 8 /Columns 4', pdf)
             self.assertTrue(pdf.startswith(b'%PDF-1.7') and pdf.endswith(b'%%EOF\n'))
-
-    def test_paeth_and_average_filters(self):
-        raw = bytes([3, 10, 10, 4, 5, 5])  # row0 Average, row1 Paeth; width 2
-        self.assertEqual(v.unfilter(raw, 2, 2), bytes([10, 15, 15, 20]))
 
     def test_unsupported_or_hostile_png_is_rejected(self):
         good = png(4, 2, [[0] * 4, [0] * 4])

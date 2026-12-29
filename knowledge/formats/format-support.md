@@ -342,7 +342,9 @@ expose the knobs; their optional Cargo feature must be enabled when building.
 Markkit WASM still exposes text-layer PDF extraction rather than OCR.
 
 OCR rendering conservatively supports JPEG, header-bounded JPEG2000 and
-generic-filter images without DecodeParms. Inline images, JBIG2 and CCITT are refused explicitly until their
+generic-filter (Flate/LZW) images, including PNG/TIFF predictors in DecodeParms,
+which Hayro undoes in place on the bounded output. Codec DecodeParms (DCT,
+JBIG2 globals, CCITT), inline images, JBIG2 and CCITT are refused explicitly until their
 internal allocations can be bounded. Per-image working storage is estimated at
 16 bytes per source pixel against the stream cap; cumulative RGBA storage is
 charged at four bytes per pixel against the decoded cap. Huge or indirect

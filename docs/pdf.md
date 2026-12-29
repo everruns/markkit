@@ -147,8 +147,8 @@ Table grids also obey the row, column and grid limits. Hayro checks image and
 raster budgets before rendering, and the deadline before and after its
 non-interruptible render step. Tesseract runs with private temp files, output
 caps and a killable deadline, without a shell. OCR currently supports JPEG,
-JPEG2000 and generic-filter images without DecodeParms. Inline, JBIG2 and CCITT
-images are refused until bounded decoding is available. For hard CPU and
+JPEG2000 and Flate/LZW images, including the PNG predictors most scanners
+write. Inline, JBIG2 and CCITT images are refused until bounded decoding is available. For hard CPU and
 memory quotas, isolate the host process.
 
 See the [threat model](../knowledge/security/threat-model.md) (T8) and

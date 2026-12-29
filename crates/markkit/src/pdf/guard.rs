@@ -19,8 +19,10 @@
 //! Image filters (DCT, JPX, JBIG2, CCITT) end a chain: markkit never decodes
 //! images. OCR-enabled builds also enable Hayro image codecs: structural streams
 //! cannot use image filters, and rendering gets a stricter image preflight.
-//! JPEG, header-bounded JPEG2000 and generic image streams are supported; inline images, image
-//! DecodeParms, JBIG2/CCITT are refused for OCR until bounded decoding is available.
+//! JPEG, header-bounded JPEG2000 and generic image streams (including Flate/LZW
+//! PNG and TIFF predictors, which hayro-syntax undoes in place) are supported;
+//! inline images, codec DecodeParms and JBIG2/CCITT are refused for OCR until
+//! bounded decoding is available.
 
 use hayro_syntax::Filter;
 
@@ -177,10 +179,14 @@ fn prescan_inner(
                     "OCR image working storage exceeds PDF decode budget",
                 )));
             };
-            if find_key(dict, b"/DecodeParms").is_some() {
-                return Err(PrescanError::RenderUnsupported);
-            }
             if chain.contains(&Kind::Image) {
+                // Codec parameters (JBIG2 globals, CCITT geometry, DCT color
+                // transform) are not bounded here. Generic-filter predictors
+                // are: hayro-syntax undoes PNG/TIFF predictors in place, so
+                // the output never exceeds the bounded Flate/LZW output below.
+                if find_key(dict, b"/DecodeParms").is_some() || find_key(dict, b"/DP").is_some() {
+                    return Err(PrescanError::RenderUnsupported);
+                }
                 let names = filter_names(dict).map_err(|()| PrescanError::Unverifiable)?;
                 match names.as_slice() {
                     // JPEG patches oversized SOF dimensions to the PDF bounds.
@@ -927,7 +933,8 @@ mod tests {
         for extra in [
             "/Filter /JBIG2Decode",
             "/Filter /CCITTFaxDecode",
-            "/DecodeParms << /Columns 999999999 >>",
+            "/Filter /DCTDecode /DecodeParms << /ColorTransform 0 >>",
+            "/Filter /DCTDecode /DP << /ColorTransform 0 >>",
         ] {
             assert!(matches!(
                 preflight_render(&stream(&format!("{image} {extra}"), b"x"), 10000, 20000),
@@ -957,6 +964,52 @@ mod tests {
                 20000
             ),
             Err(PrescanError::RenderUnsupported)
+        ));
+    }
+
+    #[cfg(all(feature = "pdf-ocr", not(target_arch = "wasm32")))]
+    #[test]
+    fn render_preflight_accepts_generic_filter_predictors_within_budget() {
+        // Scanned pages are commonly Flate images with PNG predictors.
+        let stream = |dict: &str, data: &[u8]| {
+            let mut bytes = format!("1 0 obj << {dict} >>\nstream\n").into_bytes();
+            bytes.extend_from_slice(data);
+            bytes.extend_from_slice(b"\nendstream");
+            bytes
+        };
+        let rows: Vec<u8> = (0..10)
+            .flat_map(|_| [2u8].into_iter().chain([0; 10]))
+            .collect();
+        let image = "/Type /XObject /Subtype /Image /Width 10 /Height 10 /Filter /FlateDecode";
+        for parms in [
+            "/DecodeParms << /Predictor 15 /Colors 1 /BitsPerComponent 8 /Columns 10 >>",
+            "/DP << /Predictor 2 /Columns 10 >>",
+            "/DecodeParms [<< /Predictor 12 /Columns 10 >>]",
+            // Hostile geometry is harmless: predictors run in place on the
+            // bounded Flate output.
+            "/DecodeParms << /Predictor 15 /Colors 32 /Columns 999999999 >>",
+        ] {
+            assert!(
+                preflight_render(
+                    &stream(&format!("{image} {parms}"), &zlib(&rows)),
+                    10000,
+                    20000
+                )
+                .is_ok(),
+                "{parms}"
+            );
+        }
+        // The Flate output itself stays bounded.
+        assert!(matches!(
+            preflight_render(
+                &stream(
+                    &format!("{image} /DecodeParms << /Predictor 15 /Columns 10 >>"),
+                    &zlib(&[0; 50_000])
+                ),
+                10000,
+                20000
+            ),
+            Err(PrescanError::Limit(_))
         ));
     }
     #[test]
