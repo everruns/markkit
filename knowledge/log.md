@@ -1,5 +1,9 @@
 # Markkit Knowledge Update Log
 
+## 2026-12-29
+
+- [Threat Model](security/threat-model.md) T1/S17: code (inline, math, flattened code blocks) holding a bracket inside link text renders as escaped text; block parsing and reference-label scans read link text raw, so `]` in a code span could form a definition and later re-pair backticks. [Fuzzing](security/fuzzing.md): `render_ir` seed `code-bracket-in-link-label.bin`.
+
 ## 2026-12-27
 
 - [Maintenance](operations/maintenance.md) pass: calamine 0.41 (no change to XLS cell placement; pre-scan unchanged), lockfiles refreshed (workspace and fuzz), Node 26.15.1, maturin 1.17.1, mail-parser constraint 1.1. [Threat Model](security/threat-model.md) T6d names the current quick-xml versions; [Examples](operations/examples.md) lists `email_body.rs`; AGENTS.md lists the MCP Server concept.

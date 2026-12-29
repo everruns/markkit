@@ -500,10 +500,7 @@ impl MarkdownRenderer {
             Node::Strikethrough { children } => {
                 self.render_wrapped("~~", WRAP_STRIKETHROUGH, children);
             }
-            Node::InlineCode(code) => {
-                escape::push_code_span(&mut self.buf, code, self.in_table);
-                self.line_start = false;
-            }
+            Node::InlineCode(code) => self.push_code_span(code),
             Node::Link {
                 url,
                 title,
@@ -568,7 +565,7 @@ impl MarkdownRenderer {
                 let tex = tex.trim();
                 if !tex.is_empty() {
                     self.buf.push('$');
-                    escape::push_code_span(&mut self.buf, tex, self.in_table);
+                    self.push_code_span(tex);
                     self.buf.push('$');
                     self.line_start = false;
                 }
@@ -582,6 +579,24 @@ impl MarkdownRenderer {
             // Block nodes inside inline content (table cells, headings, link
             // text): flatten to one line so they cannot break the enclosing block.
             other => self.render_block_inline(other),
+        }
+    }
+
+    /// Inline code (also math and flattened code blocks). Block parsing and
+    /// reference-label scans read link text raw, so a `]` inside a code span
+    /// there can close a label: `[`a]:`](u)` at a paragraph start becomes a
+    /// definition, and a later `[x][`a]...` re-pairs backticks and exposes HTML
+    /// (S17). Inside link text, code with a bracket is written as escaped text.
+    fn push_code_span(&mut self, code: &str) {
+        if self.in_link && code.contains(['[', ']']) {
+            let flat: String = code
+                .chars()
+                .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+                .collect();
+            self.render_inline_node(&Node::Text(flat));
+        } else {
+            escape::push_code_span(&mut self.buf, code, self.in_table);
+            self.line_start = false;
         }
     }
 
@@ -644,8 +659,7 @@ impl MarkdownRenderer {
             }
             Node::CodeBlock { code, .. } => {
                 sep(self);
-                escape::push_code_span(&mut self.buf, code, self.in_table);
-                self.line_start = false;
+                self.push_code_span(code);
             }
             Node::MathBlock { tex, .. } => {
                 sep(self);

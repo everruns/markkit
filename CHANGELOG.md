@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+
+- Inline code, math or a flattened code block that contains `[` or `]` inside
+  link text is now written as escaped text. As a code span, CommonMark readers
+  could read a link at the start of a paragraph as a link reference definition,
+  and a later `[x][label]` could then re-pair backticks and expose raw HTML.
+  Found by nightly fuzzing in IR built by callers, not in parsed documents.
+
 ## [0.3.5] - 2026-12-27
 
 ### Highlights
