@@ -2,6 +2,7 @@
 
 ## 2026-12-29
 
+- [Format Support](formats/format-support.md): PDF `/URI` link annotations become Markdown links (`http`/`https`/`mailto`), and outline (bookmark) titles mark matching lines on their destination page as headings at outline depth. [Threat Model](security/threat-model.md) T8e and [Security Model](security/security-model.md): actions never executed, scheme allowlist, bounded cycle-safe outline/name-tree walks.
 - [Threat Model](security/threat-model.md) T8a: the PDF pre-scan selects filters like hayro-syntax (`/F` before `/Filter`, unknown names dropped, leading `/Crypt` skipped); three spellings previously escaped the decompression caps.
 
 ## 2026-12-27
