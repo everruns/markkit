@@ -19,6 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 
+- PDF decompression-bomb pre-scan now reads stream filters the way hayro-syntax
+  decodes them: from `/F` as well as `/Filter`, with unknown names dropped and a
+  leading `/Crypt` skipped. Previously an object stream declared as
+  `/F /FlateDecode`, `[/Bogus /FlateDecode]` or `[/Crypt /FlateDecode]` escaped
+  `max_pdf_stream_size` / `max_pdf_decoded_size` and could exhaust memory.
 - Inline code, math or a flattened code block that contains `[` or `]` inside
   link text is now written as escaped text. As a code span, CommonMark readers
   could read a link at the start of a paragraph as a link reference definition,
