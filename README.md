@@ -252,6 +252,7 @@ in the message).
 | `email-body` | No | Clean/full views of decoded email bodies, without a MIME parser; add `html` for HTML alternatives |
 | `pdf`, `docx`, `pptx`, `spreadsheet`, `odt`, `epub`, `email`, `markdown` | No | Format support, see [Supported formats](#supported-formats) |
 | `all_formats` | No | All of the above |
+| `pdf-cjk` | No | Older Chinese/Japanese/Korean PDF fonts without `ToUnicode` (predefined Adobe CMaps, ~250 KB tables); in `all_formats` |
 | `pdf-ocr` | No | OCR for textless PDF pages: Hayro rendering + installed Tesseract |
 | `pdf-ocr-ocrs` | No | Rust OCR via ocrs/RTen with caller-supplied local ONNX models |
 | `http_client` | No | `extract_url` / `extract_url_document` via reqwest, with SSRF protection |

@@ -112,6 +112,7 @@
 //! |---|---|---|
 //! | `html` | yes | HTML / XHTML |
 //! | `pdf` | | PDF text, reading order, columns and tables (pure Rust); encrypted PDFs are rejected |
+//! | `pdf-cjk` | | Predefined CJK CMaps + Adobe CID → Unicode tables for fonts without `ToUnicode` (in `all_formats`) |
 //! | `pdf-ocr` | | OCR of textless PDF pages: Hayro rendering + installed Tesseract |
 //! | `pdf-ocr-ocrs` | | Rust OCR backend with caller-supplied local ONNX models |
 //! | `docx` | | Word `.docx` |

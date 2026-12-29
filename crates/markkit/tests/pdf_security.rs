@@ -295,14 +295,36 @@ fn fixtures() -> Vec<Vec<u8>> {
         "/Type /XObject /Subtype /Form /Resources << /Font << /F1 3 0 R >> >>",
         b"BT /F1 12 Tf [(a) -500 (b)] TJ ET",
     ));
-    vec![
+    #[allow(unused_mut)]
+    let mut out = vec![
         pdf_pages(&[
             "BT /F1 18 Tf 72 720 Td (Title) Tj ET BT /F1 11 Tf 14 TL 72 680 Td (one) Tj T* (two) Tj ET",
             "BT /F1 11 Tf 72 700 Td (\\225 item) Tj ET",
         ]),
         pdf_bytes(&type0),
         pdf_bytes(&form),
-    ]
+    ];
+    // Predefined CJK CMap, Identity + Adobe ordering, and an embedded
+    // encoding CMap with `usecmap` and own cidranges, all without ToUnicode.
+    #[cfg(feature = "pdf-cjk")]
+    {
+        let mut cjk = catalog_page("5 0 R");
+        cjk[3] = b"<< /Type /Page /Parent 2 0 R /Resources << /Font << /A 6 0 R /B 7 0 R /C 8 0 R >> >> /Contents 5 0 R >>".to_vec();
+        cjk.push(pdf_stream(
+            "",
+            b"BT /A 12 Tf 72 700 Td <82A041> Tj /B 12 Tf <034B> Tj /C 12 Tf <82A00100> Tj ET",
+        ));
+        let info = "/CIDSystemInfo << /Registry (Adobe) /Ordering (Japan1) /Supplement 6 >>";
+        cjk.push(format!("<< /Type /Font /Subtype /Type0 /BaseFont /A /Encoding /90ms-RKSJ-H /DescendantFonts [<< /Subtype /CIDFontType0 {info} /W [843 [1000]] >>] >>").into_bytes());
+        cjk.push(format!("<< /Type /Font /Subtype /Type0 /BaseFont /B /Encoding /Identity-H /DescendantFonts [<< /Subtype /CIDFontType0 {info} >>] >>").into_bytes());
+        cjk.push(b"<< /Type /Font /Subtype /Type0 /BaseFont /C /Encoding 9 0 R /DescendantFonts [<< /Subtype /CIDFontType0 >>] >>".to_vec());
+        cjk.push(pdf_stream(
+            "/Type /CMap",
+            b"/90ms-RKSJ-H usecmap 1 begincidrange <0100> <01FF> 843 endcidrange",
+        ));
+        out.push(pdf_bytes(&cjk));
+    }
+    out
 }
 
 #[test]
@@ -336,10 +358,11 @@ proptest! {
 
     #[test]
     fn mutated_pdfs_never_panic(
-        idx in 0usize..3,
+        idx in any::<prop::sample::Index>(),
         flips in proptest::collection::vec((any::<prop::sample::Index>(), any::<u8>()), 1..16),
     ) {
-        let mut bytes = fixtures()[idx].clone();
+        let all = fixtures();
+        let mut bytes = all[idx.index(all.len())].clone();
         for (pos, val) in flips {
             let i = pos.index(bytes.len());
             bytes[i] = val;

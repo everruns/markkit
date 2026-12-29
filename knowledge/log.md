@@ -6,6 +6,8 @@
 - [Threat Model](security/threat-model.md) T8a: the PDF pre-scan selects filters like hayro-syntax (`/F` before `/Filter`, unknown names dropped, leading `/Crypt` skipped); three spellings previously escaped the decompression caps.
 - [Evaluation Harness](operations/eval.md): OCR verification pipeline (pinned synthetic corpus with ground truth, CER/WER/reading-order metrics, Tesseract baseline gate in CI, per-slice candidate gate). First run: ocrs and pdfc-ocr 0.1.0 both fail adoption; Markkit's OCR layout garbles skewed scans. [Testing](operations/testing.md) lists the CI job; [Native Dependencies](security/native-dependencies.md) records the pdfc-ocr review.
 
+- [Format Support](formats/format-support.md) PDF: new `pdf-cjk` feature maps Type0 fonts without `ToUnicode` through predefined Adobe CMaps and `Adobe-*-UCS2` orderings (hayro-cmap tables); embedded encoding CMaps read `cidrange`/`cidchar`/`usecmap`; CID widths keyed by CID. [Threat Model](security/threat-model.md) T8 notes the name-only input to hayro-cmap and the cid-entry cap; [Native Dependencies](security/native-dependencies.md) NOTICE rationale covers `pdf-cjk`.
+
 ## 2026-12-27
 
 - [Maintenance](operations/maintenance.md) pass: calamine 0.41 (no change to XLS cell placement; pre-scan unchanged), lockfiles refreshed (workspace and fuzz), Node 26.15.1, maturin 1.17.1, mail-parser constraint 1.1. [Threat Model](security/threat-model.md) T6d names the current quick-xml versions; [Examples](operations/examples.md) lists `email_body.rs`; AGENTS.md lists the MCP Server concept.

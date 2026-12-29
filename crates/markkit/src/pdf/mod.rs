@@ -20,6 +20,8 @@
 //! cannot multiply CPU time without bound.
 
 mod analyze;
+#[cfg(feature = "pdf-cjk")]
+mod cjk;
 mod font;
 pub(crate) mod guard;
 mod layout;
