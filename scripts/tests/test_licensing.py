@@ -88,6 +88,14 @@ class LicensingTest(unittest.TestCase):
         if "embed-cmaps" in features:
             self.assertIn("Copyright 1990-2023 Adobe", notice)
 
+    def test_notice_covers_hayro_cmap_tables(self):
+        # pdf-cjk compiles hayro-cmap's Adobe CMap bundle without hayro itself.
+        deps = load_toml(REPO / "Cargo.toml")["workspace"]["dependencies"]
+        if "hayro-cmap" in deps:
+            notice = (REPO / "NOTICE").read_text()
+            self.assertIn("hayro-cmap", notice)
+            self.assertIn("Copyright 1990-2023 Adobe", notice)
+
     def test_security_policy_lists_current_minor(self):
         version = load_toml(REPO / "Cargo.toml")["workspace"]["package"]["version"]
         minor = ".".join(version.split(".")[:2])

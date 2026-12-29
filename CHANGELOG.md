@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- PDF: text in older Chinese, Japanese and Korean PDFs whose composite fonts have no `ToUnicode` map is now extracted instead of dropped with `pdf_unmapped_font`. New `pdf-cjk` feature (in `all_formats`, so the CLI, Python and Node packages) decodes the predefined Adobe CMaps (`90ms-RKSJ-H`, `GB-EUC-H`, `ETen-B5-H`, `KSC-EUC-H`, `UniGB-UCS2-H`, ... 65 in all) and maps CIDs to Unicode through the Adobe-Japan1/GB1/CNS1/Korea1 orderings, also for `Identity-H` fonts with an Adobe `/CIDSystemInfo`. Not in the WASM package (adds ~250 KB of tables).
+
+### Fixed
+
+- PDF: glyph widths of composite fonts with a non-Identity encoding are looked up by CID, not by character code.
+
 ## [0.3.5] - 2026-12-27
 
 ### Highlights

@@ -262,15 +262,26 @@ Text and spatial structure (`crates/markkit/src/pdf/`); optional native OCR. Bas
 | Images, annotations, outlines, form fields | Skipped |
 
 Code length comes from the font: one byte in simple fonts; in Type0 fonts the codespace
-of the `/Encoding` CMap (Identity: two bytes; embedded stream: its own ranges). Real files
-declare wrong `ToUnicode` codespaces, so that one only counts for any other encoding (other
-predefined names, `usecmap` without own ranges, missing); without any, two bytes. Invalid
+of the `/Encoding` CMap (Identity: two bytes; embedded stream: its own ranges; with
+`pdf-cjk`, a predefined Adobe CMap's ranges, or the `usecmap` base's when an embedded stream
+has none). Real files declare wrong `ToUnicode` codespaces, so that one only counts for any
+other encoding (unknown names, missing); without any, two bytes. Invalid
 codes take the length of the range matching most leading bytes, then of the shortest.
 
 Unicode per font, in order: `ToUnicode` CMap (`bfchar`, `bfrange` incl. arrays); simple fonts: `/Encoding` (WinAnsi, MacRoman, Standard)
 + `/Differences` glyph names (AGL subset, `uniXXXX`, `uXXXX`, `a_b` ligatures, `.suffix`
-stripped); otherwise WinAnsi. Type0 fonts without `ToUnicode` are skipped with
-`pdf_unmapped_font` (no CID guessing). Ligature presentation forms are expanded
+stripped); otherwise WinAnsi. Type0 fonts map codes to CIDs through their `/Encoding`
+(Identity; embedded `cidrange`/`cidchar`; with `pdf-cjk` any of the 65 predefined Adobe CMaps
+bundled by hayro-cmap, e.g. `90ms-RKSJ-H`, `GB-EUC-H`, `ETen-B5-H`, `KSC-EUC-H`,
+`UniGB-UCS2-H`, also as an embedded stream's `usecmap`). Codes `ToUnicode` lacks (or all, if
+it is absent) map CID → Unicode through `Adobe-{Japan1,GB1,CNS1,Korea1}-UCS2` (`pdf-cjk`): the
+predefined CMap's own collection, else the descendant's `/CIDSystemInfo`. Unknown CMap names,
+`Adobe-Identity` and other orderings are not mapped; CIDs absent from the table (later
+Supplements, .notdef) yield no text. Type0 fonts with neither are skipped with
+`pdf_unmapped_font` (no CID guessing). CID widths (`/W`) are keyed by CID, not code.
+Untrusted input only selects a bundled CMap by name; embedded CMap streams are parsed by
+markkit's own bounded parser (≤ 65,536 cid entries), never by hayro-cmap. `pdf-cjk` is in
+`all_formats` (CLI, Python, Node) but not in WASM (~250 KB of compressed tables). Ligature presentation forms are expanded
 (`ﬁ` → `fi`); control characters are dropped. Text render mode is ignored, so invisible
 OCR layers (mode 3) are extracted. Encrypted documents (an `/Encrypt` key anywhere)
 return `UnsupportedFormat`; a page set with no text emits `pdf_no_text`.

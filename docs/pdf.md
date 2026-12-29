@@ -29,6 +29,17 @@ PDF pages are positioned glyphs, not paragraphs. Markkit rebuilds:
 Encrypted PDFs are rejected with `Error::UnsupportedFormat`. A page without a
 text layer produces a `pdf_no_text` warning, unless OCR is enabled.
 
+### CJK fonts
+
+Older Chinese, Japanese and Korean PDFs often use fonts with a predefined
+Adobe CMap (`90ms-RKSJ-H`, `GB-EUC-H`, `ETen-B5-H`, `KSC-EUC-H`,
+`UniGB-UCS2-H`, ...) and no `ToUnicode` map. The `pdf-cjk` Cargo feature
+(part of `all_formats`, so included in the CLI, Python and Node packages)
+maps their text through the Adobe Japan1, GB1, CNS1 and Korea1 character
+collections. Fonts whose characters cannot be mapped, such as an unknown CMap
+or `Adobe-Identity` glyph ids, are skipped with a `pdf_unmapped_font` warning
+rather than guessed. The WASM package leaves `pdf-cjk` out to stay small.
+
 ## Layout geometry
 
 Layout is an optional sidecar for citation, highlighting and custom chunking.

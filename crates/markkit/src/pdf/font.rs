@@ -3,9 +3,13 @@
 //! Decision: Unicode comes from, in order, the font's `ToUnicode` CMap, the
 //! simple-font encoding (`/Encoding` base + `/Differences` glyph names resolved
 //! through an Adobe Glyph List subset), and finally WinAnsi for simple fonts
-//! with no usable encoding. Composite (Type0) fonts without `ToUnicode` carry
-//! no reliable Unicode mapping; their text is dropped and reported via the
-//! `pdf_unmapped_font` warning instead of emitting CID garbage.
+//! with no usable encoding. Composite (Type0) fonts map codes to CIDs through
+//! their `/Encoding` CMap (Identity, an embedded stream, or, with `pdf-cjk`, a
+//! predefined Adobe CMap such as `90ms-RKSJ-H`); codes `ToUnicode` lacks fall
+//! back to the Adobe CJK ordering's CID → Unicode table (`pdf-cjk`, see
+//! `cjk.rs`). Composite fonts with neither carry no reliable Unicode mapping;
+//! their text is dropped and reported via the `pdf_unmapped_font` warning
+//! instead of emitting CID garbage.
 //!
 //! How many bytes form a code is decided by the font, never by `ToUnicode`
 //! (ISO 32000-1, 9.4.3 and 9.7.6.2): one byte in simple fonts, the codespace of the
@@ -17,9 +21,13 @@
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
+#[cfg(feature = "pdf-cjk")]
+use std::sync::Arc;
 
 use hayro_syntax::object::{Array, Dict, Name, Object, Stream};
 
+#[cfg(feature = "pdf-cjk")]
+use super::cjk;
 use super::guard::{self, Kind};
 
 /// One decoded character code.
@@ -37,11 +45,17 @@ pub(crate) struct Font {
     composite: bool,
     /// Splits strings of composite fonts into codes; unused for simple fonts.
     codespace: Vec<CodeRange>,
+    /// Composite fonts: code → CID (widths are keyed by CID).
+    cids: Cids,
+    /// Composite fonts: CID → Unicode when `ToUnicode` has no entry.
+    #[cfg(feature = "pdf-cjk")]
+    ordering: Option<cjk::Ordering>,
     first_char: u32,
     widths: Vec<f32>,
     cid_widths: Vec<(u32, u32, f32)>,
     default_width: f32,
-    /// Composite font with no ToUnicode: text cannot be mapped.
+    /// Composite font with neither ToUnicode nor a known ordering: text
+    /// cannot be mapped.
     pub unmapped: bool,
     pub name: String,
     pub bold: bool,
@@ -63,6 +77,9 @@ impl Font {
             simple: None,
             composite,
             codespace: Vec::new(),
+            cids: Cids::Code,
+            #[cfg(feature = "pdf-cjk")]
+            ordering: None,
             first_char: 0,
             widths: Vec::new(),
             cid_widths: Vec::new(),
@@ -76,7 +93,7 @@ impl Font {
         };
 
         if composite {
-            font.codespace = encoding_codespace(dict, cap);
+            (font.codespace, font.cids) = encoding(dict, cap);
             if font.codespace.is_empty()
                 && let Some(cmap) = &font.cmap
             {
@@ -85,6 +102,20 @@ impl Font {
             let desc = dict
                 .get::<Array<'_>>(b"DescendantFonts")
                 .and_then(|a| a.iter::<Dict<'_>>().next());
+            #[cfg(feature = "pdf-cjk")]
+            {
+                font.ordering = font.cids.ordering().or_else(|| {
+                    if matches!(font.cids, Cids::Unknown) {
+                        return None;
+                    }
+                    let info = desc.as_ref()?.get::<Dict<'_>>(b"CIDSystemInfo")?;
+                    let s = |k: &[u8]| {
+                        info.get::<hayro_syntax::object::String<'_>>(k)
+                            .map(|v| v.as_bytes().to_vec())
+                    };
+                    cjk::Ordering::from_registry_ordering(&s(b"Registry")?, &s(b"Ordering")?)
+                });
+            }
             if let Some(desc) = desc {
                 font.default_width = desc.get::<f32>(b"DW").unwrap_or(1000.0) / 1000.0;
                 if let Some(w) = desc.get::<Array<'_>>(b"W") {
@@ -94,6 +125,10 @@ impl Font {
                 font.default_width = 1.0;
             }
             font.unmapped = font.cmap.as_ref().is_none_or(|c| c.is_empty());
+            #[cfg(feature = "pdf-cjk")]
+            {
+                font.unmapped &= font.ordering.is_none();
+            }
         } else {
             font.simple = Some(simple_encoding(dict));
             font.first_char = dict.get::<u32>(b"FirstChar").unwrap_or(0);
@@ -122,6 +157,9 @@ impl Font {
             simple: Some(to_strings(base_table(BaseEncoding::WinAnsi))),
             composite: false,
             codespace: Vec::new(),
+            cids: Cids::Code,
+            #[cfg(feature = "pdf-cjk")]
+            ordering: None,
             first_char: 0,
             widths: Vec::new(),
             cid_widths: Vec::new(),
@@ -140,10 +178,16 @@ impl Font {
             let code = bytes[i..i + len]
                 .iter()
                 .fold(0u32, |a, &b| (a << 8) | b as u32);
+            // Simple fonts: the width index is the code itself.
+            let cid = if self.composite {
+                self.cids.cid(code, len as u8)
+            } else {
+                code
+            };
             i += len;
             let text = match self.cmap.as_ref().and_then(|c| c.lookup(code)) {
                 Some(s) => Some(s),
-                None if self.composite => None,
+                None if self.composite => self.ordering_text(cid),
                 None => self
                     .simple
                     .as_ref()
@@ -151,10 +195,20 @@ impl Font {
             };
             out.push(Glyph {
                 text,
-                width: self.width(code),
+                width: self.width(cid),
                 is_space: len == 1 && code == 32,
             });
         }
+    }
+
+    #[cfg(feature = "pdf-cjk")]
+    fn ordering_text(&self, cid: u32) -> Option<String> {
+        self.ordering.as_ref()?.text(cid)
+    }
+
+    #[cfg(not(feature = "pdf-cjk"))]
+    fn ordering_text(&self, _cid: u32) -> Option<String> {
+        None
     }
 
     fn code_len(&self, rest: &[u8]) -> usize {
@@ -165,6 +219,7 @@ impl Font {
         }
     }
 
+    /// `code` is the CID for composite fonts, the byte for simple ones.
     fn width(&self, code: u32) -> f32 {
         if self.composite {
             let i = self.cid_widths.partition_point(|&(lo, _, _)| lo <= code);
@@ -227,20 +282,120 @@ fn code_len(codespace: &[CodeRange], rest: &[u8]) -> usize {
         .min(rest.len())
 }
 
-/// Codespace of a composite font's `/Encoding`; empty if missing or unknown.
-/// Of the predefined CMaps only Identity is known: fonts with another one and
-/// a `ToUnicode` map did not occur in about 2,600 PDFs.
-fn encoding_codespace(dict: &Dict<'_>, cap: usize) -> Vec<CodeRange> {
+/// How a composite font's codes become CIDs.
+enum Cids {
+    /// Identity: the CID is the code.
+    Code,
+    /// A CMap name we do not know: codes are not CIDs of any ordering, so
+    /// text stays unmapped (widths still index by code, as before).
+    Unknown,
+    /// A predefined Adobe CMap (`pdf-cjk`).
+    #[cfg(feature = "pdf-cjk")]
+    Predefined(Arc<hayro_cmap::CMap>),
+    /// An embedded CMap stream: its own `cidrange`/`cidchar`s, then the
+    /// predefined CMap it names in `usecmap` (`pdf-cjk`).
+    Embedded {
+        ranges: Vec<CidRange>,
+        #[cfg(feature = "pdf-cjk")]
+        base: Option<Arc<hayro_cmap::CMap>>,
+    },
+}
+
+impl Cids {
+    fn cid(&self, code: u32, len: u8) -> u32 {
+        match self {
+            Cids::Code | Cids::Unknown => code,
+            #[cfg(feature = "pdf-cjk")]
+            Cids::Predefined(c) => cjk::cid(c, code, len).unwrap_or(0),
+            Cids::Embedded {
+                ranges,
+                #[cfg(feature = "pdf-cjk")]
+                base,
+            } => {
+                if let Some(cid) = lookup_cid(ranges, code, len) {
+                    return cid;
+                }
+                #[cfg(feature = "pdf-cjk")]
+                if let Some(base) = base {
+                    return cjk::cid(base, code, len).unwrap_or(0);
+                }
+                // No cidranges at all: treat like Identity (previous behavior).
+                if ranges.is_empty() { code } else { 0 }
+            }
+        }
+    }
+
+    #[cfg(feature = "pdf-cjk")]
+    fn ordering(&self) -> Option<cjk::Ordering> {
+        let cmap = match self {
+            Cids::Predefined(c) => c,
+            Cids::Embedded { base: Some(c), .. } => c,
+            _ => return None,
+        };
+        cjk::Ordering::from_family(&cjk::collection_of(cmap)?)
+    }
+}
+
+/// Codespace and code → CID mapping of a composite font's `/Encoding`; the
+/// codespace is empty if missing or unknown. Without `pdf-cjk` only Identity
+/// is known among the predefined CMaps.
+fn encoding(dict: &Dict<'_>, cap: usize) -> (Vec<CodeRange>, Cids) {
     if let Some(name) = dict.get::<Name<'_>>(b"Encoding") {
         return match name.as_str() {
-            "Identity-H" | "Identity-V" => vec![(2, 0, 0xFFFF)],
-            _ => Vec::new(),
+            "Identity-H" | "Identity-V" => (vec![(2, 0, 0xFFFF)], Cids::Code),
+            #[cfg(feature = "pdf-cjk")]
+            other => match cjk::predefined(other.as_bytes()) {
+                Some(c) => (cjk::codespace(&c), Cids::Predefined(c)),
+                None => (Vec::new(), Cids::Unknown),
+            },
+            #[cfg(not(feature = "pdf-cjk"))]
+            _ => (Vec::new(), Cids::Unknown),
         };
     }
-    dict.get::<Stream<'_>>(b"Encoding")
+    let Some(cmap) = dict
+        .get::<Stream<'_>>(b"Encoding")
         .and_then(|s| decode_stream(&s, cap))
-        .map(|d| CMap::parse(&d).codespace)
-        .unwrap_or_default()
+        .map(|d| CMap::parse(&d))
+    else {
+        return (Vec::new(), Cids::Code);
+    };
+    #[cfg(feature = "pdf-cjk")]
+    let base = cmap.usecmap.as_deref().and_then(cjk::predefined);
+    #[cfg(feature = "pdf-cjk")]
+    let codespace = match &base {
+        Some(base) if cmap.codespace.is_empty() => cjk::codespace(base),
+        _ => cmap.codespace,
+    };
+    #[cfg(not(feature = "pdf-cjk"))]
+    let codespace = cmap.codespace;
+    let mut ranges = cmap.cids;
+    ranges.sort_by_key(|r| (r.0, r.1));
+    (
+        codespace,
+        Cids::Embedded {
+            ranges,
+            #[cfg(feature = "pdf-cjk")]
+            base,
+        },
+    )
+}
+
+/// (code length, first code, last code, CID of the first code).
+type CidRange = (u8, u32, u32, u32);
+
+/// Bounds the `cidrange`/`cidchar` entries kept from one embedded CMap;
+/// Adobe's largest predefined CMaps have about 20,000.
+const MAX_CID_RANGES: usize = 65_536;
+
+fn lookup_cid(ranges: &[CidRange], code: u32, len: u8) -> Option<u32> {
+    let i = ranges.partition_point(|r| (r.0, r.1) <= (len, code));
+    // Ranges may overlap; check a few preceding candidates.
+    ranges[..i]
+        .iter()
+        .rev()
+        .take(8)
+        .find(|r| r.0 == len && code <= r.2)
+        .and_then(|r| r.3.checked_add(code - r.1))
 }
 
 /// `/W` array: `c [w1 w2 ...]` and `c_first c_last w` forms, sorted by start.
@@ -287,6 +442,10 @@ struct CMap {
     /// (lo, hi, dst): dst is the UTF-16 for `lo` (last unit incremented), or an
     /// explicit per-code array.
     ranges: Vec<(u32, u32, RangeDst)>,
+    /// `cidrange`/`cidchar` entries (embedded `/Encoding` CMaps).
+    cids: Vec<CidRange>,
+    /// Name given to `usecmap` (resolved only against predefined CMaps).
+    usecmap: Option<Vec<u8>>,
 }
 
 enum RangeDst {
@@ -389,6 +548,10 @@ impl CMap {
             Some(Tok::Hex(b)) => Some(b.clone()),
             _ => None,
         };
+        let int = |t: Option<&Tok<'_>>| match t {
+            Some(Tok::Word(w)) => std::str::from_utf8(w).ok()?.parse::<u32>().ok(),
+            _ => None,
+        };
         while i < toks.len() {
             match &toks[i] {
                 Tok::Word(b"begincodespacerange") => {
@@ -402,6 +565,40 @@ impl CMap {
                         }
                         i += 2;
                     }
+                }
+                Tok::Word(b"begincidrange") => {
+                    i += 1;
+                    while let (Some(lo), Some(hi), Some(cid)) =
+                        (hex(toks.get(i)), hex(toks.get(i + 1)), int(toks.get(i + 2)))
+                    {
+                        let (l, h) = (be(&lo), be(&hi));
+                        if (1..=4).contains(&lo.len())
+                            && lo.len() == hi.len()
+                            && h >= l
+                            && cmap.cids.len() < MAX_CID_RANGES
+                        {
+                            cmap.cids.push((lo.len() as u8, l, h, cid));
+                        }
+                        i += 3;
+                    }
+                }
+                Tok::Word(b"begincidchar") => {
+                    i += 1;
+                    while let (Some(src), Some(cid)) = (hex(toks.get(i)), int(toks.get(i + 1))) {
+                        if (1..=4).contains(&src.len()) && cmap.cids.len() < MAX_CID_RANGES {
+                            let c = be(&src);
+                            cmap.cids.push((src.len() as u8, c, c, cid));
+                        }
+                        i += 2;
+                    }
+                }
+                Tok::Word(b"usecmap") => {
+                    if let Some(Tok::Word(name)) = i.checked_sub(1).and_then(|p| toks.get(p))
+                        && let Some(name) = name.strip_prefix(b"/")
+                    {
+                        cmap.usecmap = Some(name.to_vec());
+                    }
+                    i += 1;
                 }
                 Tok::Word(b"beginbfchar") => {
                     i += 1;
@@ -993,6 +1190,55 @@ mod tests {
         assert_eq!(ranges(10_000), 16);
         let one_block = format!("begincodespacerange {}", "<00> <FF> ".repeat(10_000));
         assert_eq!(CMap::parse(one_block.as_bytes()).codespace.len(), 16);
+    }
+
+    #[test]
+    fn cidrange_cidchar_and_usecmap() {
+        let mut cmap = CMap::parse(
+            b"/90ms-RKSJ-H usecmap 1 begincodespacerange <00> <FF> endcodespacerange\n\
+              2 begincidrange <0100> <01FF> 1000 <20> <7E> 1 endcidrange\n\
+              1 begincidchar <0300> 7 endcidchar\n\
+              1 begincidrange <0010> <0001> 5 endcidrange",
+        );
+        assert_eq!(cmap.usecmap.as_deref(), Some(&b"90ms-RKSJ-H"[..]));
+        // The inverted range is dropped.
+        assert_eq!(cmap.cids.len(), 3);
+        cmap.cids.sort_by_key(|r| (r.0, r.1));
+        assert_eq!(lookup_cid(&cmap.cids, 0x0105, 2), Some(1005));
+        assert_eq!(lookup_cid(&cmap.cids, 0x0300, 2), Some(7));
+        assert_eq!(lookup_cid(&cmap.cids, 0x41, 1), Some(34));
+        // Same value, different code length: no match.
+        assert_eq!(lookup_cid(&cmap.cids, 0x41, 2), None);
+        assert_eq!(lookup_cid(&cmap.cids, 0x0400, 2), None);
+    }
+
+    #[test]
+    fn cid_entries_are_capped_and_overflow_is_not_wrapped() {
+        let mut data = b"1 begincidrange <00000000> <FFFFFFFF> 4294967295 endcidrange\n".to_vec();
+        for _ in 0..MAX_CID_RANGES + 10 {
+            data.extend_from_slice(b"1 begincidchar <0001> 1 endcidchar\n");
+        }
+        let mut cmap = CMap::parse(&data);
+        assert_eq!(cmap.cids.len(), MAX_CID_RANGES);
+        cmap.cids.sort_by_key(|r| (r.0, r.1));
+        let ranges = std::mem::take(&mut cmap.cids);
+        assert_eq!(lookup_cid(&ranges, 5, 4), None);
+        let cids = Cids::Embedded {
+            ranges,
+            #[cfg(feature = "pdf-cjk")]
+            base: None,
+        };
+        // Overflow → CID 0 (.notdef), never a wrapped value.
+        assert_eq!(cids.cid(5, 4), 0);
+        assert_eq!(
+            Cids::Embedded {
+                ranges: Vec::new(),
+                #[cfg(feature = "pdf-cjk")]
+                base: None
+            }
+            .cid(9, 2),
+            9
+        );
     }
 
     #[test]
