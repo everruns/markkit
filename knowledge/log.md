@@ -10,6 +10,7 @@
 - [Format Support](formats/format-support.md) PDF: new `pdf-cjk` feature maps Type0 fonts without `ToUnicode` through predefined Adobe CMaps and `Adobe-*-UCS2` orderings (hayro-cmap tables); embedded encoding CMaps read `cidrange`/`cidchar`/`usecmap`; CID widths keyed by CID. [Threat Model](security/threat-model.md) T8 notes the name-only input to hayro-cmap and the cid-entry cap; [Native Dependencies](security/native-dependencies.md) NOTICE rationale covers `pdf-cjk`.
 
 - [Threat Model](security/threat-model.md) T1/S17: code (inline, math, flattened code blocks) holding a bracket inside link text renders as escaped text; block parsing and reference-label scans read link text raw, so `]` in a code span could form a definition and later re-pair backticks. [Fuzzing](security/fuzzing.md): `render_ir` seed `code-bracket-in-link-label.bin`.
+- [Format Support](formats/format-support.md): OCR spans are engine lines (words inside); analysis groups OCR words by span baseline, fixing skewed scans (OCR corpus skewed CER 0.55 → 0). [Evaluation Harness](operations/eval.md) baseline tightened.
 
 ## 2026-12-27
 

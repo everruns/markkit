@@ -75,12 +75,12 @@ fn image_only_pdf_is_recognized_with_positioned_words() {
         "{}",
         e.markdown
     );
-    assert!(
-        e.layout.unwrap().pages[0]
-            .spans
-            .iter()
-            .all(|s| s.ocr && !s.words.is_empty())
-    );
+    let layout = e.layout.unwrap();
+    let spans = &layout.pages[0].spans;
+    assert!(spans.iter().all(|s| s.ocr && !s.words.is_empty()));
+    // Tesseract's line structure is kept: one line span holding all words.
+    assert_eq!(spans.len(), 1, "{spans:?}");
+    assert_eq!(spans[0].text, "MARKKIT OCR TEST");
 }
 #[test]
 #[ignore = "requires local tesseract and eng language data; run explicitly for OCR changes"]
@@ -212,10 +212,15 @@ fn ocrs_recognizes_scanned_text_with_source_word_geometry() {
     );
     let layout = result.layout.unwrap();
     let spans = &layout.pages[0].spans;
-    assert!(spans.len() >= 3);
+    // One span per recognized line; the three words keep their own boxes.
+    assert_eq!(spans.len(), 1);
+    assert!(spans[0].words.len() >= 3);
     for (id, span) in spans.iter().enumerate() {
         assert_eq!(span.id, id);
         assert!(span.ocr && !span.words.is_empty());
+        for word in &span.words {
+            assert!(word.bbox[0] >= span.bbox[0] && word.bbox[2] <= span.bbox[2]);
+        }
         // Authored text is at x=72,y=700 (PDF bottom origin), in 36pt type.
         // Independent bounds enclose the known rasterized line after display transform.
         assert!(
