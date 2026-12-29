@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- PDF link annotations become Markdown links: text under a `/URI` link
+  (`http`, `https` or `mailto`) renders as `[text](url)`. Other schemes and
+  actions (`javascript:`, `GoTo`, `Launch`, ...) keep the text plain and are
+  never executed.
+- PDF outlines (bookmarks) feed headings: a line on the bookmark's destination
+  page that matches its title becomes a heading at the bookmark's depth, even
+  when it is set in body-size type.
+
 ### Security
 
 - Inline code, math or a flattened code block that contains `[` or `]` inside

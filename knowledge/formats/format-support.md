@@ -259,7 +259,10 @@ Text and spatial structure (`crates/markkit/src/pdf/`); optional native OCR. Bas
 | Pages | Paragraphs never cross pages; no page separators |
 | `/Info /Title` | `Extraction::title` (UTF-16BE / PDFDocEncoding decoded) |
 | `track_sources(true)` | `Source::page` (1-based) on each top-level block |
-| Images, annotations, outlines, form fields | Skipped |
+| `/Link` annotation with `/A << /S /URI >>` (`http`, `https`, `mailto` only) | Words whose centre lies in a `/QuadPoints` quad (else `/Rect`) become `[text](url)`; a link wrapped across lines stays one link |
+| Other link actions (`GoTo`, `GoToR`, `Launch`, `JavaScript`, named), other schemes | Text kept plain; actions never executed |
+| `/Outlines` item (explicit, `/Dests` or `/Names` name-tree destination) | A single line on the destination page equal to the title (whitespace/case-insensitive) becomes a heading at the outline depth (clamped to 6); tagged `/Hn` wins |
+| Images, other annotations, form fields | Skipped |
 
 Code length comes from the font: one byte in simple fonts; in Type0 fonts the codespace
 of the `/Encoding` CMap (Identity: two bytes; embedded stream: its own ranges). Real files
