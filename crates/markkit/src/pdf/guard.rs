@@ -5,7 +5,9 @@
 //! stream could exhaust memory before markkit sees a single page. Before the
 //! document is handed to hayro, [`prescan`] finds every `stream` keyword in the
 //! raw bytes (streams cannot live inside object streams, so all are visible at
-//! top level), reads the filter chain from the stream dictionary, and decodes
+//! top level), reads the filter chain from the stream dictionary exactly as
+//! hayro-syntax will (`/F` before `/Filter`, unknown names dropped, leading
+//! `/Crypt` skipped; any divergence is a bomb bypass), and decodes
 //! it with our own bounded decoders, discarding the output. Any stream whose
 //! decoded size exceeds `max_pdf_stream_size`, or a total above
 //! `max_pdf_decoded_size`, rejects the document. A chain the scan cannot see
@@ -28,7 +30,8 @@ use crate::limits::{LimitExceeded, LimitKind};
 #[derive(Debug)]
 pub(crate) struct Limit(pub String);
 
-/// Filters the scan understands. `Image` stops a chain.
+/// Filters the scan understands. `Image` stops a chain; `Crypt` is skipped
+/// (decryption happens before decoding, see `crypt.rs`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Kind {
     AsciiHex,
@@ -36,6 +39,7 @@ pub(crate) enum Kind {
     Lzw,
     Flate,
     RunLength,
+    Crypt,
     Image,
 }
 
@@ -47,10 +51,12 @@ impl Kind {
             Filter::LzwDecode => Kind::Lzw,
             Filter::FlateDecode => Kind::Flate,
             Filter::RunLengthDecode => Kind::RunLength,
+            Filter::Crypt => Kind::Crypt,
             _ => Kind::Image,
         }
     }
 
+    /// Names hayro-syntax recognizes (`Filter::from_name`); others it drops.
     fn from_name(name: &[u8]) -> Option<Self> {
         Some(match name {
             b"ASCIIHexDecode" | b"AHx" => Kind::AsciiHex,
@@ -58,8 +64,10 @@ impl Kind {
             b"LZWDecode" | b"LZW" => Kind::Lzw,
             b"FlateDecode" | b"Fl" => Kind::Flate,
             b"RunLengthDecode" | b"RL" => Kind::RunLength,
-            b"DCTDecode" | b"DCT" | b"JPXDecode" | b"JBIG2Decode" | b"CCITTFaxDecode" | b"CCF"
-            | b"Crypt" => Kind::Image,
+            b"Crypt" => Kind::Crypt,
+            b"DCTDecode" | b"DCT" | b"JPXDecode" | b"JBIG2Decode" | b"CCITTFaxDecode" | b"CCF" => {
+                Kind::Image
+            }
             _ => return None,
         })
     }
@@ -77,6 +85,9 @@ pub(crate) fn decode(chain: &[Kind], data: &[u8], cap: usize) -> Result<Vec<u8>,
             Kind::Flate => flate(&cur, cap)?,
             Kind::Lzw => lzw(&cur, cap)?,
             Kind::RunLength => run_length(&cur, cap)?,
+            // hayro skips a leading Crypt; a later one is measured as identity
+            // (over-approximation is safe for a size bound).
+            Kind::Crypt => cur,
             Kind::Image => break,
         };
     }
@@ -170,10 +181,11 @@ fn prescan_inner(
                 return Err(PrescanError::RenderUnsupported);
             }
             if chain.contains(&Kind::Image) {
-                match direct_name(dict, b"/Filter").as_deref() {
+                let names = filter_names(dict).map_err(|()| PrescanError::Unverifiable)?;
+                match names.as_slice() {
                     // JPEG patches oversized SOF dimensions to the PDF bounds.
-                    Some(b"DCTDecode" | b"DCT") => {}
-                    Some(b"JPXDecode") => {
+                    [n] if n == b"DCTDecode" || n == b"DCT" => {}
+                    [n] if n == b"JPXDecode" => {
                         let pixels = jpx_pixels(&bytes[data_start..end])
                             .ok_or(PrescanError::Unverifiable)?;
                         let working =
@@ -438,41 +450,100 @@ fn dict_before(bytes: &[u8], kw: usize) -> &[u8] {
     &region[start..]
 }
 
-/// Parse `/Filter` from raw dictionary text. `Err` when it cannot be verified.
-fn filter_chain(dict: &[u8]) -> Result<Vec<Kind>, ()> {
-    let Some(range) = find_key(dict, b"/Filter") else {
-        return Ok(Vec::new());
+/// Effective filter names, selected the way hayro-syntax's
+/// `Stream::filters_and_params` does: a known single name under `/F`, else
+/// under `/Filter`; otherwise the `/F` array, else the `/Filter` array, with
+/// unknown names dropped. `Err` when a value cannot be verified (indirect
+/// reference, non-name array entry, duplicate key, truncated).
+fn filter_names(dict: &[u8]) -> Result<Vec<Vec<u8>>, ()> {
+    let f = filter_value(dict, b"/F")?;
+    let filter = filter_value(dict, b"/Filter")?;
+    let single = match (&f, &filter) {
+        (Some(FilterValue::Name(n)), _) | (_, Some(FilterValue::Name(n))) => Some(n),
+        _ => None,
     };
-    if find_key(&dict[range.end..], b"/Filter").is_some() {
+    if let Some(name) = single.filter(|n| Kind::from_name(n).is_some()) {
+        return Ok(vec![name.clone()]);
+    }
+    let array = match (&f, &filter) {
+        (Some(FilterValue::Array(a)), _) | (_, Some(FilterValue::Array(a))) => a.clone(),
+        _ => Vec::new(),
+    };
+    Ok(array
+        .into_iter()
+        .filter(|n| Kind::from_name(n).is_some())
+        .collect())
+}
+
+enum FilterValue {
+    Name(Vec<u8>),
+    Array(Vec<Vec<u8>>),
+    /// A string or dictionary (`/F` file specification) or a number: hayro
+    /// reads no filters from it.
+    Other,
+}
+
+fn filter_value(dict: &[u8], key: &[u8]) -> Result<Option<FilterValue>, ()> {
+    let Some(range) = find_key(dict, key) else {
+        return Ok(None);
+    };
+    if find_key(&dict[range.end..], key).is_some() {
         return Err(());
     }
     let mut rest = skip_ws(&dict[range.end..]);
-    let array = rest.first() == Some(&b'[');
-    if array {
-        rest = &rest[1..];
-    }
-    let mut chain = Vec::new();
-    loop {
-        rest = skip_ws(rest);
-        match rest.first() {
-            Some(b'/') => {
-                let len = rest[1..]
-                    .iter()
-                    .position(|&b| !is_regular(b))
-                    .unwrap_or(rest.len() - 1);
-                let name = unescape_name(&rest[1..1 + len]);
-                // Unknown names make hayro fail the stream, so they cannot expand.
-                chain.push(Kind::from_name(&name).unwrap_or(Kind::Image));
-                rest = &rest[1 + len..];
-                if !array {
-                    return Ok(chain);
+    let name = |rest: &[u8]| {
+        let len = rest[1..]
+            .iter()
+            .position(|&b| !is_regular(b))
+            .unwrap_or(rest.len() - 1);
+        (unescape_name(&rest[1..1 + len]), 1 + len)
+    };
+    match rest.first() {
+        Some(b'/') => Ok(Some(FilterValue::Name(name(rest).0))),
+        Some(b'[') => {
+            rest = &rest[1..];
+            let mut names = Vec::new();
+            loop {
+                rest = skip_ws(rest);
+                match rest.first() {
+                    Some(b'/') => {
+                        let (n, len) = name(rest);
+                        names.push(n);
+                        rest = &rest[len..];
+                    }
+                    Some(b']') => return Ok(Some(FilterValue::Array(names))),
+                    // Indirect reference, garbage, or truncated: cannot verify.
+                    _ => return Err(()),
                 }
             }
-            Some(b']') if array => return Ok(chain),
-            // Indirect reference, garbage, or truncated: cannot verify.
-            _ => return Err(()),
         }
+        Some(b'(' | b'<') => Ok(Some(FilterValue::Other)),
+        // A direct number is not a filter; "5 0 R" may resolve to one.
+        Some(b) if b.is_ascii_digit() || matches!(b, b'-' | b'+' | b'.') => {
+            let n = rest
+                .iter()
+                .position(|b| !is_regular(*b))
+                .unwrap_or(rest.len());
+            if skip_ws(&rest[n..]).first().is_some_and(u8::is_ascii_digit) {
+                Err(())
+            } else {
+                Ok(Some(FilterValue::Other))
+            }
+        }
+        _ => Err(()),
     }
+}
+
+/// Filter chain hayro will apply, as scan kinds. `Err` when it cannot be verified.
+fn filter_chain(dict: &[u8]) -> Result<Vec<Kind>, ()> {
+    let mut chain: Vec<Kind> = filter_names(dict)?
+        .iter()
+        .filter_map(|n| Kind::from_name(n))
+        .collect();
+    if chain.first() == Some(&Kind::Crypt) {
+        chain.remove(0);
+    }
+    Ok(chain)
 }
 
 fn skip_ws(mut s: &[u8]) -> &[u8] {
@@ -757,6 +828,22 @@ mod tests {
             filter_chain(b"<< /Filter /DCTDecode >>"),
             Ok(vec![Kind::Image])
         );
+        assert_eq!(filter_chain(b"<< /F /Fl >>"), Ok(vec![Kind::Flate]));
+        assert_eq!(
+            filter_chain(b"<< /F /Bogus /Filter [/AHx] >>"),
+            Ok(vec![Kind::AsciiHex])
+        );
+        assert_eq!(
+            filter_chain(b"<< /Filter [/Bogus /Crypt /Fl] >>"),
+            Ok(vec![Kind::Flate])
+        );
+        assert_eq!(
+            filter_chain(b"<< /Filter [/AHx /Crypt /Fl] >>"),
+            Ok(vec![Kind::AsciiHex, Kind::Crypt, Kind::Flate])
+        );
+        assert_eq!(filter_chain(b"<< /F (ext.bin) >>"), Ok(vec![]));
+        assert_eq!(filter_chain(b"<< /F 5 0 R >>"), Err(()));
+        assert_eq!(filter_chain(b"<< /Filter [/Fl 5 0 R] >>"), Err(()));
         assert_eq!(filter_chain(b"<< /Filter 5 0 R >>"), Err(()));
         assert_eq!(
             filter_chain(b"<< /D << /Filter /AHx >> /Filter /Fl >>"),

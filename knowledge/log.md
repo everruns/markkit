@@ -1,5 +1,9 @@
 # Markkit Knowledge Update Log
 
+## 2026-12-29
+
+- [Threat Model](security/threat-model.md) T8a: the PDF pre-scan selects filters like hayro-syntax (`/F` before `/Filter`, unknown names dropped, leading `/Crypt` skipped); three spellings previously escaped the decompression caps.
+
 ## 2026-12-27
 
 - [Maintenance](operations/maintenance.md) pass: calamine 0.41 (no change to XLS cell placement; pre-scan unchanged), lockfiles refreshed (workspace and fuzz), Node 26.15.1, maturin 1.17.1, mail-parser constraint 1.1. [Threat Model](security/threat-model.md) T6d names the current quick-xml versions; [Examples](operations/examples.md) lists `email_body.rs`; AGENTS.md lists the MCP Server concept.
