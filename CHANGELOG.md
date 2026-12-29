@@ -22,6 +22,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - PDF: glyph widths of composite fonts with a non-Identity encoding are looked up by CID, not by character code.
 
+### Security
+
+- PDF decompression-bomb pre-scan now reads stream filters the way hayro-syntax
+  decodes them: from `/F` as well as `/Filter`, with unknown names dropped and a
+  leading `/Crypt` skipped. Previously an object stream declared as
+  `/F /FlateDecode`, `[/Bogus /FlateDecode]` or `[/Crypt /FlateDecode]` escaped
+  `max_pdf_stream_size` / `max_pdf_decoded_size` and could exhaust memory.
+
 ## [0.3.5] - 2026-12-27
 
 ### Highlights

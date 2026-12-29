@@ -59,6 +59,33 @@ fn bomb_in_unreferenced_object_stream_rejected_before_parsing() {
     );
 }
 
+/// hayro-syntax reads the filter list from `/F` as well as `/Filter`, drops
+/// unknown names from arrays and skips a leading `/Crypt`: each spelling must
+/// be measured the way hayro will decode it.
+#[test]
+fn filter_spellings_hayro_decodes_are_measured() {
+    let bomb = zlib(&vec![b'0'; 2 * 1024 * 1024]);
+    for filter in [
+        "/F /FlateDecode",
+        "/F [/Fl]",
+        "/Filter [/NoSuchFilter /FlateDecode]",
+        "/Filter [/Crypt /FlateDecode] /DecodeParms [<< /Name /Identity >> null]",
+    ] {
+        let mut objs = catalog_page("5 0 R");
+        objs.push(pdf_stream("", b"BT /F1 12 Tf 72 700 Td (ok) Tj ET"));
+        objs.push(pdf_stream(
+            &format!("/Type /ObjStm /N 1 /First 4 {filter}"),
+            &bomb,
+        ));
+        let m = Markkit::builder().max_pdf_stream_size(1024 * 1024).build();
+        let err = run(&m, &pdf_bytes(&objs)).unwrap_err();
+        assert!(
+            err.limit_kind() == Some(markkit::LimitKind::MaxPdfStreamSize),
+            "{filter}: {err:?}"
+        );
+    }
+}
+
 #[test]
 fn chained_filters_are_measured_after_every_stage() {
     // ASCIIHex wrapping a Flate bomb: the raw hex never inflates on its own.

@@ -3,6 +3,7 @@
 ## 2026-12-29
 
 - [Format Support](formats/format-support.md): PDF `/URI` link annotations become Markdown links (`http`/`https`/`mailto`), and outline (bookmark) titles mark matching lines on their destination page as headings at outline depth. [Threat Model](security/threat-model.md) T8e and [Security Model](security/security-model.md): actions never executed, scheme allowlist, bounded cycle-safe outline/name-tree walks.
+- [Threat Model](security/threat-model.md) T8a: the PDF pre-scan selects filters like hayro-syntax (`/F` before `/Filter`, unknown names dropped, leading `/Crypt` skipped); three spellings previously escaped the decompression caps.
 
 - [Format Support](formats/format-support.md) PDF: new `pdf-cjk` feature maps Type0 fonts without `ToUnicode` through predefined Adobe CMaps and `Adobe-*-UCS2` orderings (hayro-cmap tables); embedded encoding CMaps read `cidrange`/`cidchar`/`usecmap`; CID widths keyed by CID. [Threat Model](security/threat-model.md) T8 notes the name-only input to hayro-cmap and the cid-entry cap; [Native Dependencies](security/native-dependencies.md) NOTICE rationale covers `pdf-cjk`.
 
