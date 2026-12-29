@@ -29,6 +29,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   leading `/Crypt` skipped. Previously an object stream declared as
   `/F /FlateDecode`, `[/Bogus /FlateDecode]` or `[/Crypt /FlateDecode]` escaped
   `max_pdf_stream_size` / `max_pdf_decoded_size` and could exhaust memory.
+- Inline code, math or a flattened code block that contains `[` or `]` inside
+  link text is now written as escaped text. As a code span, CommonMark readers
+  could read a link at the start of a paragraph as a link reference definition,
+  and a later `[x][label]` could then re-pair backticks and expose raw HTML.
+  Found by nightly fuzzing in IR built by callers, not in parsed documents.
 
 ### Testing
 

@@ -68,7 +68,8 @@ long nightly runs that find what generators miss. See
 Seeds: `fuzz/seeds/<target>/` (committed, small) plus `tests/fixtures/html`
 for `html`. November 2026 regressions retain the HTML table-title, Markdown
 footnote-colon and direct-IR link/code crash seeds; `output_safety` also checks
-the minimized IR fixture deterministically. `fuzz/corpus/` and `fuzz/artifacts/` are git-ignored.
+the minimized IR fixture deterministically. December 2026 `render_ir` seeds keep the leading-space
+list item, bare-item quote/footnote and code-bracket-in-link-label findings. `fuzz/corpus/` and `fuzz/artifacts/` are git-ignored.
 
 ## Running
 
