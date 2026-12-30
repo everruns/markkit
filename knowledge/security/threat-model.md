@@ -401,7 +401,9 @@ raw HTML (`<script>`, event handlers) or pathological nesting.
   (a 5 MB row of commas allocates two cells)
 - Notebook JSON parsed by serde_json (nesting limit 128 → error); ANSI escapes stripped;
   HTML/image/widget outputs skipped; Markdown cells and outputs use the Markdown path
-- Email: mail-parser (fuzzed, iterative MIME walk); header values folded so encoded newlines
+- Email: own MIME reader `eml/mime.rs` (no unsafe; fuzzed; part bodies borrowed, only text
+  bodies decoded; attachment sizes computed without decoding; nesting capped at 50; parts
+  charged to `max_nodes`; deadline polled per part); header values folded so encoded newlines
   cannot inject lines; attachments and nested messages listed, never parsed; HTML bodies go
   through the HTML parser
 - Decoded email body views: combined alternative bytes are checked before work;

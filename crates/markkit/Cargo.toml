@@ -38,7 +38,7 @@ spreadsheet = ["dep:miniz_oxide", "dep:quick-xml", "dep:cfb", "dep:encoding_rs"]
 markdown = ["dep:pulldown-cmark"]
 # Decoded provider bodies need neither MIME parsing nor its toolchain requirements.
 email-body = []
-email = ["email-body", "dep:mail-parser"]
+email = ["email-body", "dep:encoding_rs"]
 odt = ["dep:miniz_oxide", "dep:quick-xml"]
 # DocLang XML (`.dclg`), the LF AI & Data document markup.
 doclang = ["dep:quick-xml"]
@@ -99,9 +99,6 @@ miniz_oxide = { workspace = true, optional = true }
 
 # Markdown (optional)
 pulldown-cmark = { workspace = true, optional = true }
-
-# Email (optional)
-mail-parser = { workspace = true, optional = true }
 
 # HTTP client (optional)
 reqwest = { workspace = true, optional = true }

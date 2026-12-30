@@ -1,4 +1,4 @@
-//! Raw RFC 5322 / MIME input (T7): mail-parser, header folding, multipart
+//! Raw RFC 5322 / MIME input (T7): own MIME reader, header folding, multipart
 //! walk, HTML bodies through the HTML path.
 #![no_main]
 

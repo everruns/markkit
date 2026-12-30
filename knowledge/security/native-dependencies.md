@@ -55,38 +55,12 @@ prescan (`pdf/crypt.rs`); hayro still decrypts the document itself. Used for
 decryption, not secrecy: no constant-time requirement. RC4 is a few lines in
 `crypt.rs` (no maintained crate).
 
-## Email parser review (2026-11-25 Chicago)
+## Email parser (2026-12-30)
 
-`mail-parser` 1.0.2 is a Rust MIME parser under MIT OR Apache-2.0 from
-[Stalwart Labs](https://github.com/stalwartlabs/mail-parser). The
-[registry ownership API](https://crates.io/api/v1/crates/mail-parser/owners)
-lists sole owner [Maurus Decimus](https://github.com/mdecimus), whose profile
-lists Stalwart Labs and no location. That account published 1.0.2 on
-2026-11-23; checksum
-`2e57f7caaeb0071026b4be388c81e9c253853d9ed072a3061d425ef1c1b1b569`.
-These records do not establish every contributor's residence or affiliations.
-
-The registry source, manifest and changelog were inspected for the 0.11-to-1.0
-rewrite. It requires Rust 1.98 and retains no default features. Body decoding
-is lazy; Markkit reads `text_body()` views, warns on transfer-decode problems
-from `decoded_checked()` and lists nested-message attachments without
-extracting their content. Header/address views preserve the prior flattening.
-The parser has default caps of 64 nesting levels, 10,000 parts and three
-encoded-message nesting levels; reaching an upstream cap may truncate the
-parsed structure. Markkit still bounds input and charges parsed parts/body
-nodes to its shared budget after the non-interruptible parse.
-
-New unsafe Rust lives in SIMD scanning and UTF-8 span resolution. Reviewed
-`scan/mod.rs` CPU dispatch, `scan/simd.rs` full-vector load bounds/scalar tails
-and `store/str.rs` validated UTF-8/immutable source-span invariants. x86 AVX2
-and SSSE3 are runtime-detected; aarch64 NEON uses its baseline target feature;
-other targets retain portable scanning. `encodify` and `simdutf8` add decoding
-and validation paths. This accepts the dependency migration under the existing
-untrusted-input/host-isolation contract; it is a focused integration review,
-not a complete audit of all unsafe transitive code. Email regression tests
-cover malformed encodings, short/vector-boundary inputs, nested messages,
-header injection, limits and attachments. No native library or network
-dependency is added by this feature.
+`mail-parser` was replaced by Markkit's own MIME reader (`eml/mime.rs`, no
+`unsafe`), so its 1.x SIMD scanning and UTF-8 span `unsafe` code no longer ships.
+Charset decoding goes through `encoding_rs` (already reviewed for spreadsheets).
+No native library or network dependency is added by the `email` feature.
 
 ## Optional Rust OCR review (2026-11-25 Chicago)
 

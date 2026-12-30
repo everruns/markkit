@@ -59,7 +59,7 @@ long nightly runs that find what generators miss. See
 | `markdown` | Raw bytes, `.md` hint | Markdown re-parse and render (T7) |
 | `csv` | Raw bytes, `.csv` / `.tsv` hint | CSV/TSV reader and table caps |
 | `render_ir` | Arbitrary IR tree (`arbitrary`) | Renderer on trees no parser emits yet |
-| `eml` | Raw bytes, `.eml` hint | mail-parser MIME walk, header folding, HTML bodies (T7) |
+| `eml` | Raw bytes, `.eml` hint | own MIME reader (`eml/mime.rs`), header folding, HTML bodies (T7) |
 | `notebook` | Raw bytes, `.ipynb` hint | Notebook JSON, ANSI stripping, Markdown cells (T7) |
 | `odt_xml` | Automatic styles + `<office:text>` in a valid ODT | ODF text walker (T6) |
 | `odp_xml` | Automatic styles + `<office:presentation>` in a valid ODP | ODF slide walker (T6) |

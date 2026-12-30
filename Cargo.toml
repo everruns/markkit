@@ -66,7 +66,6 @@ ocrs = { version = "0.14.0", default-features = false, features = ["onnx"] }
 rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
 miniz_oxide = "0.9"     # Bounded inflate: PDF streams, ZIP entries
 pulldown-cmark = { version = "0.13", default-features = false }  # Markdown input; output-safety test oracle
-mail-parser = { version = "1.1", default-features = false }   # EML input (RFC 5322 / MIME)
 
 # Logging
 tracing = "0.1"

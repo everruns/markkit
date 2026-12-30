@@ -26,7 +26,7 @@ tags:
 ### Tier 1 (Core)
 - **HTML/XHTML**: Full support via html5ever + scraper (`html` feature, default)
 - **Plain text**: Always on, no dependencies (`text/plain`, `.txt`, `.text`)
-- **Email** (`email`): `.eml` / `message/rfc822` via mail-parser 1.x (Rust 1.98+) (no default features)
+- **Email** (`email`): `.eml` / `message/rfc822` via Markkit's own bounded MIME reader (`eml/mime.rs`; charsets via `encoding_rs`)
 - **Jupyter notebooks**: Always on, serde_json (`application/x-ipynb+json`, `.ipynb`; nbformat 4)
 - **CSV / TSV**: Always on, no dependencies (`text/csv`, `application/csv`, `.csv`; `text/tab-separated-values`, `.tsv`, `.tab`)
 
@@ -598,15 +598,22 @@ an error. Unexpected value types are ignored.
 ```
 
 - Body = RFC 8621 `textBody`: the text/plain alternative when present, else the HTML one.
-  Plain parts use the plain-text path; HTML parts the HTML parser (`html` feature) or
-  mail-parser's HTML-to-text conversion.
+  The "still needed" flags are scoped per container (as mail clients do), so an HTML-only
+  nested branch does not discard an earlier text part. Plain parts use the plain-text
+  path; HTML parts the HTML parser (`html` feature) or a tag-stripping fallback.
+- MIME reader: lenient like mail clients (LF or CRLF, stray header lines skipped,
+  later duplicate headers win, close delimiter glued to a line end accepted, missing
+  delimiters show the body as text); `multipart/digest` parts default to
+  `message/rfc822`; nesting deeper than 50 containers is not descended.
 - Attachments (including nested `message/rfc822`, shown by subject) are listed, never
   parsed. `stats.attachments` counts them.
-- Header values: RFC 2047 decoded by mail-parser, then control characters dropped and all
+- Header values: RFC 2047 decoded (adjacent words joined before charset decoding, raw
+  8-bit bytes inside words and UTF-7 accepted), RFC 2231 parameters joined, then control
+  characters dropped and all
   whitespace (including encoded newlines) folded to single spaces, so headers cannot inject
   lines. `encoding_problem` when a body part could not be fully decoded.
-- Legacy multi-byte charsets (Shift-JIS, GB2312, …) need mail-parser's `full_encoding`,
-  which is not enabled; such parts decode lossily.
+- Charsets: every WHATWG label `encoding_rs` knows, including Shift-JIS, GB18030, Big5,
+  EUC-KR, plus UTF-7; unknown labels decode as UTF-8 (lossy).
 
 ## Resource Limits
 

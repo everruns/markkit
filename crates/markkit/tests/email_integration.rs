@@ -256,3 +256,94 @@ fn security_short_and_vector_boundary_invalid_utf8() {
         assert!(e.markdown.contains(&"x".repeat(size)));
     }
 }
+
+#[test]
+fn legacy_encodings_in_headers_and_bodies() {
+    // Raw 8-bit bytes inside an encoded word, UTF-7 (old Outlook) and a
+    // multi-byte charset outside the single-byte set.
+    let mut raw = b"Subject: =?iso-8859-1?Q?Fr".to_vec();
+    raw.extend_from_slice(b"\xF6sche?=\r\nTo: =?utf-7?Q?J+APw-rgen?= <j@x.de>\r\n");
+    raw.extend_from_slice(b"Content-Type: text/plain; charset=shift_jis\r\n\r\n\x83n\r\n");
+    let e = Markkit::builder()
+        .build()
+        .extract_document_sync(&raw, DocumentHint::file_name("a.eml"))
+        .unwrap();
+    assert_eq!(e.title.as_deref(), Some("Frösche"));
+    assert!(e.markdown.contains("Jürgen \\<j@x.de>"), "{}", e.markdown);
+    assert!(e.markdown.contains('ハ'), "{}", e.markdown);
+}
+
+#[test]
+fn digest_parts_default_to_messages() {
+    let raw = "Subject: d\r\nContent-Type: multipart/digest; boundary=d\r\n\r\n\
+--d\r\n\r\nSubject: first\r\n\r\nbody one\r\n--d--\r\n";
+    let e = extract(raw);
+    assert!(
+        e.markdown.contains("- first (message) (message/rfc822,"),
+        "{}",
+        e.markdown
+    );
+    assert!(!e.markdown.contains("body one"), "{}", e.markdown);
+}
+
+#[test]
+fn security_malformed_boundaries_keep_content() {
+    // No delimiter at all: the body is shown, not silently dropped.
+    let e = extract("Subject: x\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\nonly text\r\n");
+    assert!(e.markdown.contains("only text"), "{}", e.markdown);
+    // Close delimiter glued to the end of a line.
+    let e = extract(
+        "Content-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\nend here--b--\r\n",
+    );
+    assert_eq!(e.markdown.trim(), "end here");
+}
+
+#[test]
+fn security_header_line_noise_is_skipped() {
+    let e = extract("Garbage line\r\n Subject: x\r\nFrom \t: last@x.com\r\n\r\nbody\r\n");
+    assert!(e.markdown.starts_with("# x\n"), "{}", e.markdown);
+    assert!(e.markdown.contains("last@x.com"), "{}", e.markdown);
+}
+
+#[test]
+fn security_nested_message_only_headers_read() {
+    // A base64-wrapped nested message: its subject is listed, its (huge)
+    // body is never parsed or rendered.
+    let inner = "Subject: inner\r\n\r\n".to_string() + &"<p>x</p>".repeat(10_000);
+    let b64 = base64_encode(inner.as_bytes());
+    let raw = format!(
+        "Subject: outer\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\n\
+Content-Type: message/rfc822\r\nContent-Transfer-Encoding: base64\r\n\r\n{b64}\r\n--b--\r\n"
+    );
+    let e = Markkit::builder()
+        .max_nodes(50)
+        .build()
+        .extract_document_sync(raw.as_bytes(), DocumentHint::file_name("a.eml"))
+        .unwrap();
+    assert!(
+        e.markdown.contains("- inner (message) (message/rfc822,"),
+        "{}",
+        e.markdown
+    );
+}
+
+fn base64_encode(data: &[u8]) -> String {
+    const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    for chunk in data.chunks(3) {
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(char::from(A[(n >> (18 - 6 * i) & 63) as usize]));
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
