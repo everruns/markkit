@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Formulas in OpenDocument text files (LibreOffice Math objects, MathML)
   become TeX: inline math, or a math block when a paragraph holds only
   formulas. Previously formula objects were dropped.
+- OpenDocument presentations (`.odp`, `.otp`,
+  `application/vnd.oasis.opendocument.presentation`) through the `odt`
+  feature (so the CLI, Python and Node packages read them): one
+  `## Slide N: Title` section per slide, outline bullets and numbered lists,
+  text boxes, shapes, groups, tables and speaker notes; hidden slides skipped.
+  New `Format::Odp` and `Error::OdpExtract`. Previously ODP was unsupported.
 - Legacy Word 97-2003 input (`doc` feature, included in `all_formats`, so the
   CLI, Python and Node packages read it): `.doc`/`.dot`, `application/msword`,
   or the OLE2 `WordDocument` stream. Paragraphs, headings (built-in heading
@@ -69,6 +75,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - PDF: text in older Chinese, Japanese and Korean PDFs whose composite fonts have no `ToUnicode` map is now extracted instead of dropped with `pdf_unmapped_font`. New `pdf-cjk` feature (in `all_formats`, so the CLI, Python and Node packages) decodes the predefined Adobe CMaps (`90ms-RKSJ-H`, `GB-EUC-H`, `ETen-B5-H`, `KSC-EUC-H`, `UniGB-UCS2-H`, ... 65 in all) and maps CIDs to Unicode through the Adobe-Japan1/GB1/CNS1/Korea1 orderings, also for `Identity-H` fonts with an Adobe `/CIDSystemInfo`. Not in the WASM package (adds ~250 KB of tables).
 
 ### Fixed
+
+- ODT: a list that the producer split into consecutive `text:list`
+  elements, or whose deeper level sits in an item with no text, renders as
+  one nested list instead of `- - item`.
 
 - PDF: glyph widths of composite fonts with a non-Identity encoding are looked up by CID, not by character code.
 

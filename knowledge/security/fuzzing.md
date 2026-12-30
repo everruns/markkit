@@ -61,6 +61,7 @@ long nightly runs that find what generators miss. See
 | `eml` | Raw bytes, `.eml` hint | mail-parser MIME walk, header folding, HTML bodies (T7) |
 | `notebook` | Raw bytes, `.ipynb` hint | Notebook JSON, ANSI stripping, Markdown cells (T7) |
 | `odt_xml` | Automatic styles + `<office:text>` in a valid ODT | ODF text walker (T6) |
+| `odp_xml` | Automatic styles + `<office:presentation>` in a valid ODP | ODF slide walker (T6) |
 | `pptx_xml` | Slide `spTree` XML, notes, links in a valid deck | PresentationML walker (T6) |
 | `epub_xhtml` | OPF and chapters in a valid EPUB container | Spine walk, XHTML via the HTML path (T6) |
 | `email_body` | Decoded text/HTML alternatives | `email::extract_body`: `clean` prefix of `full`, disjoint in-bounds spans on char boundaries, S17 for HTML (T7) |

@@ -132,6 +132,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "odp_xml"
+path = "fuzz_targets/odp_xml.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "pptx_xml"
 path = "fuzz_targets/pptx_xml.rs"
 test = false

@@ -56,6 +56,7 @@ One engine, every runtime:
 | PPTX, PPTM, PPSX | `pptx` | One section per slide: titles, bullets, tables, links, speaker notes |
 | XLSX, XLSM, XLSB, XLS, ODS | `spreadsheet` | One Markdown table per sheet; hidden sheets skipped |
 | ODT | `odt` | OpenDocument text |
+| ODP | `odt` | OpenDocument presentations: one section per slide, titles, bullets, text boxes, tables, speaker notes |
 | EPUB | `epub` | Chapters in reading order, title from package metadata |
 | DOC (Word 97-2003) | `doc` | Paragraphs, headings, lists, tables, links, emphasis |
 | PPT (PowerPoint 97-2003) | `ppt` | One section per slide: titles, text as bullets, text boxes, speaker notes |

@@ -416,6 +416,7 @@ impl Markkit {
             Format::Notebook => self.parse_notebook(bytes, budget),
             Format::Eml => self.parse_email(bytes, budget),
             Format::Odt => self.parse_odt(bytes, budget),
+            Format::Odp => self.parse_odp(bytes, budget),
             Format::Doclang => self.parse_doclang(bytes, budget),
             Format::Rtf => self.parse_rtf(bytes, budget),
             Format::Epub => self.parse_epub(bytes, budget),
@@ -515,7 +516,7 @@ impl Markkit {
     #[cfg(feature = "odt")]
     fn parse_odt(&self, bytes: &[u8], budget: &Budget) -> crate::Result<ParsedDocument> {
         let out = guarded("ODT", Error::OdtExtract, || {
-            crate::odt::parse(bytes, &self.config, budget)
+            crate::odt::parse(bytes, &self.config, budget, crate::odt::OdfKind::Text)
         })?;
         let mut doc = out.doc;
         self.config.transforms.apply(&mut doc)?;
@@ -531,6 +532,37 @@ impl Markkit {
     fn parse_odt(&self, _bytes: &[u8], _budget: &Budget) -> crate::Result<ParsedDocument> {
         Err(Error::UnsupportedFormat(
             "ODT support requires the 'odt' feature".to_string(),
+        ))
+    }
+
+    #[cfg(feature = "odt")]
+    fn parse_odp(&self, bytes: &[u8], budget: &Budget) -> crate::Result<ParsedDocument> {
+        let out = guarded("ODP", Error::OdpExtract, || {
+            crate::odt::parse(
+                bytes,
+                &self.config,
+                budget,
+                crate::odt::OdfKind::Presentation,
+            )
+            .map_err(|e| match e {
+                Error::OdtExtract(m) => Error::OdpExtract(m),
+                other => other,
+            })
+        })?;
+        let mut doc = out.doc;
+        self.config.transforms.apply(&mut doc)?;
+        let mut p = ParsedDocument::new(doc, Format::Odp);
+        p.title = out.title;
+        p.warnings = out.warnings;
+        p.stats.pages = Some(out.slides);
+        p.stats.tables = Some(out.tables);
+        Ok(p)
+    }
+
+    #[cfg(not(feature = "odt"))]
+    fn parse_odp(&self, _bytes: &[u8], _budget: &Budget) -> crate::Result<ParsedDocument> {
+        Err(Error::UnsupportedFormat(
+            "ODP support requires the 'odt' feature".to_string(),
         ))
     }
 

@@ -127,7 +127,7 @@ class Extraction(TypedDict, total=False):
     """Document title when the source declares one."""
     format: str
     """Detected format: ``html``, ``pdf``, ``docx``, ``pptx``, ``xlsx``,
-    ``xlsb``, ``xls``, ``ods``, ``odt``, ``epub``, ``doclang``, ``rtf``, ``ppt``, ``doc``, ``eml``, ``ipynb``,
+    ``xlsb``, ``xls``, ``ods``, ``odt``, ``odp``, ``epub``, ``doclang``, ``rtf``, ``ppt``, ``doc``, ``eml``, ``ipynb``,
     ``csv``, ``tsv``, ``markdown`` or ``text``."""
     warnings: list[Warning]
     stats: ExtractionStats
