@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- sample -->
+<doclang xmlns="https://www.doclang.ai/ns/v0" version="0.12">
+  <head><default_resolution width="512" height="512"/><meta><title>ignored</title></meta></head>
+  <page_header>Journal of Things</page_header>
+  <heading><location value="10"/><location value="20"/><location value="30"/><location value="40"/>Research Paper Title</heading>
+  <heading level="2">Abstract</heading>
+  <text>
+    Water (H<subscript>2</subscript>O) is <bold>clear </bold>
+    <italic> and odorless</italic>.
+    This keeps <content>two  spaces</content> as written.
+  </text>
+  <text>Visit our <text><href uri="https://www.example.com"/>website</text> and run <code>python --version</code>; <formula>E = mc^2</formula>. Signed by <redaction/>.</text>
+  <list class="ordered">
+    <ldiv><marker>3.</marker></ldiv><text>Install</text>
+    <ldiv/>Run <bold>tests</bold>
+    <list><ldiv/>nested a<ldiv/>nested b</list>
+  </list>
+  <list>
+    <ldiv><marker><checkbox class="selected"/></marker></ldiv><text>Done</text>
+    <ldiv><marker><checkbox class="unselected"/></marker></ldiv><text>Pending</text>
+  </list>
+  <table>
+    <caption>Table 1: Results</caption>
+    <ched/>Method<ched/>Accuracy<lcel/><nl/>
+    <fcel/>Baseline<fcel/>0.8<fcel/>±0.1<nl/>
+    <fcel/>Proposed<fcel/><list><ldiv/>x<ldiv/>y</list><ecel/><nl/>
+  </table>
+  <code><label value="Python"/><caption>Listing 1</caption><content>def add(a, b):
+    return a + b</content></code>
+  <formula>\int_0^1 x\,dx</formula>
+  <picture class="chart"><caption>FIG. 2. Arch</caption><description>A block diagram</description><src uri="fig2.png"/>
+    <tabular><ched/>A<ched/>B<nl/><fcel/>1<fcel/>2<nl/></tabular></picture>
+  <picture><src uri="javascript:alert(1)"/></picture>
+  <field_region><field_heading level="3">Applicant</field_heading>
+    <field_item><key>Name:</key><value>John Smith</value></field_item>
+    <field_item><key>Date:</key><value class="fillable"/><hint>YYYY-MM-DD</hint></field_item>
+  </field_region>
+  <text><thread thread_id="1"/>This paragraph spans across</text>
+  <page_footer>Page 1</page_footer>
+  <page_break/>
+  <text><thread thread_id="1"/>multiple pages.</text>
+  <footnote>A footnote.</footnote>
+  <picture><custom xmlns:acme="https://x"><acme:smiles>IGNORE ME</acme:smiles></custom></picture>
+  <text><layer value="furniture"/>watermark</text>
+  <track><bdiv/><minutes value="0"/><seconds value="0"/><minutes value="0"/><seconds value="1"/><msecs value="262"/><voice>Narrator</voice>Hello from page two.
+    <bdiv/><minutes value="0"/><seconds value="2"/><voice>A</voice>Hi<voice>B</voice>Hey</track>
+  <unknown_thing>still read</unknown_thing>
+</doclang>

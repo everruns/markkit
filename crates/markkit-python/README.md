@@ -6,8 +6,8 @@
 **Extract clean Markdown from any document, safely.** Native Python bindings
 for [Markkit](https://github.com/everruns/markkit), written in Rust.
 
-Convert HTML, PDF, Word, PowerPoint, Excel/ODS spreadsheets, ODT, EPUB, email
-(EML), Jupyter notebooks, CSV/TSV, Markdown and plain text into well-structured
+Convert HTML, PDF, Word, PowerPoint, Excel/ODS spreadsheets, ODT, EPUB, DocLang,
+email (EML), Jupyter notebooks, CSV/TSV, Markdown and plain text into well-structured
 Markdown for LLMs, RAG pipelines and agents. Markkit is built for untrusted
 input: nothing is executed, and every resource a document can drive (size,
 time, nesting, nodes, archives, PDF streams) is bounded.
@@ -69,7 +69,7 @@ extension of `file_name`, then magic bytes, and returns a dict:
 |---|---|---|
 | `markdown` | `str` | The Markdown |
 | `title` | `str \| None` | Title when the source declares one |
-| `format` | `str` | `html`, `pdf`, `docx`, `pptx`, `xlsx`, `xlsb`, `xls`, `ods`, `odt`, `epub`, `eml`, `ipynb`, `csv`, `tsv`, `markdown`, `text` |
+| `format` | `str` | `html`, `pdf`, `docx`, `pptx`, `xlsx`, `xlsb`, `xls`, `ods`, `odt`, `epub`, `doclang`, `eml`, `ipynb`, `csv`, `tsv`, `markdown`, `text` |
 | `warnings` | `list[dict]` | `{"code": "truncated_sheet", "detail": "..."}`; match on `code` |
 | `stats` | `dict` | `pages`, `sheets`, `rows`, `paragraphs`, `tables`, ... (`None` when not applicable) |
 | `metadata` | `dict` | HTML `description`, `author`, `published`, `language`, `canonical_url`, `site_name`, `image` |

@@ -44,6 +44,12 @@ Markkit processes untrusted input from the internet. Key threats:
 - **Mitigation**: Markdown re-parsed into the IR; raw HTML never copied (HTML blocks go through the HTML parser)
 - See [Threat Model](threat-model.md) T7
 
+### TM-DCLG: Malicious DocLang documents
+- **Mitigation**: Bounded XML tree (depth, node count, deadline); DTD/entities never expanded
+- **Mitigation**: OTSL tables capped by sheet row/column limits; spans never allocate a grid
+- **Mitigation**: Controls dropped; custom metadata, head and furniture never rendered; IRIs never fetched
+- See [Threat Model](threat-model.md) T10
+
 ### TM-PDF: Malicious PDFs
 - **Mitigation**: Every stream decode-checked against size limits before parsing (object streams included); unverifiable filters refused; encrypted files measured after decryption with every candidate key
 - **Mitigation**: Interpretation budget (form XObject reuse), form depth limit, page cap

@@ -57,6 +57,7 @@ One engine, every runtime:
 | XLSX, XLSM, XLSB, XLS, ODS | `spreadsheet` | One Markdown table per sheet; hidden sheets skipped |
 | ODT | `odt` | OpenDocument text |
 | EPUB | `epub` | Chapters in reading order, title from package metadata |
+| DocLang (`.dclg`) | `doclang` | VLM document markup (Granite Docling): text, lists, OTSL tables, code, formulas, pictures, form fields, transcripts; page furniture dropped |
 | Email (EML) | `email` | Headers, body (plain preferred, HTML converted), attachment list |
 | Markdown | `markdown` | Normalized through the same IR; raw HTML never passed through |
 | Jupyter notebooks | always on | Markdown and code cells, text outputs, tracebacks |
@@ -250,7 +251,7 @@ in the message).
 |---------|---------|-------------|
 | `html` | Yes | HTML parsing and conversion |
 | `email-body` | No | Clean/full views of decoded email bodies, without a MIME parser; add `html` for HTML alternatives |
-| `pdf`, `docx`, `pptx`, `spreadsheet`, `odt`, `epub`, `email`, `markdown` | No | Format support, see [Supported formats](#supported-formats) |
+| `pdf`, `docx`, `pptx`, `spreadsheet`, `odt`, `epub`, `doclang`, `email`, `markdown` | No | Format support, see [Supported formats](#supported-formats) |
 | `all_formats` | No | All of the above |
 | `pdf-cjk` | No | Older Chinese/Japanese/Korean PDF fonts without `ToUnicode` (predefined Adobe CMaps, ~250 KB tables); in `all_formats` |
 | `pdf-ocr` | No | OCR for textless PDF pages: Hayro rendering + installed Tesseract |

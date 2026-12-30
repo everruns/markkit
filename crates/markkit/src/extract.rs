@@ -416,6 +416,7 @@ impl Markkit {
             Format::Notebook => self.parse_notebook(bytes, budget),
             Format::Eml => self.parse_email(bytes, budget),
             Format::Odt => self.parse_odt(bytes, budget),
+            Format::Doclang => self.parse_doclang(bytes, budget),
             Format::Epub => self.parse_epub(bytes, budget),
             Format::Doc => Err(Error::UnsupportedFormat(
                 "legacy Word 97-2003 (.doc) documents are not supported".into(),
@@ -533,6 +534,29 @@ impl Markkit {
     fn parse_odt(&self, _bytes: &[u8], _budget: &Budget) -> crate::Result<ParsedDocument> {
         Err(Error::UnsupportedFormat(
             "ODT support requires the 'odt' feature".to_string(),
+        ))
+    }
+
+    #[cfg(feature = "doclang")]
+    fn parse_doclang(&self, bytes: &[u8], budget: &Budget) -> crate::Result<ParsedDocument> {
+        let out = guarded("DocLang", Error::DoclangExtract, || {
+            crate::doclang::parse(bytes, &self.config, budget)
+        })?;
+        let mut doc = out.doc;
+        self.config.transforms.apply(&mut doc)?;
+        let mut p = ParsedDocument::new(doc, Format::Doclang);
+        p.title = out.title;
+        p.warnings = out.warnings;
+        p.stats.pages = out.pages;
+        p.stats.paragraphs = Some(out.paragraphs);
+        p.stats.tables = Some(out.tables);
+        Ok(p)
+    }
+
+    #[cfg(not(feature = "doclang"))]
+    fn parse_doclang(&self, _bytes: &[u8], _budget: &Budget) -> crate::Result<ParsedDocument> {
+        Err(Error::UnsupportedFormat(
+            "DocLang support requires the 'doclang' feature".to_string(),
         ))
     }
 

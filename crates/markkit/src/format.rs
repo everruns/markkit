@@ -24,6 +24,8 @@ pub enum Format {
     Epub,
     /// OpenDocument text (`.odt`, `.ott`).
     Odt,
+    /// DocLang XML (`.dclg`, `application/vnd.doclang.document+xml`).
+    Doclang,
     /// Office Open XML spreadsheet (`.xlsx`, `.xlsm`, `.xltx`).
     Xlsx,
     /// Excel binary workbook (`.xlsb`).
@@ -98,6 +100,7 @@ impl Format {
             Format::Docx => "docx",
             Format::Doc => "doc",
             Format::Odt => "odt",
+            Format::Doclang => "doclang",
             Format::Epub => "epub",
             Format::Xlsx => "xlsx",
             Format::Xlsb => "xlsb",
@@ -135,6 +138,8 @@ impl Format {
             Format::Xls
         } else if ct.contains("epub") {
             Format::Epub
+        } else if ct.contains("vnd.doclang.document") {
+            Format::Doclang
         } else if ct.contains("opendocument.text") {
             Format::Odt
         } else if ct.contains("opendocument.spreadsheet") {
@@ -173,6 +178,7 @@ impl Format {
             "xls" | "xlt" => Format::Xls,
             "ods" => Format::Ods,
             "odt" | "ott" => Format::Odt,
+            "dclg" => Format::Doclang,
             "epub" => Format::Epub,
             "pptx" | "pptm" | "ppsx" | "ppsm" | "potx" | "potm" => Format::Pptx,
             "ppt" | "pps" | "pot" => Format::Ppt,
@@ -190,6 +196,10 @@ impl Format {
     pub fn from_file_name(name: &str) -> Self {
         let path = name.split(['?', '#']).next().unwrap_or("");
         let base = path.rsplit(['/', '\\']).next().unwrap_or("");
+        // `.dclg.xml` is DocLang's documented alternative extension.
+        if base.len() > 9 && base.to_ascii_lowercase().ends_with(".dclg.xml") {
+            return Format::Doclang;
+        }
         match base.rsplit_once('.') {
             Some((stem, ext)) if !stem.is_empty() => Self::from_extension(ext),
             _ => Format::Unknown,
@@ -210,6 +220,9 @@ impl Format {
         }
         if looks_like_html(bytes) {
             return Format::Html;
+        }
+        if looks_like_doclang(bytes) {
+            return Format::Doclang;
         }
         Format::Unknown
     }
@@ -280,6 +293,35 @@ fn sniff_ole2(bytes: &[u8]) -> Format {
     }
 }
 
+/// Root element `<doclang` after an optional BOM, XML declaration, comments
+/// and whitespace, within the first 1 KiB.
+fn looks_like_doclang(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(1024)];
+    let mut head = head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(head);
+    loop {
+        let start = head
+            .iter()
+            .position(|b| !b.is_ascii_whitespace())
+            .unwrap_or(head.len());
+        head = &head[start..];
+        let end = if head.starts_with(b"<?") {
+            head.windows(2).position(|w| w == b"?>").map(|i| i + 2)
+        } else if head.starts_with(b"<!--") {
+            head.windows(3).position(|w| w == b"-->").map(|i| i + 3)
+        } else {
+            break;
+        };
+        match end {
+            Some(end) => head = &head[end..],
+            None => return false,
+        }
+    }
+    head.starts_with(b"<doclang")
+        && head
+            .get(8)
+            .is_some_and(|b| b.is_ascii_whitespace() || matches!(b, b'>' | b'/'))
+}
+
 fn looks_like_html(bytes: &[u8]) -> bool {
     let head = &bytes[..bytes.len().min(512)];
     let head = head.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(head);
@@ -313,6 +355,7 @@ mod tests {
             Format::Notebook,
             Format::Eml,
             Format::Odt,
+            Format::Doclang,
             Format::Epub,
             Format::PlainText,
             Format::Markdown,
