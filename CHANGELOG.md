@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- DOCX and PPTX equations (Office Math) become TeX: display equations as `math`
+  blocks, inline ones as inline math. Fractions, scripts, roots, n-ary operators
+  with limits, delimiters, functions, matrices, equation arrays, accents and
+  Greek/operator symbols are mapped; PPTX equations no longer vanish behind their
+  picture fallback.
+
 - DocLang input (`doclang` feature, included in `all_formats`, so the CLI,
   Python and Node packages read it): `.dclg` / `.dclg.xml` files,
   `application/vnd.doclang.document+xml`, or bytes whose root is `<doclang>`.

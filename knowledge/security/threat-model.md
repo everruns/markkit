@@ -328,6 +328,11 @@ process, or smuggling content past a human reviewer.
   check); markkit's own XML walkers iterate attributes with `with_checks(false)` and never
   use `NsReader` (RUSTSEC-2026-0195).
 
+#### T6f: Office Math amplification
+- OMML → TeX recursion follows the already depth-capped XML tree; output is capped at
+  64 KiB of TeX per equation (cut on a char boundary). Tests:
+  `docx_integration.rs::hostile_office_math_is_bounded`.
+
 #### T6e: Macros and hidden content
 - No code execution: VBA projects and XLM macro sheets are never read or rendered;
   formulas are not evaluated (cached values only).

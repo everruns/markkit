@@ -181,6 +181,19 @@ impl SlideCtx<'_> {
                     }
                 }
                 "br" => segs.push(Seg::Break { link: None }),
+                // Equations: `mc:Choice` holds `a14:m` with Office Math; the fallback
+                // is a picture of it.
+                "AlternateContent" => {
+                    let math = c
+                        .child("Choice")
+                        .and_then(|ch| ch.find("oMathPara").or_else(|| ch.find("oMath")));
+                    if let Some(math) = math {
+                        let tex = crate::omml::to_tex(math);
+                        if !tex.is_empty() {
+                            segs.push(Seg::Math { tex, link: None });
+                        }
+                    }
+                }
                 _ => {}
             }
         }
