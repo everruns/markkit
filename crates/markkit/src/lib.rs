@@ -190,12 +190,14 @@ pub mod layout;
 pub mod limits;
 #[cfg(feature = "markdown")]
 mod markdown;
+#[cfg(feature = "odt")]
+mod mathml;
 mod notebook;
 #[cfg(feature = "odt")]
 mod odt;
 #[cfg(any(feature = "spreadsheet", feature = "ppt", feature = "doc"))]
 mod ole;
-#[cfg(any(feature = "docx", feature = "pptx"))]
+#[cfg(any(feature = "docx", feature = "pptx", feature = "odt"))]
 mod omml;
 #[cfg(any(feature = "docx", feature = "pptx"))]
 mod ooxml;

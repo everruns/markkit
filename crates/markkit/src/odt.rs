@@ -18,6 +18,12 @@
 //!   Tables: first row is the header; `number-columns-repeated` /
 //!   `number-rows-repeated` are capped by `max_sheet_cols` / `max_sheet_rows`
 //!   and trailing empty cells/rows are dropped (producers pad to 1024 columns).
+//! - Formulas: `draw:frame` > `draw:object` pointing at an embedded
+//!   `Object N/content.xml` (or holding `math:math` inline) converts its
+//!   MathML to TeX (`crate::mathml`): inline `Math`, or `MathBlock` when the
+//!   paragraph holds only formulas. Object hrefs must be package-relative
+//!   (no scheme, no `..`); at most `MAX_FORMULA_OBJECTS` are read, each through
+//!   the bounded ZIP reader.
 //! - Skipped: footnotes/endnotes, annotations, tracked-change metadata, frames
 //!   and drawings, table of contents bodies, page/section layout.
 //! - Hidden content (T9) is skipped unless `include_hidden_content`: styles
@@ -30,6 +36,7 @@
 //!   at 64), `text:tab` and `text:line-break` are explicit.
 
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use crate::archive::{ArchiveError, ZipGuard};
 use crate::config::MarkkitBuilder;
@@ -65,6 +72,65 @@ fn xml_err(part: &str, e: XmlError) -> Error {
         }
         XmlError::Invalid(m) => Error::OdtExtract(format!("{part}: {m}")),
     }
+}
+
+/// Embedded formula objects read per document.
+const MAX_FORMULA_OBJECTS: usize = 1024;
+
+/// Package path of an embedded object's `content.xml`, or `None` for hrefs
+/// that leave the package (URLs, absolute or parent paths).
+fn object_content_path(href: &str) -> Option<String> {
+    let href = href.trim().trim_start_matches("./");
+    if href.is_empty()
+        || href.contains(':')
+        || href.starts_with('/')
+        || href.split('/').any(|seg| seg == "..")
+    {
+        return None;
+    }
+    Some(format!("{}/content.xml", href.trim_end_matches('/')))
+}
+
+/// TeX for every embedded formula object referenced from `body`, keyed by href.
+fn formula_objects(
+    zip: &mut ZipGuard<'_>,
+    body: &Element,
+    max_depth: usize,
+    budget: &Budget,
+) -> Result<HashMap<String, Rc<str>>, Error> {
+    let mut hrefs: Vec<&str> = Vec::new();
+    let mut stack: Vec<&Element> = vec![body];
+    while let Some(e) = stack.pop() {
+        if e.name == "object"
+            && let Some(h) = e.attr("href")
+            && !hrefs.contains(&h)
+        {
+            hrefs.push(h);
+            if hrefs.len() >= MAX_FORMULA_OBJECTS {
+                break;
+            }
+        }
+        stack.extend(e.elements());
+    }
+    let mut out = HashMap::new();
+    for href in hrefs {
+        budget.check_time()?;
+        let Some(path) = object_content_path(href) else {
+            continue;
+        };
+        // Charts and other objects have no `math` root; a broken object is
+        // skipped rather than failing the document.
+        let Ok(Some(root)) = read_xml(zip, &path, max_depth, budget) else {
+            continue;
+        };
+        if let Some(math) = root.elements().find(|e| e.name == "math") {
+            let tex = crate::mathml::to_tex(math);
+            if !tex.is_empty() {
+                out.insert(href.to_string(), Rc::from(tex));
+            }
+        }
+    }
+    Ok(out)
 }
 
 fn read_xml(
@@ -233,10 +299,13 @@ enum Run {
         link: Option<String>,
     },
     Break,
+    Math(Rc<str>),
 }
 
 struct Inline<'s> {
     styles: &'s Styles,
+    /// Embedded formula TeX by `draw:object` href.
+    formulas: &'s HashMap<String, Rc<str>>,
     include_hidden: bool,
     /// Hidden spans/fields skipped.
     hidden: usize,
@@ -312,11 +381,15 @@ impl Inline<'_> {
                     }
                     "tab" => self.push_text(" ", fmt, &link),
                     "line-break" => self.runs.push(Run::Break),
+                    "frame" => {
+                        if let Some(tex) = self.frame_formula(e) {
+                            self.runs.push(Run::Math(tex));
+                        }
+                    }
                     // Not body text.
                     "note"
                     | "annotation"
                     | "annotation-end"
-                    | "frame"
                     | "custom-shape"
                     | "bookmark"
                     | "bookmark-start"
@@ -338,12 +411,25 @@ impl Inline<'_> {
         }
     }
 
+    /// Formula in a `draw:frame`: an embedded object, or MathML inline.
+    fn frame_formula(&self, frame: &Element) -> Option<Rc<str>> {
+        let object = frame.elements().find(|e| e.name == "object")?;
+        if let Some(math) = object.elements().find(|e| e.name == "math") {
+            let tex = crate::mathml::to_tex(math);
+            return (!tex.is_empty()).then(|| Rc::from(tex));
+        }
+        self.formulas.get(object.attr("href")?).cloned()
+    }
+
     fn into_nodes(self) -> Vec<Node> {
         let mut out: Vec<Node> = Vec::new();
         let mut runs = self.runs.into_iter().peekable();
         while let Some(run) = runs.next() {
             match run {
                 Run::Break => out.push(Node::LineBreak),
+                Run::Math(tex) => out.push(Node::Math {
+                    tex: tex.to_string(),
+                }),
                 Run::Text { text, fmt, link } => {
                     // Group following runs that share the link into one link node.
                     let mut group = vec![(text, fmt)];
@@ -482,6 +568,23 @@ fn is_blank(nodes: &[Node]) -> bool {
     })
 }
 
+/// A paragraph of formulas only (whitespace aside) becomes display math.
+fn display_formulas(nodes: &[Node]) -> Option<Vec<Node>> {
+    let mut blocks = Vec::new();
+    for n in nodes {
+        match n {
+            Node::Math { tex } => blocks.push(Node::MathBlock {
+                tex: tex.clone(),
+                source: None,
+            }),
+            Node::Text(t) if t.trim().is_empty() => {}
+            Node::LineBreak => {}
+            _ => return None,
+        }
+    }
+    (!blocks.is_empty()).then_some(blocks)
+}
+
 fn plain(nodes: &[Node]) -> String {
     let mut out = String::new();
     let mut stack: Vec<&Node> = nodes.iter().rev().collect();
@@ -489,6 +592,7 @@ fn plain(nodes: &[Node]) -> String {
         match n {
             Node::Text(t) => out.push_str(t),
             Node::LineBreak => out.push(' '),
+            Node::Math { tex } => out.push_str(tex),
             Node::Bold { children }
             | Node::Italic { children }
             | Node::Strikethrough { children }
@@ -503,6 +607,7 @@ fn plain(nodes: &[Node]) -> String {
 
 struct Ctx<'c> {
     styles: &'c Styles,
+    formulas: &'c HashMap<String, Rc<str>>,
     config: &'c MarkkitBuilder,
     budget: &'c Budget,
     /// Hidden paragraphs, sections, spans and fields skipped.
@@ -517,6 +622,7 @@ impl Ctx<'_> {
     fn inline(&mut self, el: &Element, fmt: Fmt) -> Vec<Node> {
         let mut inline = Inline {
             styles: self.styles,
+            formulas: self.formulas,
             include_hidden: self.config.include_hidden_content,
             hidden: 0,
             runs: Vec::new(),
@@ -611,6 +717,12 @@ impl Ctx<'_> {
             if !t.is_empty() {
                 self.title = Some(t);
             }
+        }
+        if level.is_none()
+            && let Some(blocks) = display_formulas(&children)
+        {
+            out.extend(blocks);
+            return;
         }
         out.push(match level {
             Some(level) => Node::heading(level, children),
@@ -787,8 +899,10 @@ pub(crate) fn parse(
         .and_then(|b| b.child("text"))
         .ok_or_else(|| Error::OdtExtract("content.xml has no office:text body".into()))?;
 
+    let formulas = formula_objects(&mut zip, text, depth, budget)?;
     let mut ctx = Ctx {
         styles: &styles,
+        formulas: &formulas,
         config,
         budget,
         hidden: 0,

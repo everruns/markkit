@@ -324,3 +324,59 @@ fn security_markup_in_text_is_escaped() {
     assert!(e.markdown.contains("\\<script>"), "{}", e.markdown);
     assert!(e.markdown.contains("\\[a\\](javascript"), "{}", e.markdown);
 }
+
+const MATHML: &str = r#"<?xml version="1.0" encoding="UTF-8"?><math xmlns="http://www.w3.org/1998/Math/MathML" display="block"><semantics><mrow><mfrac><mi>a</mi><mi>b</mi></mfrac><mo>+</mo><msup><mi>x</mi><mn>2</mn></msup></mrow><annotation encoding="StarMath 5.0">{a} over {b} + x^2</annotation></semantics></math>"#;
+
+fn formula_frame(href: &str) -> String {
+    format!(
+        r#"<draw:frame draw:name="Formula" text:anchor-type="as-char"><draw:object xlink:href="{href}" xlink:type="simple"/><draw:image xlink:href="./ObjectReplacements/Object 1"/></draw:frame>"#
+    )
+}
+
+fn odt_with_object(body: &str, objects: &[(&str, &str)]) -> Vec<u8> {
+    let add: Vec<(&str, &[u8])> = objects.iter().map(|(p, x)| (*p, x.as_bytes())).collect();
+    rezip(&odt(body), &[], &add)
+}
+
+#[test]
+fn embedded_formula_objects_become_tex() {
+    let body = format!(
+        "<text:p>Sum {} here.</text:p><text:p>{}</text:p>",
+        formula_frame("./Object 1"),
+        formula_frame("./Object 1")
+    );
+    let out = extract(&odt_with_object(&body, &[("Object 1/content.xml", MATHML)])).markdown;
+    assert_eq!(
+        out,
+        "Sum $`\\frac{a}{b}+{x}^{2}`$ here.\n\n```math\n\\frac{a}{b}+{x}^{2}\n```\n"
+    );
+}
+
+#[test]
+fn inline_mathml_object_and_non_formula_frames() {
+    let body = r#"<text:p>Text box: <draw:frame><draw:text-box><text:p>ignored</text:p></draw:text-box></draw:frame> then <draw:frame><draw:object><math xmlns="http://www.w3.org/1998/Math/MathML"><mi>π</mi></math></draw:object></draw:frame>.</text:p>"#;
+    assert_eq!(md(body), "Text box:  then $`\\pi`$.\n");
+}
+
+#[test]
+fn security_formula_hrefs_stay_inside_the_package() {
+    // Escaping or external hrefs are never read; a chart object (no math
+    // root) and a missing object are skipped, not errors.
+    let body = format!(
+        "<text:p>A{}B{}C{}D{}E</text:p>",
+        formula_frame("../Object 1"),
+        formula_frame("https://example.com/x"),
+        formula_frame("./Chart"),
+        formula_frame("./Missing")
+    );
+    let chart = r#"<?xml version="1.0"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"/>"#;
+    let out = extract(&odt_with_object(
+        &body,
+        &[
+            ("Object 1/content.xml", MATHML),
+            ("Chart/content.xml", chart),
+        ],
+    ))
+    .markdown;
+    assert_eq!(out, "ABCDE\n");
+}

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Formulas in OpenDocument text files (LibreOffice Math objects, MathML)
+  become TeX: inline math, or a math block when a paragraph holds only
+  formulas. Previously formula objects were dropped.
 - Legacy Word 97-2003 input (`doc` feature, included in `all_formats`, so the
   CLI, Python and Node packages read it): `.doc`/`.dot`, `application/msword`,
   or the OLE2 `WordDocument` stream. Paragraphs, headings (built-in heading

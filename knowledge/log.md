@@ -8,6 +8,7 @@
 - [Format Support](formats/format-support.md): DOCX/PPTX Office Math (`m:oMath`, `m:oMathPara`, PPTX `a14:m`) → TeX `Math`/`MathBlock` (`omml.rs`). [Threat Model](security/threat-model.md) T6f: 64 KiB TeX cap per equation.
 - [Format Support](formats/format-support.md): DocLang input (`doclang` feature, in `all_formats`): `.dclg`/`.dclg.xml`, `application/vnd.doclang.document+xml`, root sniffing; mapped onto existing IR nodes. [Threat Model](security/threat-model.md) T10 and S18; [Fuzzing](security/fuzzing.md) `doclang` target (fuzz lockfile refreshed for the PDF decryption deps). [Testing](operations/testing.md) lists `doclang_integration.rs`.
 - [Release Process](operations/release-process.md): CLI command is `mk` (plus `markkit`, same program); `cli-binaries.yml` builds macOS/Linux binaries on each release and pushes the `markkit` formula to everruns/homebrew-tap (`conflicts_with "mk"` for homebrew-core's unrelated `mk`; tap PAT in the tag-gated `homebrew-tap` environment). [Testing](operations/testing.md) lists `test_homebrew_formula.py`; [Architecture](foundations/architecture.md) and [MCP Server](integrations/mcp-server.md) use `mk`.
+- [Format Support](formats/format-support.md): ODT formula objects (embedded or inline MathML) → TeX `Math`/`MathBlock` (`mathml.rs`, shares `omml.rs` character tables). [Threat Model](security/threat-model.md) T6f: package-relative object hrefs, 1024-object cap, 64-level recursion cap.
 
 ## 2026-12-29
 

@@ -332,6 +332,13 @@ process, or smuggling content past a human reviewer.
 - OMML → TeX recursion follows the already depth-capped XML tree; output is capped at
   64 KiB of TeX per equation (cut on a char boundary). Tests:
   `docx_integration.rs::hostile_office_math_is_bounded`.
+- ODT formula objects (MathML, `mathml.rs`): `draw:object` hrefs are read only when
+  package-relative (no scheme, no leading `/`, no `..` segment), at most 1024 per document,
+  each through `ZipGuard` and the depth-capped XML parser. Conversion stops at 64 structural
+  levels (deeper subtrees kept as escaped text), so stack use is fixed; 64 KiB TeX cap. Token
+  text is TeX-escaped, so `\` cannot start a command. Tests:
+  `odt_integration.rs::security_formula_hrefs_stay_inside_the_package`,
+  `mathml::tests::mathml_text_is_escaped_and_depth_capped`.
 
 #### T6e: Macros and hidden content
 - No code execution: VBA projects and XLM macro sheets are never read or rendered;

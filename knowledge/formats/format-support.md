@@ -201,7 +201,8 @@ other slides still render. `stats.pages` counts rendered slides, `stats.tables` 
 | `table:table` (incl. header rows, row groups) | GFM table, first row header, covered cells empty, nested tables flattened, pipes escaped |
 | `text:s c=N` (≤ 64), `text:tab`, `text:line-break` | Spaces, space, hard break |
 | `text:section`, fields | Unwrapped |
-| Notes, annotations, tracked changes, frames/drawings, table of contents, bookmarks | Skipped |
+| `draw:frame` > `draw:object` formula (embedded `Object N/content.xml` MathML, or inline `math:math`) | Inline math; a paragraph of formulas only → `MathBlock`s. MathML → TeX (`mathml.rs`; `application/x-tex` annotation preferred, StarMath annotation ignored); non-formula objects (charts) skipped |
+| Notes, annotations, tracked changes, other frames/drawings, table of contents, bookmarks | Skipped |
 | Hidden: style chain with `text:display="none"`, `text:section text:display="none"`, `text:hidden-text`, `text:hidden-paragraph` | Skipped with `hidden_content_skipped` unless `include_hidden_content(true)` |
 
 Styles come from `styles.xml` and both automatic-style containers; parent chains stop after

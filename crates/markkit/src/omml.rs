@@ -11,6 +11,10 @@
 //! - Recursion follows the XML tree, whose depth the parser already caps; output length
 //!   is capped too.
 
+// The character tables are shared with `crate::mathml` (ODT); an ODT-only build
+// uses only those.
+#![cfg_attr(not(any(feature = "docx", feature = "pptx")), allow(dead_code))]
+
 use crate::xml::Element;
 
 /// Longest TeX produced for one equation; more is cut.
@@ -317,7 +321,7 @@ const FUNCTIONS: &[&str] = &[
     "dim", "ker", "arg", "Pr",
 ];
 
-fn function_name(name: &str) -> String {
+pub(crate) fn function_name(name: &str) -> String {
     let trimmed = name.trim();
     if FUNCTIONS.contains(&trimmed) {
         format!("\\{trimmed} ")
@@ -326,7 +330,7 @@ fn function_name(name: &str) -> String {
     }
 }
 
-fn escape(c: char, in_text: bool) -> String {
+pub(crate) fn escape(c: char, in_text: bool) -> String {
     match c {
         '\\' => if in_text {
             "\\textbackslash{}"
@@ -341,7 +345,7 @@ fn escape(c: char, in_text: bool) -> String {
     }
 }
 
-fn delimiter(chr: &str) -> String {
+pub(crate) fn delimiter(chr: &str) -> String {
     match chr {
         "" => ".".to_string(),
         "{" => "\\{".to_string(),
@@ -358,7 +362,7 @@ fn delimiter(chr: &str) -> String {
     }
 }
 
-fn symbol(s: &str) -> String {
+pub(crate) fn symbol(s: &str) -> String {
     let mut chars = s.chars();
     let (Some(c), None) = (chars.next(), chars.next()) else {
         return s.chars().map(|c| symbol(&c.to_string())).collect();
