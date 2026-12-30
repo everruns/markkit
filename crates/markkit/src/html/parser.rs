@@ -34,7 +34,7 @@ use crate::ir::{Alignment, DefinitionItem, Document, ListItem, Node, Source, Tab
 use crate::limits::Budget;
 use crate::rules::ElementAction;
 
-use url::Url;
+use super::urls::Url;
 
 use super::metadata::PageInfo;
 use super::nesting::{self, NON_CONTENT};
