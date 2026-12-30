@@ -2,9 +2,8 @@
 //!
 //! Decision: declared sizes in ZIP headers are attacker-controlled, so limits are
 //! enforced on bytes actually produced by the decompressor (`Read::take`), never on
-//! header fields. [`ZipGuard::validate_all`] decompresses every entry into a sink
-//! before third-party code (calamine) touches the archive, because that code reads
-//! entries without limits and may follow arbitrary relationship targets.
+//! header fields. Parsers read only the parts they reference; the total-size cap
+//! covers every part read during one extraction.
 
 use std::io::{Cursor, Read};
 
@@ -69,23 +68,6 @@ impl<'a> ZipGuard<'a> {
     #[cfg(any(feature = "spreadsheet", feature = "epub"))]
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.names.iter().map(String::as_str)
-    }
-
-    /// Decompress every entry into a sink, enforcing per-entry and total limits.
-    #[cfg(feature = "spreadsheet")]
-    pub fn validate_all(&mut self) -> Result<(), ArchiveError> {
-        for i in 0..self.archive.len() {
-            let n = {
-                let mut entry = self.archive.by_index(i)?;
-                if entry.is_dir() {
-                    continue;
-                }
-                let name = entry.name()?.into_owned();
-                copy_capped(&mut entry, self.max_entry, &name, &mut std::io::sink())?
-            };
-            self.add_total(n)?;
-        }
-        Ok(())
     }
 
     /// Read one entry fully (bounded). `Ok(None)` when it does not exist.

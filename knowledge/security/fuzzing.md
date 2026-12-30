@@ -41,7 +41,8 @@ long nightly runs that find what generators miss. See
   `extract.rs` only helps where panics unwind (not the WASM build or
   `panic = "abort"` embedders), and libFuzzer reports caught panics anyway. A
   dependency panic found by fuzzing is fixed by rejecting or neutralising the
-  input first (see the XLS pre-scan in `spreadsheet.rs`), with a regression test.
+  input first, with a regression test. When a dependency keeps producing such
+  findings, replace it (spreadsheets: calamine → own readers, Dec 2026).
 
 ## Targets
 
@@ -52,8 +53,8 @@ long nightly runs that find what generators miss. See
 | `docx_xml` | `word/document.xml` in a valid package | WordprocessingML walker |
 | `xlsx_xml` | Worksheet XML in a valid workbook | XLSX streaming reader |
 | `xlsb_bin` | BIFF12 worksheet stream in a valid workbook | XLSB reader (T6c) |
-| `ods_xml` | `<office:spreadsheet>` content | ODS repeat pre-scan (T6b) |
-| `xls_biff` | BIFF8 `Workbook` stream in a valid OLE2 file | XLS pre-scan, calamine BIFF reader (T6b-c) |
+| `ods_xml` | `<office:spreadsheet>` content | ODS reader, repeat expansion (T6b) |
+| `xls_biff` | BIFF8 `Workbook` stream in a valid OLE2 file | XLS BIFF reader (T6b-c) |
 | `pdf` | Raw bytes, `.pdf` hint | PDF pre-scan, hayro parsing, text layer (T8) |
 | `markdown` | Raw bytes, `.md` hint | Markdown re-parse and render (T7) |
 | `csv` | Raw bytes, `.csv` / `.tsv` hint | CSV/TSV reader and table caps |
@@ -115,7 +116,8 @@ the Actions cache; crashes upload as `fuzz-crashes-<target>` artifacts.
   item starting with a space, which put later blocks outside the item. It masked a
   second one, pulldown-cmark closing the outer item after a quote that ends in an
   item without content (valid output; commonmark.js and markdown-it read it right).
-- XLS (found on calamine 0.37; pre-scan kept on 0.38): unchecked reads in FILEPASS, CODEPAGE, DATEMODE, BOF,
+- XLS (found on calamine 0.37–0.39, historical: calamine was replaced by
+  markkit's own reader in Dec 2026; the regression inputs stay as tests): unchecked reads in FILEPASS, CODEPAGE, DATEMODE, BOF,
   BOUNDSHEET, LBL (incl. defined-name tokens), EXTERNSHEET, SST (cRun /
   cbExtRst, empty CONTINUE), MERGECELLS; u16/u32 underflow in MULRK and
   DIMENSIONS; dozens of unchecked reads in the formula decompiler (formula

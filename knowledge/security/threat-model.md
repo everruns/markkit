@@ -130,8 +130,8 @@ without parsing the message.
 #### T2c: Many Elements / Slow Input (CPU Exhaustion)
 - `timeout` (default 60 s) is one wall-clock budget per call covering URL fetch,
   parsing and rendering. Checked cooperatively in the HTML walk, XML tree build, DOCX
-  conversion, spreadsheet cell loops and renderer. html5ever tokenizing and calamine
-  sheet decoding are not interruptible; they are linear in the (capped) input and the
+  conversion, spreadsheet cell loops and renderer. html5ever tokenizing is not
+  interruptible; they are linear in the (capped) input and the
   deadline is checked right after them
 - html5ever's tree builder is quadratic in nesting depth (687 KiB of nested `<div>`s took
   12.6 s, 292 KiB of nested tables passed 60 s, uninterruptibly). `html::nesting::cap_nesting`
@@ -277,30 +277,32 @@ process, or smuggling content past a human reviewer.
   `max_archive_total_size` (256 MiB) → `Error::ResourceLimit`.
 - DOCX, ODT and EPUB read only the parts they need, each through the bounded reader;
   EPUB reads each spine document once and ignores hrefs that escape the archive root.
-- Spreadsheets: every entry is decompressed into a sink first, because calamine reads
-  entries unbounded and may follow arbitrary relationship targets.
+- Spreadsheets read only the parts the workbook references (workbook, relationships,
+  shared strings, styles, worksheets, core properties), each through the bounded reader.
+  Unreferenced entries are never decompressed.
 
 #### T6b: Dense-grid amplification
-- calamine sizes `Range`s by the bounding box of used cells; two cells at `A1` and
-  `XFD1048576` would allocate ~17 billion cells.
-- XLSX: streamed through calamine's cell reader into a capped sparse grid (no dense
-  allocation).
-- XLS: BIFF records pre-scanned (DIMENSIONS reservations, cell positions, BOUNDSHEET
-  offsets) and rejected when the summed grid exceeds `max_spreadsheet_cells` (4M).
-- ODS: `content.xml` pre-scanned honouring row/column repeats; same cap.
+- No spreadsheet reader allocates from declared dimensions (`<dimension>`, DIMENSIONS,
+  `BrtWsDim`) or the bounding box of cell positions: every reader streams cells into a
+  sparse grid capped by `max_sheet_rows` / `max_sheet_cols`, so cells at `A1` and
+  `XFD1048576` cost two entries.
+- `max_spreadsheet_cells` (4M) bounds the non-empty cells a workbook yields, summed over
+  sheets. ODS repeats are expanded only for non-empty cells, never for blank runs, each
+  expansion counting, so `number-rows-repeated` × `number-columns-repeated` cannot fan out.
 - ODT: table repeat counts are expanded only up to `max_sheet_rows` / `max_sheet_cols`;
   `text:s` space counts capped at 64.
 - Output caps: `max_sheet_rows` (10 000), `max_sheet_cols` (256) with
   `truncated_sheet` warnings.
 
 #### T6c: Parser crashes on malformed input
-- XLS pre-scan rejects records that trip calamine's unchecked reads and arithmetic
-  (inverted or empty DIMENSIONS, inverted or full-range MULRK, out-of-range sheet
-  offsets, truncated globals records, SST strings cut mid-header or followed by an
-  empty CONTINUE, MERGECELLS overruns, short defined-name tokens), following calamine
-  past embedded chart substreams. Formula token streams are neutralised (`cce = 0`;
-  only cached values render). calamine reads a container rebuilt from the exact
-  stream scanned, so its own CFB reader cannot see different bytes.
+- XLS, XLSX and ODS use markkit's own readers (calamine dropped after RUSTSEC-2026-0436 and
+  RUSTSEC-2026-0628: unchecked BIFF reads, panics and allocations from declared counts).
+  XLS reads are bounds-checked: malformed cell records are skipped, a bad sheet offset fails
+  that sheet with `sheet_error`, SST strings stop at the first truncated entry (CONTINUE
+  boundaries handled), embedded chart substreams are skipped. Defined names, MERGECELLS,
+  DIMENSIONS and formula token streams are never read. XLSX worksheets and shared strings,
+  and ODS `content.xml`, are streamed with quick-xml (no tree, no recursion); `text:s`
+  spaces capped at 1024 per cell.
 - ODP reuses the ODT stack (one `content.xml` through `ZipGuard`, depth-capped tree); group
   shapes recurse only as deep as the XML tree. Tests: `odp_integration.rs::security_*`.
 - Found and kept fixed by nightly fuzzing ([Fuzzing](fuzzing.md), `xls_biff` target). ODT, ODP (`odp_xml`),
@@ -310,8 +312,7 @@ process, or smuggling content past a human reviewer.
   `panic = "unwind"`, which the workspace release profile uses so the CLI and the
   Python/Node bindings survive a parser panic; embedders building with `abort` lose
   this layer).
-- XLSB is parsed by markkit's own BIFF12 reader, not calamine's (which indexes record
-  buffers and the shared-string table unchecked). Every field read is bounds-checked:
+- XLSB is parsed by markkit's own BIFF12 reader. Every field read is bounds-checked:
   record sizes against the part, wide-string lengths with checked arithmetic, shared-string
   and XF indexes by lookup. Malformed cell records are skipped; a truncated part fails that
   sheet with `sheet_error`. Cells stream into the capped grid, so `BrtWsDim` claims never
@@ -326,7 +327,7 @@ process, or smuggling content past a human reviewer.
 #### T6d: XML entity attacks (billion laughs, XXE)
 - quick-xml never expands DTD-declared or external entities; such references are dropped.
   Only the five predefined entities and character references are resolved.
-- quick-xml 0.43 (markkit) and 0.42 (calamine 0.41) both include the RUSTSEC-2026-0194 fix (quadratic duplicate-attribute
+- quick-xml 0.43 includes the RUSTSEC-2026-0194 fix (quadratic duplicate-attribute
   check); markkit's own XML walkers iterate attributes with `with_checks(false)` and never
   use `NsReader` (RUSTSEC-2026-0195).
 
@@ -356,13 +357,14 @@ entities, 10 000-deep nesting, 4-billion repeat counts, style cycles, truncated 
 malformed packages, truncated archives):
 - `docx_zip_bomb_entry_rejected`, `docx_total_decompressed_size_capped`,
   `archive_entry_count_capped`, `xlsx_zip_bomb_sheet_rejected`,
-  `xlsx_bomb_in_unreferenced_entry_rejected`, `max_input_size_honoured_for_office_documents`
-- `xls_huge_dimensions_rejected`, `xls_far_apart_cells_rejected`,
-  `xls_string_record_position_counts_toward_grid`,
-  `xls_inverted_dimensions_rejected_not_panicking`, `xls_bad_sheet_offset_rejected`,
-  `xls_truncated_records_rejected_before_calamine`, `xls_records_after_embedded_substream_scanned`,
-  `xls_malformed_formula_tokens_neutralised`, `xls_truncated_formula_record_rejected`,
-  `xls_truncated_defined_name_token_rejected`, `xls_valid_records_still_accepted`,
+  `xlsx_unreferenced_bomb_entry_is_never_decompressed`, `max_input_size_honoured_for_office_documents`
+- `xls_huge_declared_dimensions_do_not_allocate`, `xls_far_apart_cells_render_sparse`,
+  `xls_string_record_belongs_to_preceding_formula`,
+  `xls_inverted_dimensions_are_ignored`, `xls_bad_sheet_offset_warns`,
+  `xls_truncated_records_never_panic`, `xls_records_after_embedded_substream_read`,
+  `xls_malformed_formula_tokens_neutralised`, `xls_truncated_formula_record_keeps_cached_value`,
+  `xls_truncated_defined_name_token_ignored`, `xls_valid_records_still_accepted`,
+  `ods_repeat_bomb_hits_cell_limit`, `xlsx_cell_count_limit`,
   `ods_repeated_rows_and_columns_rejected`,
   `spreadsheet_integration::xlsx_sparse_far_cell_does_not_allocate_grid`
 - `docx_billion_laughs_not_expanded`, `docx_external_entity_not_resolved`,
@@ -735,7 +737,7 @@ shared renderer under `max_output_size` (`tests/registry.rs`).
 | ZIP entries | 10 000 | `max_archive_entries(usize)` | On archive open |
 | ZIP entry size (decompressed) | 64 MiB | `max_archive_entry_size(u64)` | While decompressing |
 | ZIP total size (decompressed) | 256 MiB | `max_archive_total_size(u64)` | While decompressing |
-| Spreadsheet grid (XLS/ODS) | 4 000 000 cells | `max_spreadsheet_cells(u64)` | Pre-scan before calamine |
+| Spreadsheet cells (all containers) | 4 000 000 cells | `max_spreadsheet_cells(u64)` | Per cell read, summed over sheets |
 | PDF stream (decoded) | 64 MiB | `max_pdf_stream_size(usize)` | Pre-scan + every interpreted stream |
 | PDF decoded total / interpreted content | 256 MiB | `max_pdf_decoded_size(usize)` | Pre-scan; interpretation budget |
 | PDF pages | 10 000 | `max_pdf_pages(usize)` | Page loop (truncate + warn) |

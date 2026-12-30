@@ -50,7 +50,7 @@ export interface MarkkitOptions {
   maxSheetRows?: number;
   /** Columns rendered per sheet; extra columns are truncated with a warning (default 256). */
   maxSheetCols?: number;
-  /** Maximum XLS/ODS grid cells before parsing (default 4 000 000). */
+  /** Maximum non-empty cells per workbook (default 4 000 000). */
   maxSpreadsheetCells?: number;
   /** Render hidden and very hidden sheets (default false: skipped with a warning). */
   includeHiddenSheets?: boolean;

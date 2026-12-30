@@ -1,38 +1,29 @@
-//! Spreadsheets (XLSX/XLSM, XLS, ODS) → IR via calamine.
+//! Spreadsheets (XLSX/XLSM, XLSB, XLS, ODS) → IR.
 //!
 //! Decisions:
+//! - Own readers for every container, no third-party spreadsheet crate
+//!   (calamine was dropped: its XLS/XLSB/ODS readers panicked and allocated
+//!   from declared sizes, RUSTSEC-2026-0436 / RUSTSEC-2026-0628, and its dense
+//!   grids had to be pre-scanned). Each reader streams cached cell values into
+//!   a [`SheetSink`]; no reader allocates a grid from declared dimensions.
 //! - The concrete reader is chosen by sniffing the container, not the caller's
 //!   hint: `.xls` mislabelled XLSX (and vice versa) is common on the web.
-//! - calamine builds dense `Range`s sized by the bounding box of used cells, so a
-//!   tiny file with cells at `A1` and `XFD1048576` would allocate billions of
-//!   cells (and `Vec` allocation failure aborts the process). Therefore:
-//!   * XLSX is read through calamine's streaming cell reader — no dense grid;
-//!   * XLS and ODS (which eagerly build grids for every sheet on open) are
-//!     pre-scanned by us — BIFF records / ODF row & column repeats — and rejected
-//!     with `ResourceLimit` when the grid would exceed `max_spreadsheet_cells`;
-//!   * ZIP containers are fully validated with bounded decompression first,
-//!     because calamine reads entries without limits.
-//! - Only cell values are read. VBA projects / XLM macro sheets are never
-//!   executed or rendered; dialog/macro/chart sheets are skipped.
+//! - Cells land in a sparse, capped [`Grid`] (first `max_sheet_rows` rows,
+//!   `max_sheet_cols` columns). Every cell a workbook yields, summed over
+//!   sheets and including ODS repeat expansion, counts toward
+//!   `max_spreadsheet_cells`.
+//! - ZIP parts are read on demand through [`ZipGuard`] (bounded decompression
+//!   per entry and in total). Unreferenced entries are never decompressed.
+//! - Only cell values are read. Formulas are never evaluated or decoded; VBA
+//!   projects / XLM macro sheets are never executed or rendered;
+//!   dialog/macro/chart sheets are skipped.
 //! - Hidden sheets are skipped by default (content invisible to a human reviewer
 //!   is a prompt-injection vector); opt in with `include_hidden_sheets`.
-//! - XLSB is read by our own bounds-checked BIFF12 reader ([`xlsb`]), streaming
-//!   cells into the same capped grid; calamine's XLSB reader panics on
-//!   malformed records.
-//! - calamine's BIFF reader indexes records without bounds checks. `catch_unwind`
-//!   only helps where panics unwind (not WASM or `panic = "abort"` embedders),
-//!   so the XLS pre-scan also rejects every
-//!   record shape known to panic it (found by `fuzz/xls_biff`). Formula token
-//!   streams are not validated but neutralised (`cce = 0`): markkit renders
-//!   cached values only, and calamine's formula decompiler has too many
-//!   unchecked reads to mirror. calamine then reads a container rebuilt from the
-//!   exact stream we scanned, so its own CFB reader cannot see different bytes.
+//! - A sheet that fails to parse is reported as a `sheet_error` warning and the
+//!   rest of the workbook still renders; resource limits abort the workbook.
 
 use std::collections::BTreeMap;
-use std::io::{Cursor, Read, Seek, Write};
-
-use calamine::{Data, DataRef, Ods, Reader, SheetType, SheetVisible, Xls, Xlsx};
-use quick_xml::events::{BytesStart, Event};
+use std::io::{Cursor, Read};
 
 use crate::archive::{ArchiveError, ZipGuard};
 use crate::config::MarkkitBuilder;
@@ -41,9 +32,16 @@ use crate::extract::{Warning, WarningCode};
 use crate::format::Format;
 use crate::ir::{Document, Node, Source, TableCell};
 use crate::limits::{Budget, LimitExceeded, LimitKind};
-use crate::ole::{clean_title, read_u16, read_u32};
+use crate::ole::clean_title;
 
+mod ods;
+mod value;
+mod xls;
 mod xlsb;
+mod xlsx;
+mod xmlstream;
+
+use value::{Value, fmt_value};
 
 pub(crate) struct SheetOutput {
     pub doc: Document,
@@ -66,16 +64,85 @@ fn archive_err(e: ArchiveError) -> Error {
 }
 
 const OLE2_MAGIC: &[u8] = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1";
-/// calamine's ODS limits (rows / columns per sheet).
-const ODS_MAX_ROWS: u64 = 1_048_576;
-const ODS_MAX_COLS: u64 = 16_384;
 
-#[derive(Clone, Copy)]
-enum Container {
-    Xlsx,
-    Xlsb,
-    Ods,
-    Xls,
+/// Receives sheets and their cells from a reader, in workbook order.
+pub(crate) trait SheetSink {
+    /// A sheet starts; `false` skips it (its cells are not read).
+    fn begin(&mut self, name: &str, visible: bool) -> bool;
+    /// A non-empty cached value. Fails when `max_spreadsheet_cells` is exceeded.
+    fn cell(&mut self, row: u32, col: u32, value: Value) -> Result<(), Error>;
+    /// The current sheet ended.
+    fn end(&mut self);
+    /// The current sheet could not be read (malformed part); it is dropped.
+    fn fail(&mut self, name: &str, e: Error);
+    /// The workbook uses the 1904 date system (XLS reports it after opening).
+    fn set_1904(&mut self, _is_1904: bool) {}
+}
+
+/// [`SheetSink`] that renders into a [`Collector`].
+struct Sink<'a, 'c> {
+    out: &'a mut Collector<'c>,
+    is_1904: bool,
+    current: Option<(String, Grid)>,
+    cells: u64,
+    max_cells: u64,
+}
+
+impl<'a, 'c> Sink<'a, 'c> {
+    fn new(out: &'a mut Collector<'c>, is_1904: bool) -> Self {
+        let max_cells = out.config.limits.max_spreadsheet_cells;
+        Self {
+            out,
+            is_1904,
+            current: None,
+            cells: 0,
+            max_cells,
+        }
+    }
+}
+
+impl SheetSink for Sink<'_, '_> {
+    fn begin(&mut self, name: &str, visible: bool) -> bool {
+        if !self.out.wants(name, visible) {
+            return false;
+        }
+        self.current = Some((name.to_string(), Grid::new(self.out.config)));
+        true
+    }
+
+    fn cell(&mut self, row: u32, col: u32, value: Value) -> Result<(), Error> {
+        self.cells += 1;
+        if self.cells > self.max_cells {
+            return Err(LimitExceeded::new(
+                LimitKind::MaxSpreadsheetCells,
+                format!(
+                    "workbook has more than {} cells (max_spreadsheet_cells)",
+                    self.max_cells
+                ),
+            )
+            .into());
+        }
+        if let Some((_, grid)) = self.current.as_mut() {
+            grid.add(row, col, fmt_value(&value, self.is_1904));
+        }
+        Ok(())
+    }
+
+    fn end(&mut self) {
+        if let Some((name, grid)) = self.current.take() {
+            self.out.push_sheet(&name, grid);
+        }
+    }
+
+    fn set_1904(&mut self, is_1904: bool) {
+        self.is_1904 = is_1904;
+    }
+
+    fn fail(&mut self, name: &str, e: Error) {
+        self.current = None;
+        self.out
+            .warn(WarningCode::SheetError, format!("sheet '{name}': {e}"));
+    }
 }
 
 pub(crate) fn parse(
@@ -83,271 +150,128 @@ pub(crate) fn parse(
     config: &MarkkitBuilder,
     budget: &Budget,
 ) -> Result<SheetOutput, Error> {
-    let mut patched = None;
-    let (container, title) = if bytes.starts_with(b"PK") {
+    let depth = config.limits.nesting_depth();
+    let mut out = Collector::new(config);
+    if bytes.starts_with(b"PK") {
         let mut zip = ZipGuard::open(bytes, config).map_err(archive_err)?;
         let has =
             |zip: &ZipGuard<'_>, name: &str| zip.names().any(|n| n.eq_ignore_ascii_case(name));
-        let container = if has(&zip, "xl/workbook.xml") {
-            Container::Xlsx
-        } else if has(&zip, "xl/workbook.bin") {
-            Container::Xlsb
-        } else if has(&zip, "mimetype") || has(&zip, "content.xml") {
-            Container::Ods
-        } else {
-            return Err(err("ZIP container is not an XLSX, XLSB or ODS workbook"));
-        };
-        zip.validate_all().map_err(archive_err)?;
-        if let Container::Xlsb = container {
+        if let Some(part) = xlsx::workbook_part(&mut zip, depth, budget)? {
             let title = read_dc_title(&mut zip, "docProps/core.xml", config, budget)?;
-            return parse_xlsb(&mut zip, config, budget, title);
+            let wb = xlsx::open(&mut zip, &part, depth, budget)?;
+            budget.check_time()?;
+            let mut sink = Sink::new(&mut out, wb.is_1904);
+            for sheet in &wb.sheets {
+                let Some(path) = sheet.part.as_deref() else {
+                    continue;
+                };
+                if !sink.begin(&sheet.name, sheet.visible) {
+                    continue;
+                }
+                let Some(data) = zip.read(path).map_err(archive_err)? else {
+                    sink.fail(&sheet.name, err(format!("missing part {path}")));
+                    continue;
+                };
+                match wb.read_sheet(&data, budget, &mut |r, c, v| sink.cell(r, c, v)) {
+                    Ok(()) => sink.end(),
+                    Err(e @ Error::ResourceLimit(_)) => return Err(e),
+                    Err(e) => sink.fail(&sheet.name, e),
+                }
+            }
+            return out.finish(Format::Xlsx, title);
         }
-        let title = if let Container::Ods = container {
+        if has(&zip, "xl/workbook.bin") {
+            let title = read_dc_title(&mut zip, "docProps/core.xml", config, budget)?;
+            return parse_xlsb(&mut zip, &mut out, budget, title);
+        }
+        if has(&zip, "mimetype") || has(&zip, "content.xml") {
             let content = zip
                 .read("content.xml")
                 .map_err(archive_err)?
                 .ok_or_else(|| err("ODS is missing content.xml"))?;
-            prescan_ods(&content, config.limits.max_spreadsheet_cells)?;
-            read_dc_title(&mut zip, "meta.xml", config, budget)?
-        } else {
-            if !has(&zip, "_rels/.rels") {
-                patched = Some(with_package_rels(&mut zip)?);
-            }
-            read_dc_title(&mut zip, "docProps/core.xml", config, budget)?
-        };
-        (container, title)
-    } else if bytes.starts_with(OLE2_MAGIC) {
+            let title = read_dc_title(&mut zip, "meta.xml", config, budget)?;
+            ods::read(&content, budget, &mut Sink::new(&mut out, false))?;
+            return out.finish(Format::Ods, title);
+        }
+        return Err(err("ZIP container is not an XLSX, XLSB or ODS workbook"));
+    }
+    if bytes.starts_with(OLE2_MAGIC) {
         let mut comp = cfb::CompoundFile::open(Cursor::new(bytes))
             .map_err(|e| err(format!("invalid XLS container: {e}")))?;
-        patched = Some(prescan_xls(&mut comp, config)?);
-        (Container::Xls, crate::ole::title(&mut comp))
-    } else {
-        return Err(err("not a spreadsheet (expected XLSX, XLSB, XLS or ODS)"));
-    };
-    budget.check_time()?;
-    let bytes = patched.as_deref().unwrap_or(bytes);
-
-    let mut out = Collector::new(config);
-    match container {
-        Container::Xlsx => {
-            let mut wb: Xlsx<_> = Xlsx::new(Cursor::new(bytes)).map_err(err)?;
-            for (name, include) in out.select(wb.sheets_metadata()) {
-                if !include {
-                    continue;
-                }
-                let mut grid = Grid::new(config);
-                let res = (|| -> Result<(), calamine::XlsxError> {
-                    let mut reader = wb.worksheet_cells_reader(&name)?;
-                    while let Some(cell) = reader.next_cell()? {
-                        if budget.expired() {
-                            break;
-                        }
-                        let (r, c) = cell.get_position();
-                        grid.add(r, c, fmt_ref(cell.get_value()));
-                    }
-                    Ok(())
-                })();
-                budget.check_time()?;
-                match res {
-                    Ok(()) => out.push_sheet(&name, grid),
-                    Err(e) => out.warn(WarningCode::SheetError, format!("sheet '{name}': {e}")),
-                }
-            }
-            out.finish(Format::Xlsx, title)
-        }
-        Container::Ods => {
-            let mut wb: Ods<_> = Ods::new(Cursor::new(bytes)).map_err(err)?;
-            let sel = out.select(wb.sheets_metadata());
-            read_ranges(&mut wb, sel, &mut out, config, budget)?;
-            out.finish(Format::Ods, title)
-        }
-        Container::Xls => {
-            let mut wb: Xls<_> = Xls::new(Cursor::new(bytes)).map_err(err)?;
-            let sel = out.select(wb.sheets_metadata());
-            read_ranges(&mut wb, sel, &mut out, config, budget)?;
-            out.finish(Format::Xls, title)
-        }
-        Container::Xlsb => unreachable!("XLSB returns early"),
+        let stream = workbook_stream(&mut comp, config)?;
+        let title = crate::ole::title(&mut comp);
+        budget.check_time()?;
+        xls::read(&stream, budget, &mut Sink::new(&mut out, false))?;
+        return out.finish(Format::Xls, title);
     }
+    Err(err("not a spreadsheet (expected XLSX, XLSB, XLS or ODS)"))
+}
+
+/// The `Workbook` (BIFF8) or `Book` (BIFF5) stream, size-capped.
+fn workbook_stream<F: Read + std::io::Seek>(
+    comp: &mut cfb::CompoundFile<F>,
+    config: &MarkkitBuilder,
+) -> Result<Vec<u8>, Error> {
+    let name = ["/Workbook", "/Book", "/WORKBOOK", "/BOOK"]
+        .into_iter()
+        .find(|n| comp.is_stream(n))
+        .ok_or_else(|| err("XLS has no Workbook stream"))?;
+    let mut stream = Vec::new();
+    let cap = config.limits.max_archive_entry_size;
+    comp.open_stream(name)
+        .map_err(|e| err(format!("cannot open Workbook stream: {e}")))?
+        .take(cap.saturating_add(1))
+        .read_to_end(&mut stream)
+        .map_err(|e| err(format!("cannot read Workbook stream: {e}")))?;
+    if stream.len() as u64 > cap {
+        return Err(LimitExceeded::new(
+            LimitKind::MaxArchiveEntrySize,
+            format!("XLS Workbook stream exceeds {cap} bytes"),
+        )
+        .into());
+    }
+    Ok(stream)
 }
 
 fn parse_xlsb(
     zip: &mut ZipGuard<'_>,
-    config: &MarkkitBuilder,
+    out: &mut Collector<'_>,
     budget: &Budget,
     title: Option<String>,
 ) -> Result<SheetOutput, Error> {
-    let wb = xlsb::open(zip, config.limits.nesting_depth(), budget)?;
+    let wb = xlsb::open(zip, out.config.limits.nesting_depth(), budget)?;
     budget.check_time()?;
-    let meta: Vec<calamine::Sheet> = wb
-        .sheets
-        .iter()
-        .map(|s| calamine::Sheet {
-            name: s.name.clone(),
-            // Chart / dialog / macro sheets and dangling relationships have no
-            // worksheet part and are skipped like other non-worksheets.
-            typ: if s.part.is_some() {
-                SheetType::WorkSheet
-            } else {
-                SheetType::ChartSheet
-            },
-            visible: match s.visibility {
-                xlsb::Visibility::Visible => SheetVisible::Visible,
-                xlsb::Visibility::Hidden => SheetVisible::Hidden,
-            },
-        })
-        .collect();
-    let mut out = Collector::new(config);
-    let selected = out.select(&meta);
-    for ((name, include), sheet) in selected.into_iter().zip(&wb.sheets) {
-        let Some(part) = sheet.part.as_deref().filter(|_| include) else {
+    let mut sink = Sink::new(out, wb.is_1904);
+    for sheet in &wb.sheets {
+        // Chart / dialog / macro sheets and dangling relationships have no
+        // worksheet part and are skipped like other non-worksheets.
+        let Some(part) = sheet.part.as_deref() else {
             continue;
         };
+        if !sink.begin(&sheet.name, sheet.visibility == xlsb::Visibility::Visible) {
+            continue;
+        }
         let Some(data) = zip.read(part).map_err(archive_err)? else {
-            out.warn(
-                WarningCode::SheetError,
-                format!("sheet '{name}': missing part {part}"),
-            );
+            sink.fail(&sheet.name, err(format!("missing part {part}")));
             continue;
         };
-        let mut grid = Grid::new(config);
         let res = (|| {
             for cell in wb.cells(&data) {
                 if budget.expired() {
-                    break;
+                    return Err(budget.timeout_error());
                 }
                 let (r, c, v) = cell?;
-                grid.add(r, c, fmt_xlsb(&v, wb.is_1904));
+                sink.cell(r, c, v)?;
             }
             Ok::<_, Error>(())
         })();
-        budget.check_time()?;
         match res {
-            Ok(()) => out.push_sheet(&name, grid),
-            Err(e) => out.warn(WarningCode::SheetError, format!("sheet '{name}': {e}")),
+            Ok(()) => sink.end(),
+            Err(e @ Error::ResourceLimit(_)) => return Err(e),
+            Err(e) => sink.fail(&sheet.name, e),
         }
     }
     out.finish(Format::Xlsb, title)
-}
-
-fn read_ranges<RS, R>(
-    wb: &mut R,
-    sel: Vec<(String, bool)>,
-    out: &mut Collector,
-    config: &MarkkitBuilder,
-    budget: &Budget,
-) -> Result<(), Error>
-where
-    RS: Read + Seek,
-    R: Reader<RS>,
-    R::Error: std::fmt::Display,
-{
-    for (name, include) in sel {
-        if !include {
-            continue;
-        }
-        let range = wb.worksheet_range(&name);
-        // calamine decodes the whole sheet before returning: check after it.
-        budget.check_time()?;
-        match range {
-            Ok(range) => {
-                let mut grid = Grid::new(config);
-                for (r, c, v) in range.used_cells() {
-                    if budget.expired() {
-                        break;
-                    }
-                    grid.add(r as u32, c as u32, fmt_data(v));
-                }
-                budget.check_time()?;
-                out.push_sheet(&name, grid);
-            }
-            Err(e) => out.warn(WarningCode::SheetError, format!("sheet '{name}': {e}")),
-        }
-    }
-    Ok(())
-}
-
-// ─── Cell formatting ────────────────────────────────────────────────
-
-fn fmt_float(f: f64) -> String {
-    if f.is_finite() && f.fract() == 0.0 && f.abs() < 1e15 {
-        format!("{}", f as i64)
-    } else {
-        format!("{f}")
-    }
-}
-
-fn fmt_datetime(dt: &calamine::ExcelDateTime) -> String {
-    let v = dt.as_f64();
-    if dt.is_duration() {
-        let total = (v * 86_400.0).round();
-        if !total.is_finite() || total.abs() > 1e12 {
-            return fmt_float(v);
-        }
-        let total = total as i64;
-        let sign = if total < 0 { "-" } else { "" };
-        let t = total.abs();
-        return format!("{sign}{}:{:02}:{:02}", t / 3600, (t / 60) % 60, t % 60);
-    }
-    if !v.is_finite() || !(0.0..=2_958_465.0).contains(&v) {
-        return fmt_float(v);
-    }
-    let (y, mo, d, h, mi, s, _ms) = dt.to_ymd_hms_milli();
-    if v < 1.0 {
-        format!("{h:02}:{mi:02}:{s:02}")
-    } else if h == 0 && mi == 0 && s == 0 {
-        format!("{y:04}-{mo:02}-{d:02}")
-    } else {
-        format!("{y:04}-{mo:02}-{d:02} {h:02}:{mi:02}:{s:02}")
-    }
-}
-
-fn fmt_data(d: &Data) -> String {
-    match d {
-        Data::Int(i) => i.to_string(),
-        Data::Float(f) => fmt_float(*f),
-        Data::String(s) | Data::DurationIso(s) => s.clone(),
-        Data::DateTimeIso(s) => s.replacen('T', " ", 1),
-        Data::Bool(b) => b.to_string(),
-        Data::DateTime(dt) => fmt_datetime(dt),
-        Data::Error(e) => e.to_string(),
-        Data::Empty => String::new(),
-    }
-}
-
-fn fmt_xlsb(v: &xlsb::Value, is_1904: bool) -> String {
-    use calamine::{ExcelDateTime, ExcelDateTimeType};
-    match v {
-        xlsb::Value::Number(f) => fmt_float(*f),
-        xlsb::Value::DateTime(f) => fmt_datetime(&ExcelDateTime::new(
-            *f,
-            ExcelDateTimeType::DateTime,
-            is_1904,
-        )),
-        xlsb::Value::Duration(f) => fmt_datetime(&ExcelDateTime::new(
-            *f,
-            ExcelDateTimeType::TimeDelta,
-            is_1904,
-        )),
-        xlsb::Value::Text(s) => s.clone(),
-        xlsb::Value::Bool(b) => b.to_string(),
-        xlsb::Value::Error(e) => (*e).to_string(),
-    }
-}
-
-/// Same output as [`fmt_data`], without first cloning into an owned `Data`.
-fn fmt_ref(d: &DataRef<'_>) -> String {
-    match d {
-        DataRef::Int(i) => i.to_string(),
-        DataRef::Float(f) => fmt_float(*f),
-        DataRef::String(s) | DataRef::DurationIso(s) => s.clone(),
-        DataRef::SharedString(s) => (*s).to_string(),
-        DataRef::DateTimeIso(s) => s.replacen('T', " ", 1),
-        DataRef::Bool(b) => b.to_string(),
-        DataRef::DateTime(dt) => fmt_datetime(dt),
-        DataRef::Error(e) => e.to_string(),
-        DataRef::Empty => String::new(),
-    }
 }
 
 /// Trim in place, keeping the allocation.
@@ -510,25 +434,16 @@ impl<'c> Collector<'c> {
         self.warnings.push(Warning::new(code, detail));
     }
 
-    /// Sheet names in workbook order, flagged with whether to render them.
-    fn select(&mut self, meta: &[calamine::Sheet]) -> Vec<(String, bool)> {
-        let mut out = Vec::with_capacity(meta.len());
-        for s in meta {
-            if s.typ != SheetType::WorkSheet {
-                continue;
-            }
-            let hidden = s.visible != SheetVisible::Visible;
-            if hidden && !self.config.include_hidden_sheets {
-                self.warn(
-                    WarningCode::HiddenSheetSkipped,
-                    format!("sheet '{}' is hidden", s.name),
-                );
-                out.push((s.name.clone(), false));
-            } else {
-                out.push((s.name.clone(), true));
-            }
+    /// Whether to render a worksheet; warns when a hidden one is skipped.
+    fn wants(&mut self, name: &str, visible: bool) -> bool {
+        if !visible && !self.config.include_hidden_sheets {
+            self.warn(
+                WarningCode::HiddenSheetSkipped,
+                format!("sheet '{name}' is hidden"),
+            );
+            return false;
         }
-        out
+        true
     }
 
     fn push_sheet(&mut self, name: &str, grid: Grid) {
@@ -582,41 +497,20 @@ impl<'c> Collector<'c> {
         });
     }
 
-    fn finish(self, format: Format, title: Option<String>) -> Result<SheetOutput, Error> {
+    fn finish(&mut self, format: Format, title: Option<String>) -> Result<SheetOutput, Error> {
         Ok(SheetOutput {
-            doc: Document::new(self.nodes),
+            doc: Document::new(std::mem::take(&mut self.nodes)),
             format,
             title,
-            warnings: self.warnings,
+            warnings: std::mem::take(&mut self.warnings),
             sheets: self.sheets,
             rows: self.rows,
         })
     }
 }
 
-// ─── Package fixes and document title ───────────────────────────────
+// ─── Document title ─────────────────────────────────────────────────
 
-/// calamine locates the workbook through `_rels/.rels` and fails without it.
-/// Rebuild the (already validated) archive with the standard relationship to
-/// `xl/workbook.xml`; entries are copied raw, without recompression.
-fn with_package_rels(zip: &mut ZipGuard<'_>) -> Result<Vec<u8>, Error> {
-    const RELS: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>"#;
-    let zerr = |e: zip::result::ZipError| err(format!("cannot rebuild XLSX package: {e}"));
-    let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    for i in 0..zip.archive.len() {
-        let entry = zip.archive.by_index_raw(i).map_err(zerr)?;
-        w.raw_copy_file(entry).map_err(zerr)?;
-    }
-    let opts =
-        zip::write::SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
-    w.start_file("_rels/.rels", opts).map_err(zerr)?;
-    std::io::Write::write_all(&mut w, RELS.as_bytes())
-        .map_err(|e| err(format!("cannot rebuild XLSX package: {e}")))?;
-    Ok(w.finish().map_err(zerr)?.into_inner())
-}
-
-/// `dc:title` from OOXML `docProps/core.xml` or ODF `meta.xml`. Best effort:
-/// a missing or malformed part yields `None`; only archive limits are errors.
 fn read_dc_title(
     zip: &mut ZipGuard<'_>,
     part: &str,
@@ -634,525 +528,16 @@ fn dc_title(xml: &[u8], max_depth: usize, budget: &Budget) -> Option<String> {
     clean_title(&root.find("title")?.text())
 }
 
-// ─── XLS pre-scan (BIFF records) ────────────────────────────────────
-
-/// Iterate BIFF records `(type, data)` until EOF record or end of stream.
-fn records(stream: &[u8]) -> impl Iterator<Item = (u16, &[u8])> {
-    records_at(stream).map(|(_, typ, data)| (typ, data))
-}
-
-/// [`records`] with the offset of each record's data.
-fn records_at(stream: &[u8]) -> impl Iterator<Item = (usize, u16, &[u8])> {
-    let mut pos = 0usize;
-    std::iter::from_fn(move || {
-        let typ = read_u16(stream, pos)?;
-        let len = read_u16(stream, pos + 2)? as usize;
-        let data = stream.get(pos + 4..pos + 4 + len)?;
-        pos += 4 + len;
-        Some((pos - len, typ, data))
-    })
-}
-
-const CONTINUE: u16 = 0x003C;
-
-/// CONTINUE chunks that calamine appends to the record ending at `end`.
-fn continues(stream: &[u8], mut end: usize) -> Vec<&[u8]> {
-    let mut out = Vec::new();
-    while stream.len() > end + 4 && read_u16(stream, end) == Some(CONTINUE) {
-        let len = read_u16(stream, end + 2).unwrap_or(0) as usize;
-        let Some(d) = stream.get(end + 4..end + 4 + len) else {
-            break;
-        };
-        out.push(d);
-        end += 4 + len;
-    }
-    out
-}
-
-/// Mirror of calamine's SST walk (`parse_sst` / `read_rich_extended_string`):
-/// `Err` where calamine would index out of bounds. Stops (`Ok`) wherever
-/// calamine returns its own error.
-fn check_sst(data: &[u8], cont: &[&[u8]]) -> Result<(), Error> {
-    let bad = || err("malformed XLS SST record");
-    let Some(mut d) = data.get(8..) else {
-        return Ok(());
-    };
-    let mut cont = cont.iter().copied();
-    loop {
-        if d.is_empty() {
-            match cont.next() {
-                Some(c) => d = c,
-                None => return Ok(()),
-            }
-            if d.is_empty() {
-                continue;
-            }
-        }
-        if d.len() < 3 {
-            return Ok(());
-        }
-        let mut cch = read_u16(d, 0).unwrap_or(0) as usize;
-        let flags = d[2];
-        d = &d[3..];
-        let mut skip = 0usize;
-        if flags & 0x8 != 0 {
-            skip += 4 * read_u16(d, 0).ok_or_else(bad)? as usize;
-            d = &d[2..];
-        }
-        if flags & 0x4 != 0 {
-            skip = skip.saturating_add(read_u32(d, 0).ok_or_else(bad)? as i32 as usize);
-            d = &d[4..];
-        }
-        let mut wide = flags & 0x1 != 0;
-        while cch > 0 {
-            let l = cch.min(if wide { d.len() / 2 } else { d.len() });
-            d = &d[if wide { 2 * l } else { l }..];
-            cch -= l;
-            if cch > 0 {
-                match cont.next() {
-                    Some(c) => d = c,
-                    None => return Ok(()),
-                }
-                // calamine reads the fHighByte flag without a length check.
-                if d.is_empty() {
-                    return Err(bad());
-                }
-                wide = d[0] & 0x1 != 0;
-                d = &d[1..];
-            }
-        }
-        while skip > 0 {
-            if d.is_empty() {
-                match cont.next() {
-                    Some(c) => d = c,
-                    None => return Ok(()),
-                }
-            }
-            let l = skip.min(d.len());
-            d = &d[l..];
-            skip -= l;
-        }
-    }
-}
-
-/// Reject globals records calamine reads without length checks.
-fn check_globals_record(typ: u16, data: &[u8], biff8: bool) -> Result<(), Error> {
-    let min = match typ {
-        // FILEPASS, CODEPAGE, DATEMODE, BOF
-        0x002F | 0x0042 | 0x0022 | 0x0809 => 2,
-        // BOUNDSHEET: lbPlyPos, hsState, dt
-        0x0085 => 6,
-        // LBL: fixed header up to the name
-        0x0018 => 14,
-        // EXTERNSHEET (BIFF8 cXTI)
-        0x0017 if biff8 => 2,
-        _ => 0,
-    };
-    if data.len() < min {
-        return Err(err(format!("truncated XLS record 0x{typ:04X}")));
-    }
-    if typ == 0x0018 {
-        // calamine decodes the first token of `rgce` (the last cce bytes).
-        let cce = read_u16(data, 4).unwrap_or(0) as usize;
-        let rgce = data
-            .len()
-            .checked_sub(cce)
-            .map(|at| &data[at..])
-            .ok_or_else(|| err("malformed XLS LBL record"))?;
-        // PtgRef3d / PtgArea3d / PtgRefErr3d + PtgAreaErr3d, all token classes.
-        let need = match (rgce.first(), biff8) {
-            (Some(0x3A | 0x5A | 0x7A), true) => 7,
-            (Some(0x3B | 0x5B | 0x7B), true) => 11,
-            (Some(0x3C | 0x5C | 0x7C | 0x3D | 0x5D | 0x7D), true) => 3,
-            (Some(0x3A | 0x5A | 0x7A), false) => 18,
-            (Some(0x3B | 0x5B | 0x7B), false) => 21,
-            (Some(0x3C | 0x5C | 0x7C | 0x3D | 0x5D | 0x7D), false) => 13,
-            _ => 0,
-        };
-        if rgce.len() < need {
-            return Err(err("malformed XLS LBL record"));
-        }
-    }
-    Ok(())
-}
-
-/// calamine's BIFF version detection from a BOF record (`parse_bof`).
-fn bof_is_biff8(data: &[u8]) -> bool {
-    match read_u16(data, 0).unwrap_or(0) {
-        0x0200 | 0x0002 | 0x0007 | 0x0300 | 0x0400 | 0x0500 => false,
-        0 => read_u16(data, 2) != Some(0x1000),
-        _ => true,
-    }
-}
-
-/// Scan the workbook stream and return a fresh OLE2 container holding only the
-/// scanned (and formula-neutralised) stream, which is what calamine reads.
-fn cells_error(detail: String) -> Error {
-    LimitExceeded::new(LimitKind::MaxSpreadsheetCells, detail).into()
-}
-
-fn prescan_xls<F: Read + Seek>(
-    comp: &mut cfb::CompoundFile<F>,
-    config: &MarkkitBuilder,
-) -> Result<Vec<u8>, Error> {
-    let name = ["/Workbook", "/Book", "/WORKBOOK", "/BOOK"]
-        .into_iter()
-        .find(|n| comp.is_stream(n))
-        .ok_or_else(|| err("XLS has no Workbook stream"))?;
-    let mut stream = Vec::new();
-    let cap = config.limits.max_archive_entry_size;
-    comp.open_stream(name)
-        .map_err(|e| err(format!("cannot open Workbook stream: {e}")))?
-        .take(cap.saturating_add(1))
-        .read_to_end(&mut stream)
-        .map_err(|e| err(format!("cannot read Workbook stream: {e}")))?;
-    if stream.len() as u64 > cap {
-        return Err(LimitExceeded::new(
-            LimitKind::MaxArchiveEntrySize,
-            format!("XLS Workbook stream exceeds {cap} bytes"),
-        )
-        .into());
-    }
-    // Neutralising rewrites bytes, which can reframe records of an overlapping
-    // sheet; rescan until stable. Honest files settle on the second pass.
-    for _ in 0..3 {
-        let edits = scan_biff(&stream, config.limits.max_spreadsheet_cells)?;
-        if edits.is_empty() {
-            return wrap_workbook(&stream);
-        }
-        for at in edits {
-            stream[at..at + 2].fill(0);
-        }
-    }
-    Err(err("malformed XLS: overlapping sheet records"))
-}
-
-fn wrap_workbook(stream: &[u8]) -> Result<Vec<u8>, Error> {
-    let werr = |e: std::io::Error| err(format!("cannot rebuild XLS container: {e}"));
-    let mut comp = cfb::CompoundFile::create(Cursor::new(Vec::new())).map_err(werr)?;
-    comp.create_stream("/Workbook")
-        .and_then(|mut s| s.write_all(stream))
-        .map_err(werr)?;
-    comp.flush().map_err(werr)?;
-    Ok(comp.into_inner().into_inner())
-}
-
-/// Estimate the cells calamine will allocate and reject inputs that would
-/// exceed `max_cells`, or that trip calamine's unchecked reads. Returns the
-/// offsets of non-zero formula `cce` fields to neutralise.
-fn scan_biff(stream: &[u8], max_cells: u64) -> Result<Vec<usize>, Error> {
-    let mut offsets = Vec::new();
-    let mut biff8 = true;
-    let mut end = 0usize;
-    for (typ, data) in records(stream) {
-        end += 4 + data.len();
-        check_globals_record(typ, data, biff8)?;
-        match typ {
-            0x0809 => biff8 = bof_is_biff8(data),
-            0x0085 => offsets.push(read_u32(data, 0).unwrap_or(0) as usize),
-            0x00FC => check_sst(data, &continues(stream, end))?,
-            0x000A => break,
-            _ => {}
-        }
-    }
-    let limit = |n: u64| cells_error(format!("XLS grid of {n} cells exceeds limit {max_cells}"));
-    let mut total: u64 = 0;
-    let mut edits = Vec::new();
-    for pos in offsets {
-        let sheet = stream
-            .get(pos..)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| err("XLS sheet offset out of range"))?;
-        let cells = scan_biff_sheet(sheet, |at| edits.push(pos + at))?;
-        total = total.saturating_add(cells);
-        if total > max_cells {
-            return Err(limit(total));
-        }
-    }
-    edits.sort_unstable();
-    edits.dedup();
-    Ok(edits)
-}
-
-fn scan_biff_sheet(sheet: &[u8], mut neutralise: impl FnMut(usize)) -> Result<u64, Error> {
-    let mut reserved: u64 = 0;
-    let mut bounds: Option<(u32, u32, u32, u32)> = None;
-    let mut see = |r: u32, c: u32| {
-        bounds = Some(match bounds {
-            None => (r, r, c, c),
-            Some((r0, r1, c0, c1)) => (r0.min(r), r1.max(r), c0.min(c), c1.max(c)),
-        });
-    };
-    // calamine skips nested substreams (embedded charts) and reads on past
-    // their EOF; the first BOF belongs to the sheet itself.
-    let mut seen_bof = false;
-    let mut depth = 0usize;
-    // calamine places STRING (0x0207) at the last FORMULA cell, (0, 0) before any.
-    let mut fmla_pos = (0u32, 0u32);
-    for (at, typ, data) in records_at(sheet) {
-        if depth > 0 {
-            match typ {
-                0x0809 => depth += 1,
-                0x000A => depth -= 1,
-                _ => {}
-            }
-            continue;
-        }
-        match typ {
-            0x0809 if seen_bof => depth += 1,
-            0x0809 => seen_bof = true,
-            0x000A => break,
-            // DIMENSIONS: calamine reserves rows × cols up front.
-            0x0200 => {
-                let (rf, rl, mut cf, cl) = match data.len() {
-                    10 => (
-                        read_u16(data, 0).unwrap_or(0) as u32,
-                        read_u16(data, 2).unwrap_or(0) as u32,
-                        read_u16(data, 4).unwrap_or(0) as u32,
-                        read_u16(data, 6).unwrap_or(0) as u32,
-                    ),
-                    14 | 16 => (
-                        read_u32(data, 0).unwrap_or(0),
-                        read_u32(data, 4).unwrap_or(0),
-                        read_u16(data, 8).unwrap_or(0) as u32,
-                        read_u16(data, 10).unwrap_or(0) as u32,
-                    ),
-                    _ => return Err(err("malformed XLS DIMENSIONS record")),
-                };
-                if cf > 0xFF || cl < cf {
-                    cf = 0;
-                }
-                if rl >= 1 && cl >= 1 {
-                    // calamine computes (last - first + 1) on u32: underflows
-                    // when either range is empty.
-                    if rl - 1 < rf || cl - 1 < cf {
-                        return Err(err("malformed XLS DIMENSIONS record"));
-                    }
-                    reserved = reserved
-                        .saturating_add(u64::from(rl - rf).saturating_mul(u64::from(cl - cf)));
-                }
-            }
-            // Cell records starting with (row, col).
-            0x0203 | 0x0204 | 0x00D6 | 0x0205 | 0x027E | 0x00FD => {
-                if let (Some(r), Some(c)) = (read_u16(data, 0), read_u16(data, 2)) {
-                    see(r.into(), c.into());
-                }
-            }
-            // FORMULA: calamine decompiles `rgce` (cce at offset 20) from 22 bytes on.
-            0x0006 if data.len() >= 20 => {
-                if data.len() < 22 {
-                    return Err(err("truncated XLS FORMULA record"));
-                }
-                if data[20..22] != [0, 0] {
-                    neutralise(at + 20);
-                }
-                if let (Some(r), Some(c)) = (read_u16(data, 0), read_u16(data, 2)) {
-                    fmla_pos = (r.into(), c.into());
-                    see(fmla_pos.0, fmla_pos.1);
-                }
-            }
-            // STRING: cached formula text, a cell at `fmla_pos`.
-            0x0207 => see(fmla_pos.0, fmla_pos.1),
-            // MERGECELLS: count, then count × 8-byte ranges (unchecked in calamine).
-            0x00E5 => {
-                let n = read_u16(data, 0).unwrap_or(0) as usize;
-                if data.len() < 2 + 8 * n {
-                    return Err(err("malformed XLS MERGECELLS record"));
-                }
-            }
-            // MULRK: row, first col, …, last col.
-            0x00BD if data.len() >= 6 => {
-                let r = read_u16(data, 0).unwrap_or(0);
-                let first = read_u16(data, 2).unwrap_or(0);
-                let last = read_u16(data, data.len() - 2).unwrap_or(0);
-                // calamine computes (last - first + 1) on u16.
-                if last < first || last - first == u16::MAX {
-                    return Err(err("malformed XLS MULRK record"));
-                }
-                see(r.into(), first.into());
-                see(r.into(), last.into());
-            }
-            _ => {}
-        }
-    }
-    let grid = bounds.map_or(0, |(r0, r1, c0, c1)| {
-        u64::from(r1 - r0 + 1).saturating_mul(u64::from(c1 - c0 + 1))
-    });
-    Ok(reserved.saturating_add(grid))
-}
-
-// ─── ODS pre-scan (row / column repeats) ────────────────────────────
-
-fn attr_u64(e: &BytesStart<'_>, local: &str) -> Option<u64> {
-    e.attributes().with_checks(false).flatten().find_map(|a| {
-        (a.key.local_name().as_ref() == local)
-            .then(|| a.value.trim().parse().ok())
-            .flatten()
-    })
-}
-
-fn has_attr(e: &BytesStart<'_>, local: &str) -> bool {
-    e.attributes()
-        .with_checks(false)
-        .flatten()
-        .any(|a| a.key.local_name().as_ref() == local)
-}
-
-#[derive(Default)]
-struct OdsTable {
-    next_row: u64,
-    first_row: Option<u64>,
-    end_row: u64,
-    max_width: u64,
-    // current row
-    row_repeat: u64,
-    col: u64,
-    width: u64,
-}
-
-impl OdsTable {
-    fn area(&self) -> u64 {
-        self.first_row.map_or(0, |f| {
-            self.end_row
-                .saturating_sub(f)
-                .saturating_mul(self.max_width)
-        })
-    }
-
-    fn start_row(&mut self, e: &BytesStart<'_>) {
-        let rep = attr_u64(e, "number-rows-repeated").unwrap_or(1).max(1);
-        self.row_repeat = rep.min(ODS_MAX_ROWS.saturating_sub(self.next_row)).max(1);
-        self.col = 0;
-        self.width = 0;
-    }
-
-    fn cell(&mut self, e: &BytesStart<'_>, non_empty: bool) {
-        let rep = attr_u64(e, "number-columns-repeated").unwrap_or(1).max(1);
-        self.col = self.col.saturating_add(rep).min(ODS_MAX_COLS);
-        if non_empty {
-            self.width = self.col;
-        }
-    }
-
-    fn end_row(&mut self) {
-        if self.width > 0 {
-            self.first_row.get_or_insert(self.next_row);
-            self.end_row = self.next_row.saturating_add(self.row_repeat);
-            self.max_width = self.max_width.max(self.width);
-        }
-        self.next_row = self.next_row.saturating_add(self.row_repeat);
-        self.row_repeat = 1;
-    }
-}
-
-/// Estimate calamine's dense grid size for every table in content.xml.
-fn prescan_ods(content: &[u8], max_cells: u64) -> Result<(), Error> {
-    let mut reader = quick_xml::Reader::from_reader(content);
-    reader.config_mut().check_end_names = false;
-    let mut buf = Vec::new();
-    let mut table: Option<OdsTable> = None;
-    let mut total: u64 = 0;
-    let check = |total: u64| {
-        if total > max_cells {
-            Err(cells_error(format!(
-                "ODS grid of at least {total} cells exceeds limit {max_cells}"
-            )))
-        } else {
-            Ok(())
-        }
-    };
-    loop {
-        let ev = reader
-            .read_event_into(&mut buf)
-            .map_err(|e| err(format!("malformed ODS content.xml: {e}")))?;
-        match ev {
-            Event::Start(ref e) | Event::Empty(ref e) => {
-                let is_empty_el = matches!(ev, Event::Empty(_));
-                match e.local_name().as_ref() {
-                    "table" if !is_empty_el => table = Some(OdsTable::default()),
-                    "table-row" => {
-                        if let Some(t) = table.as_mut() {
-                            t.start_row(e);
-                            if is_empty_el {
-                                t.end_row();
-                            }
-                        }
-                    }
-                    "table-cell" | "covered-table-cell" => {
-                        if let Some(t) = table.as_mut() {
-                            let non_empty = !is_empty_el || has_attr(e, "value-type");
-                            t.cell(e, non_empty);
-                        }
-                    }
-                    _ => {}
-                }
-            }
-            Event::End(ref e) => match e.local_name().as_ref() {
-                "table-row" => {
-                    if let Some(t) = table.as_mut() {
-                        t.end_row();
-                        check(total.saturating_add(t.area()))?;
-                    }
-                }
-                "table" => {
-                    if let Some(t) = table.take() {
-                        total = total.saturating_add(t.area());
-                        check(total)?;
-                    }
-                }
-                _ => {}
-            },
-            Event::Eof => break,
-            _ => {}
-        }
-        buf.clear();
-    }
-    if let Some(t) = table {
-        check(total.saturating_add(t.area()))?;
-    }
-    Ok(())
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::ole::{MAX_TITLE_CHARS, summary_title};
 
     #[test]
-    fn fmt_ref_matches_fmt_data() {
-        let dt =
-            calamine::ExcelDateTime::new(45_000.5, calamine::ExcelDateTimeType::DateTime, false);
-        let refs = [
-            DataRef::Int(-3),
-            DataRef::Float(2.0),
-            DataRef::Float(0.25),
-            DataRef::String("s".into()),
-            DataRef::SharedString("shared"),
-            DataRef::Bool(true),
-            DataRef::DateTime(dt),
-            DataRef::DateTimeIso("2024-01-02T03:04:05".into()),
-            DataRef::DurationIso("PT1H".into()),
-            DataRef::Error(calamine::CellErrorType::Div0),
-            DataRef::Empty,
-        ];
-        for r in refs {
-            assert_eq!(fmt_ref(&r), fmt_data(&Data::from(r.clone())), "{r:?}");
-        }
-    }
-
-    #[test]
     fn trim_owned_trims_unicode_whitespace() {
         assert_eq!(trim_owned("\u{a0} a b \t\n".into()), "a b");
         assert_eq!(trim_owned(" \u{3000} ".into()), "");
         assert_eq!(trim_owned("x".into()), "x");
-    }
-
-    #[test]
-    fn float_formatting() {
-        assert_eq!(fmt_float(3.0), "3");
-        assert_eq!(fmt_float(-2.5), "-2.5");
-        assert_eq!(fmt_float(1e20), "100000000000000000000");
-        assert_eq!(fmt_float(f64::NAN), "NaN");
     }
 
     #[test]
@@ -1256,14 +641,5 @@ mod tests {
         let mut d = summary_info(1252, 0x1E, b"abc\0", 4);
         d[44..48].copy_from_slice(&u32::MAX.to_le_bytes());
         assert_eq!(summary_title(&d), None);
-    }
-
-    #[test]
-    fn biff_scan_rejects_inverted_mulrk() {
-        let mut s = Vec::new();
-        s.extend_from_slice(&0x00BDu16.to_le_bytes());
-        s.extend_from_slice(&6u16.to_le_bytes());
-        s.extend_from_slice(&[0, 0, 5, 0, 1, 0]);
-        assert!(scan_biff_sheet(&s, |_| {}).is_err());
     }
 }

@@ -365,7 +365,7 @@ struct LimitArgs {
     /// Maximum columns rendered per sheet [default: 256]
     #[arg(long, value_name = "N")]
     max_sheet_cols: Option<usize>,
-    /// Maximum XLS/ODS cell grid [default: 4000000]
+    /// Maximum non-empty cells per workbook [default: 4000000]
     #[arg(long, value_name = "N")]
     max_spreadsheet_cells: Option<u64>,
     /// Maximum redirects followed when fetching a URL [default: 5]

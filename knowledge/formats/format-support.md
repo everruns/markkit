@@ -40,9 +40,9 @@ tags:
 - **DOC** (`doc`): Word 97-2003 binary via markkit's own piece-table reader on `cfb`; text first, windows-1252 pieces via `encoding_rs`
 - **PPT** (`ppt`): PowerPoint 97-2003 binary via markkit's own bounds-checked record reader on `cfb`; text first
 - **RTF** (`rtf`): Rich Text Format (`.rtf`, `application/rtf`, `text/rtf`) via markkit's own tokenizer; code pages through `encoding_rs`
-- **XLSX/XLSM, XLS, ODS** (`spreadsheet`): Workbooks to Markdown tables via calamine
-- **XLSB** (`spreadsheet`): Excel binary workbooks via markkit's own bounds-checked BIFF12
-  reader (calamine's XLSB reader panics on malformed records)
+- **XLSX/XLSM, XLSB, XLS, ODS** (`spreadsheet`): Workbooks to Markdown tables via markkit's
+  own readers (streamed SpreadsheetML, BIFF12, BIFF8/BIFF5 on `cfb`, streamed ODS
+  `content.xml`); no third-party spreadsheet crate
 - **Markdown** (`markdown`): Re-parsed with pulldown-cmark into the IR and rendered back (`text/markdown`, `text/x-markdown`, `.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn`)
 - **PDF** (`pdf`): Text/layout, reading order and tables via hayro-syntax (pure Rust); Standard-handler encryption (RC4, AES-128/256) decrypted with the empty or `pdf_password` password. Native OCR is opt-in with `pdf-ocr` and installed helpers
 
@@ -345,8 +345,11 @@ paragraphs, lists, tables, links, hidden text and limits behave as in ODT.
   columns are dropped. A sheet with a single non-empty row has no header: its columns
   are labelled with their Excel letters (`| C | D |`) and the row renders as data
   (counted in `stats.rows`).
-- XLSX packages without `_rels/.rels` (hand-built files) get the standard
-  officeDocument relationship to `xl/workbook.xml` before calamine opens them.
+- The XLSX workbook part comes from the `_rels/.rels` officeDocument relationship, falling
+  back to `xl/workbook.xml` when it is missing or dangling (hand-built files).
+- Only cached values render; formulas are never evaluated or decoded. XLS reads NUMBER,
+  RK, MULRK, LABELSST, LABEL, RSTRING, BOOLERR and FORMULA results (BIFF3–8 record ids);
+  BIFF5 text uses the workbook CODEPAGE. Encrypted XLS (FILEPASS) is an error.
 - Cells: numbers without trailing `.0` for integers; booleans `true`/`false`; dates as
   `YYYY-MM-DD[ HH:MM:SS]`, durations `H:MM:SS`; errors as Excel shows them (`#DIV/0!`).
   Pipes are escaped (`\|`), line breaks flattened to spaces.
@@ -615,7 +618,8 @@ All formats enforce:
 Office formats additionally enforce (see [Threat Model](../security/threat-model.md) T6):
 - `max_archive_entries` (10 000), `max_archive_entry_size` (64 MiB decompressed),
   `max_archive_total_size` (256 MiB decompressed)
-- `max_spreadsheet_cells` (4 000 000) for the dense grid calamine builds for XLS/ODS
+- `max_spreadsheet_cells` (4 000 000) non-empty cells a workbook may yield, summed over
+  sheets, ODS repeat expansion included
 - XML nesting depth 256 for DOCX and PPTX parts
 
 PDF additionally enforces (T8): `max_pdf_pages` (10 000; truncate + `truncated_pdf`),

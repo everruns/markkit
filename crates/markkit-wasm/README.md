@@ -104,7 +104,7 @@ Web Worker to keep a page responsive on large files.
 | `maxArchiveEntries` | 10 000 | ZIP entries |
 | `maxArchiveEntrySize` / `maxArchiveTotalSize` | 64 / 256 MiB | Decompressed ZIP bytes |
 | `maxSheetRows` / `maxSheetCols` | 10 000 / 256 | Rendered per sheet (truncated with a warning) |
-| `maxSpreadsheetCells` | 4 000 000 | XLS/ODS grid before parsing |
+| `maxSpreadsheetCells` | 4 000 000 | Non-empty cells per workbook |
 | `maxPdfPages` | 10 000 | PDF pages (truncated with a warning) |
 | `maxPdfStreamSize` / `maxPdfDecodedSize` | 64 / 256 MiB | Decoded PDF bytes |
 

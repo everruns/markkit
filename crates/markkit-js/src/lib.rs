@@ -69,7 +69,7 @@ pub struct MarkkitOptions {
     pub max_sheet_rows: Option<u32>,
     /// Columns rendered per sheet; extra columns are truncated with a warning (default 256).
     pub max_sheet_cols: Option<u32>,
-    /// Maximum XLS/ODS grid cells before parsing (default 4 000 000).
+    /// Maximum non-empty cells per workbook (default 4 000 000).
     pub max_spreadsheet_cells: Option<f64>,
     /// Render hidden and very hidden sheets (default false: skipped with a warning).
     pub include_hidden_sheets: Option<bool>,
