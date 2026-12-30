@@ -14,6 +14,7 @@
 - [Evaluation Harness](operations/eval.md): `just eval-anydoc` compares Markkit with firecrawl/anydoc 0.2.5 on AgentDocBench plus LibreOffice re-saves (DOC/RTF/ODT/PPT/ODP/XLS/ODS); first results recorded.
 - [Format Support](formats/format-support.md): PDF gutter-based borderless tables (wrapped headers, empty cells, prose/equation guards) and ruled bands split into data rows; tables can be one side of a column cut. AgentDocBench PDF mean 0.738 → 0.805; anydoc comparison results refreshed (PDFs both convert: 0.932 vs 0.887).
 - [Format Support](formats/format-support.md), [Threat Model](security/threat-model.md) T6/T6b/T6c: calamine replaced by own XLSX (streamed SpreadsheetML), XLS (BIFF3–8 on `cfb`) and ODS (streamed `content.xml`) readers sharing value/number-format code with XLSB (`spreadsheet/value.rs`). `max_spreadsheet_cells` now counts yielded cells; only referenced ZIP parts are read. [Fuzzing](security/fuzzing.md): calamine findings marked historical.
+- [Threat Model](security/threat-model.md) T6a, [Format Support](formats/format-support.md): ZIP containers read by markkit's own `archive.rs` (central directory, stored/deflate via `miniz_oxide`, ZIP64, CRC-32 check, local/central name agreement, duplicate names rejected); `zip` crate kept only as a dev/bench fixture writer.
 
 ## 2026-12-29
 

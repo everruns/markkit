@@ -32,14 +32,14 @@ pdf-cjk = ["pdf", "dep:hayro-cmap"]
 pdf-ocr = ["pdf", "dep:tempfile", "dep:hayro"]
 # Optional Rust OCR with caller-supplied, local ONNX models.
 pdf-ocr-ocrs = ["pdf-ocr", "dep:ocrs", "dep:rten"]
-docx = ["dep:zip", "dep:quick-xml"]
-pptx = ["dep:zip", "dep:quick-xml"]
-spreadsheet = ["dep:zip", "dep:quick-xml", "dep:cfb", "dep:encoding_rs"]
+docx = ["dep:miniz_oxide", "dep:quick-xml"]
+pptx = ["dep:miniz_oxide", "dep:quick-xml"]
+spreadsheet = ["dep:miniz_oxide", "dep:quick-xml", "dep:cfb", "dep:encoding_rs"]
 markdown = ["dep:pulldown-cmark"]
 # Decoded provider bodies need neither MIME parsing nor its toolchain requirements.
 email-body = []
 email = ["email-body", "dep:mail-parser"]
-odt = ["dep:zip", "dep:quick-xml"]
+odt = ["dep:miniz_oxide", "dep:quick-xml"]
 # DocLang XML (`.dclg`), the LF AI & Data document markup.
 doclang = ["dep:quick-xml"]
 # Rich Text Format (`.rtf`).
@@ -48,7 +48,7 @@ rtf = ["dep:encoding_rs"]
 ppt = ["dep:cfb"]
 # Legacy Word 97-2003 (`.doc`), text first.
 doc = ["dep:cfb", "dep:encoding_rs"]
-epub = ["html", "dep:zip", "dep:quick-xml"]
+epub = ["html", "dep:miniz_oxide", "dep:quick-xml"]
 # Opt-in: the default build has no network stack (no reqwest/hyper/TLS).
 http_client = ["dep:reqwest", "dep:tokio", "tokio/net"]
 logging = ["dep:tracing"]
@@ -83,15 +83,15 @@ ego-tree = { workspace = true, optional = true }
 html5ever = { workspace = true, optional = true }
 url = { workspace = true, optional = true }
 
-# Office documents (optional): DOCX + spreadsheets share the ZIP/XML stack
-zip = { workspace = true, optional = true }
+# Office documents (optional): ZIP containers use the in-crate reader
+# (`archive.rs`, inflate via miniz_oxide) and quick-xml
 quick-xml = { workspace = true, optional = true }
 encoding_rs = { workspace = true, optional = true }
 
 # Spreadsheet (optional)
 cfb = { workspace = true, optional = true }
 
-# PDF (optional)
+# PDF (optional); miniz_oxide also inflates ZIP entries
 hayro-syntax = { workspace = true, optional = true }
 aes = { workspace = true, optional = true }
 md-5 = { workspace = true, optional = true }

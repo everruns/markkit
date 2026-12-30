@@ -269,10 +269,17 @@ process, or smuggling content past a human reviewer.
 
 **Sub-threats and mitigations**:
 
-#### T6a: Zip bombs
-- Limits apply to bytes actually produced by the decompressor (`Read::take`), never to
-  attacker-controlled header sizes. A declared size is only a buffer capacity hint,
-  clamped to `max_archive_entry_size` and 16 MiB.
+#### T6a: Zip bombs and ZIP parsing
+- ZIP containers go through markkit's own read-only reader (`archive.rs`; the `zip` crate
+  is only a test fixture writer): central directory, stored and deflate (`miniz_oxide`)
+  entries, ZIP64 sizes. No writing, extraction to disk, encryption or legacy codecs.
+- Limits apply to bytes actually produced by the decompressor (inflate output capped at
+  the remaining entry/total budget + 1), never to attacker-controlled header sizes;
+  nothing is allocated from a declared size or count.
+- The central directory is authoritative: an entry whose local header name differs, whose
+  data runs past the input, whose CRC-32 mismatches, or that is encrypted or uses another
+  method fails when read; duplicate names fail the archive at open (no parser differential
+  over which entry wins).
 - `max_archive_entries` (10 000), `max_archive_entry_size` (64 MiB),
   `max_archive_total_size` (256 MiB) → `Error::ResourceLimit`.
 - DOCX, ODT and EPUB read only the parts they need, each through the bounded reader;

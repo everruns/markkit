@@ -51,7 +51,7 @@ schemars = "1"
 html5ever = "0.40"
 
 # Document formats
-zip = { version = "9", default-features = false, features = ["deflate"] }  # OOXML/ODF containers
+zip = { version = "9", default-features = false, features = ["deflate"] }  # Test/bench fixture writer only (runtime uses archive.rs)
 encoding_rs = "0.8"     # RTF, DOC and BIFF5 XLS code pages
 quick-xml = "0.43"      # DOCX/ODS XML parsing
 cfb = "0.17"            # OLE2 containers (XLS, DOC, PPT)
@@ -64,7 +64,7 @@ sha2 = { version = "0.11", default-features = false }
 hayro = { version = "0.10", default-features = false, features = ["embed-fonts", "embed-cmaps"] }
 ocrs = { version = "0.14.0", default-features = false, features = ["onnx"] }
 rten = { version = "0.28", default-features = false, features = ["onnx_format"] }
-miniz_oxide = "0.9"     # Bounded FlateDecode for PDF streams
+miniz_oxide = "0.9"     # Bounded inflate: PDF streams, ZIP entries
 pulldown-cmark = { version = "0.13", default-features = false }  # Markdown input; output-safety test oracle
 mail-parser = { version = "1.1", default-features = false }   # EML input (RFC 5322 / MIME)
 
