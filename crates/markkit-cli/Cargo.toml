@@ -48,6 +48,7 @@ epub = ["markkit/epub"]
 doclang = ["markkit/doclang"]
 rtf = ["markkit/rtf"]
 ppt = ["markkit/ppt"]
+doc = ["markkit/doc"]
 
 [dependencies]
 markkit = { path = "../markkit", version = "0.3.5", features = ["tool"] }

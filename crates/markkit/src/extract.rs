@@ -419,9 +419,7 @@ impl Markkit {
             Format::Doclang => self.parse_doclang(bytes, budget),
             Format::Rtf => self.parse_rtf(bytes, budget),
             Format::Epub => self.parse_epub(bytes, budget),
-            Format::Doc => Err(Error::UnsupportedFormat(
-                "legacy Word 97-2003 (.doc) documents are not supported".into(),
-            )),
+            Format::Doc => self.parse_doc(bytes, budget),
             Format::Pptx => self.parse_pptx(bytes, budget),
             Format::Ppt => self.parse_ppt(bytes, budget),
             other => Err(Error::UnsupportedFormat(match hint.content_type {
@@ -678,6 +676,28 @@ impl Markkit {
     fn parse_pptx(&self, _bytes: &[u8], _budget: &Budget) -> crate::Result<ParsedDocument> {
         Err(Error::UnsupportedFormat(
             "PPTX support requires the 'pptx' feature".to_string(),
+        ))
+    }
+
+    #[cfg(feature = "doc")]
+    fn parse_doc(&self, bytes: &[u8], budget: &Budget) -> crate::Result<ParsedDocument> {
+        let out = guarded("DOC", Error::DocExtract, || {
+            crate::doc::parse(bytes, &self.config, budget)
+        })?;
+        let mut doc = out.doc;
+        self.config.transforms.apply(&mut doc)?;
+        let mut p = ParsedDocument::new(doc, Format::Doc);
+        p.title = out.title;
+        p.warnings = out.warnings;
+        p.stats.paragraphs = Some(out.paragraphs);
+        p.stats.tables = Some(out.tables);
+        Ok(p)
+    }
+
+    #[cfg(not(feature = "doc"))]
+    fn parse_doc(&self, _bytes: &[u8], _budget: &Budget) -> crate::Result<ParsedDocument> {
+        Err(Error::UnsupportedFormat(
+            "legacy Word (.doc) support requires the 'doc' feature".to_string(),
         ))
     }
 

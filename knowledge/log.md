@@ -2,6 +2,7 @@
 
 ## 2026-12-30
 
+- [Format Support](formats/format-support.md): legacy DOC input (`doc` feature, in `all_formats`): own piece-table reader on `cfb` (`doc.rs`) with PAPX/CHPX FKPs and stylesheet; RTF/DOC share `richtext.rs`. [Threat Model](security/threat-model.md) T13 and S18; [Security Model](security/security-model.md) TM-DOC; [Fuzzing](security/fuzzing.md) `doc_bin` target; [Testing](operations/testing.md) lists `doc_integration.rs`.
 - [Format Support](formats/format-support.md): legacy PPT input (`ppt` feature, in `all_formats`): own record reader on `cfb` (`ppt.rs`), edit chain → persist directory → slide list, text boxes, notes, hidden slides; shared OLE helpers moved to `ole.rs`. [Threat Model](security/threat-model.md) T12 and S18; [Security Model](security/security-model.md) TM-PPT; [Fuzzing](security/fuzzing.md) `ppt_bin` target; [Testing](operations/testing.md) lists `ppt_integration.rs`. DOC reader planned (Tier 3).
 - [Format Support](formats/format-support.md): RTF input (`rtf` feature, in `all_formats`): own tokenizer, code pages via `encoding_rs`, headings/lists/tables/links/emphasis, title from `\info`. [Threat Model](security/threat-model.md) T11 and S18; [Security Model](security/security-model.md) TM-RTF; [Fuzzing](security/fuzzing.md) `rtf` target; [Testing](operations/testing.md) lists `rtf_integration.rs`.
 - [Format Support](formats/format-support.md): DOCX/PPTX Office Math (`m:oMath`, `m:oMathPara`, PPTX `a14:m`) → TeX `Math`/`MathBlock` (`omml.rs`). [Threat Model](security/threat-model.md) T6f: 64 KiB TeX cap per equation.

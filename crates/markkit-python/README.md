@@ -69,7 +69,7 @@ extension of `file_name`, then magic bytes, and returns a dict:
 |---|---|---|
 | `markdown` | `str` | The Markdown |
 | `title` | `str \| None` | Title when the source declares one |
-| `format` | `str` | `html`, `pdf`, `docx`, `pptx`, `xlsx`, `xlsb`, `xls`, `ods`, `odt`, `epub`, `doclang`, `rtf`, `ppt`, `eml`, `ipynb`, `csv`, `tsv`, `markdown`, `text` |
+| `format` | `str` | `html`, `pdf`, `docx`, `pptx`, `xlsx`, `xlsb`, `xls`, `ods`, `odt`, `epub`, `doclang`, `rtf`, `ppt`, `doc`, `eml`, `ipynb`, `csv`, `tsv`, `markdown`, `text` |
 | `warnings` | `list[dict]` | `{"code": "truncated_sheet", "detail": "..."}`; match on `code` |
 | `stats` | `dict` | `pages`, `sheets`, `rows`, `paragraphs`, `tables`, ... (`None` when not applicable) |
 | `metadata` | `dict` | HTML `description`, `author`, `published`, `language`, `canonical_url`, `site_name`, `image` |

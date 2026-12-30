@@ -22,6 +22,7 @@ tags:
 | `crates/markkit/tests/html_proptest.rs` | Property tests: no panic, no script/style, determinism, limits |
 | `crates/markkit/tests/docx_integration.rs`, `odt_integration.rs`, `epub_integration.rs`, `spreadsheet_integration.rs` | Office and e-book mapping (ODT/EPUB security tests included) |
 | `crates/markkit/tests/text_integration.rs`, `csv_integration.rs`, `notebook_integration.rs`, `email_integration.rs` | Plain text, Markdown, CSV/TSV, notebook and email mapping, T7 security tests |
+| `crates/markkit/tests/doc_integration.rs` | DOC paragraphs, headings, lists, tables, links, emphasis, code pages, hidden text, T13 security tests |
 | `crates/markkit/tests/ppt_integration.rs` | PPT slides, titles, bullets, text boxes, notes, hidden slides, fallback, T12 security tests |
 | `crates/markkit/tests/rtf_integration.rs` | RTF mapping (formatting, code pages, `\u`, headings, lists, tables, links), T11 security tests |
 | `crates/markkit/tests/doclang_integration.rs` | DocLang mapping (whitespace, OTSL tables, lists, tracks, threads, provenance), T10 security tests |

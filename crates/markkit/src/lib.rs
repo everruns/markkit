@@ -117,6 +117,7 @@
 //! | `pdf-ocr-ocrs` | | Rust OCR backend with caller-supplied local ONNX models |
 //! | `docx` | | Word `.docx` |
 //! | `pptx` | | PowerPoint `.pptx`, one section per slide |
+//! | `doc` | | Legacy Word 97-2003 `.doc`: paragraphs, headings, lists, tables, links, emphasis |
 //! | `ppt` | | Legacy PowerPoint 97-2003 `.ppt`: slide titles, text, notes |
 //! | `spreadsheet` | | XLSX/XLSM, XLSB, XLS, ODS, one table per sheet |
 //! | `odt` | | OpenDocument text |
@@ -165,6 +166,8 @@
 mod archive;
 pub mod config;
 mod csv;
+#[cfg(feature = "doc")]
+mod doc;
 #[cfg(feature = "doclang")]
 mod doclang;
 #[cfg(feature = "docx")]
@@ -190,7 +193,7 @@ mod markdown;
 mod notebook;
 #[cfg(feature = "odt")]
 mod odt;
-#[cfg(any(feature = "spreadsheet", feature = "ppt"))]
+#[cfg(any(feature = "spreadsheet", feature = "ppt", feature = "doc"))]
 mod ole;
 #[cfg(any(feature = "docx", feature = "pptx"))]
 mod omml;
@@ -204,6 +207,8 @@ mod ppt;
 mod pptx;
 pub mod registry;
 pub mod render;
+#[cfg(any(feature = "rtf", feature = "doc"))]
+mod richtext;
 #[cfg(feature = "rtf")]
 mod rtf;
 pub mod rules;
