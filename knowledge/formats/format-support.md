@@ -152,6 +152,8 @@ is public for them.
 | `w:tbl` | GFM table, first row = header, `gridSpan` pads empty cells, nested tables flattened, pipes escaped |
 | `w:br` / `w:cr` | Hard line break (page/column breaks ignored); `w:tab` → space |
 | `w:ins`, `w:sdt`, `w:smartTag`, `w:customXml`, `w:fldSimple` | Unwrapped |
+| `m:oMath` (OMML equation) | Inline math `` $`tex`$ ``; structural OMML → LaTeX (fractions, scripts, radicals, n-ary, delimiters, functions, accents, matrices, `eqArr`), symbols mapped to TeX commands |
+| Paragraph holding only `m:oMathPara` equations | One ` ```math ` block per equation |
 | `w:del`, `w:instrText`, drawings/text boxes, comments, headers/footers, footnotes | Skipped |
 | Runs with direct `w:vanish` (hidden text) | Skipped with `hidden_content_skipped` unless `include_hidden_content(true)` |
 
@@ -175,6 +177,7 @@ trees intern element names and attribute values per part.
 | `a:br` | Hard line break |
 | `a:tbl` in a graphic frame | GFM table, first row = header, `gridSpan`/`rowSpan` kept, `hMerge`/`vMerge` continuation cells dropped |
 | `p:grpSp`, `mc:AlternateContent` | Walked in document order (first branch) |
+| `a14:m` equation in a paragraph's `mc:AlternateContent` | OMML → LaTeX as in DOCX (inline, or ` ```math ` for `m:oMathPara`); the `mc:Fallback` picture/text is used only when the choice holds no equation |
 | Notes slide body placeholder | `### Notes` section after the slide |
 | `p:sld@show="0"` | Skipped with `hidden_slide_skipped` unless `include_hidden_content(true)` |
 | Pictures, charts, SmartArt, media, comments, masters/layouts | Skipped |

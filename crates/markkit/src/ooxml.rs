@@ -98,14 +98,58 @@ pub(crate) enum Seg<'e> {
     Break {
         link: Option<Rc<str>>,
     },
+    /// Equation (TeX source), converted from OMML by [`crate::math`].
+    Math {
+        tex: String,
+        link: Option<Rc<str>>,
+    },
 }
 
 impl Seg<'_> {
     pub(crate) fn link(&self) -> Option<&Rc<str>> {
         match self {
-            Seg::Text { link, .. } | Seg::Break { link } => link.as_ref(),
+            Seg::Text { link, .. } | Seg::Break { link } | Seg::Math { link, .. } => link.as_ref(),
         }
     }
+}
+
+/// Inline segments for an `m:oMath` / `m:oMathPara` element: one equation
+/// each (`oMathPara` holds several). Empty equations are dropped.
+pub(crate) fn math_segs<'e>(el: &Element, link: Option<&Rc<str>>, segs: &mut Vec<Seg<'e>>) {
+    let maths: Vec<&Element> = if el.name == "oMathPara" {
+        el.elements().filter(|e| e.name == "oMath").collect()
+    } else {
+        vec![el]
+    };
+    for m in maths {
+        let tex = crate::math::omml_to_tex(m);
+        if !tex.is_empty() {
+            segs.push(Seg::Math {
+                tex,
+                link: link.cloned(),
+            });
+        }
+    }
+}
+
+/// Paragraph whose only content is display equations (it holds an
+/// `m:oMathPara`): those become [`Node::MathBlock`]s. `None` keeps the
+/// paragraph inline.
+pub(crate) fn display_math(p: &Element, content: &[Node]) -> Option<Vec<Node>> {
+    p.find("oMathPara")?;
+    let mut blocks = Vec::new();
+    for n in content {
+        match n {
+            Node::Math { tex } => blocks.push(Node::MathBlock {
+                tex: tex.clone(),
+                source: None,
+            }),
+            Node::Text(t) if t.trim().is_empty() => {}
+            Node::LineBreak => {}
+            _ => return None,
+        }
+    }
+    (!blocks.is_empty()).then_some(blocks)
 }
 
 /// Merge segments and turn them into IR inline nodes.
@@ -162,6 +206,7 @@ pub(crate) fn build_inline(segs: Vec<Seg<'_>>) -> Vec<Node> {
 fn format_seg(seg: Seg<'_>, out: &mut Vec<Node>) {
     let (text, fmt) = match seg {
         Seg::Break { .. } => return out.push(Node::LineBreak),
+        Seg::Math { tex, .. } => return out.push(Node::Math { tex }),
         Seg::Text { text, fmt, .. } => (text, fmt),
     };
     let core = text.trim();

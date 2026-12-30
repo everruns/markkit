@@ -394,3 +394,48 @@ fn transforms_apply_to_docx() {
         .unwrap();
     assert_eq!(out.markdown, "# Deep\n");
 }
+
+const M_NS: &str = r#"xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math""#;
+
+fn omml_frac(num: &str, den: &str) -> String {
+    format!(
+        "<m:f><m:num><m:r><m:t>{num}</m:t></m:r></m:num><m:den><m:r><m:t>{den}</m:t></m:r></m:den></m:f>"
+    )
+}
+
+#[test]
+fn inline_equation_becomes_tex() {
+    let body = format!(
+        "<w:p {M_NS}><w:r><w:t xml:space=\"preserve\">Half is </w:t></w:r><m:oMath>{}</m:oMath><w:r><w:t>.</w:t></w:r></w:p>",
+        omml_frac("1", "2")
+    );
+    assert_eq!(md(&body), "Half is $`\\frac{1}{2}`$.\n");
+}
+
+#[test]
+fn display_equation_becomes_math_block() {
+    let body = format!(
+        "{}<w:p {M_NS}><m:oMathPara><m:oMath><m:r><m:t>E=m</m:t></m:r><m:sSup><m:e><m:r><m:t>c</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath></m:oMathPara></w:p>{}",
+        para("Before"),
+        para("After")
+    );
+    assert_eq!(md(&body), "Before\n\n```math\nE=m{c}^{2}\n```\n\nAfter\n");
+}
+
+#[test]
+fn equation_text_cannot_inject_tex_or_markdown() {
+    // Run text is escaped: `$` cannot close the math span and `\` cannot
+    // start a TeX command.
+    let body = format!(
+        "<w:p {M_NS}><m:oMath><m:r><m:t>$x$ \\href{{javascript:alert(1)}}{{y}}</m:t></m:r></m:oMath></w:p>"
+    );
+    let out = md(&body);
+    assert!(!out.contains("\\href"), "{out}");
+    assert!(out.contains("\\$x\\$"), "{out}");
+}
+
+#[test]
+fn empty_equation_is_dropped() {
+    let body = format!("<w:p {M_NS}><m:oMath/></w:p>{}", para("Text"));
+    assert_eq!(md(&body), "Text\n");
+}

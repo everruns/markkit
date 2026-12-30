@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Equations in Word and PowerPoint files (OMML) become LaTeX: inline as
+  `` $`...`$ `` and display equations as ` ```math ` blocks. Fractions,
+  sub/superscripts, radicals, sums and integrals, delimiters, functions,
+  accents, matrices and equation arrays are converted; Greek letters and
+  operators map to TeX commands. Previously equation text was dropped.
 - Encrypted PDFs: files using the Standard security handler (RC4 40/128-bit,
   AES-128, AES-256 R5/R6) are decrypted. Most "protected" PDFs have an empty
   user password and now open with no configuration; others take the user or

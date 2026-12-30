@@ -29,8 +29,8 @@ use crate::extract::{Warning, WarningCode};
 use crate::ir::{Document, Node, Source, TableCell};
 use crate::limits::Budget;
 use crate::ooxml::{
-    Fmt, ListEntry, Relationship, Seg, build_inline, build_list, is_blank, parse_rels, plain_text,
-    rel_target_by_type, resolve_target, split_dir, table_cell,
+    Fmt, ListEntry, Relationship, Seg, build_inline, build_list, display_math, is_blank, math_segs,
+    parse_rels, plain_text, rel_target_by_type, resolve_target, split_dir, table_cell,
 };
 use crate::xml::{self, Element, XmlError};
 
@@ -153,6 +153,8 @@ struct Para {
     level: u32,
     /// `Some(ordered)` when the paragraph renders as a list item.
     bullet: Option<(bool, Option<u64>)>,
+    /// Display equations replacing the paragraph (see [`display_math`]).
+    display: Option<Vec<Node>>,
 }
 
 struct SlideCtx<'a> {
@@ -166,9 +168,9 @@ impl SlideCtx<'_> {
         Some(rel.target.replace(' ', "%20"))
     }
 
-    fn paragraph(&self, p: &Element, default_bullet: bool) -> Para {
-        let mut segs = Vec::new();
-        for c in p.elements() {
+    /// Inline segments of a paragraph (or an `mc:AlternateContent` branch).
+    fn segs<'e>(&self, el: &'e Element, segs: &mut Vec<Seg<'e>>) {
+        for c in el.elements() {
             match c.name.as_str() {
                 "r" | "fld" => {
                     let rpr = c.child("rPr");
@@ -181,9 +183,37 @@ impl SlideCtx<'_> {
                     }
                 }
                 "br" => segs.push(Seg::Break { link: None }),
+                // Equations: `mc:Choice Requires="a14"` holds `a14:m` with
+                // OMML; the `mc:Fallback` holds a picture or plain runs.
+                "AlternateContent" => {
+                    let math = c
+                        .elements()
+                        .filter(|e| e.name == "Choice")
+                        .find_map(|ch| ch.elements().find(|e| e.name == "m"));
+                    match math {
+                        Some(m) => {
+                            for eq in m
+                                .elements()
+                                .filter(|e| e.name == "oMath" || e.name == "oMathPara")
+                            {
+                                math_segs(eq, None, segs);
+                            }
+                        }
+                        None => {
+                            if let Some(fb) = c.child("Fallback") {
+                                self.segs(fb, segs);
+                            }
+                        }
+                    }
+                }
                 _ => {}
             }
         }
+    }
+
+    fn paragraph(&self, p: &Element, default_bullet: bool) -> Para {
+        let mut segs = Vec::new();
+        self.segs(p, &mut segs);
         let ppr = p.child("pPr");
         let level = ppr
             .and_then(|p| p.attr("lvl"))
@@ -205,10 +235,13 @@ impl SlideCtx<'_> {
             _ if default_bullet => Some((false, None)),
             _ => None,
         };
+        let inline = build_inline(segs);
+        let display = display_math(p, &inline);
         Para {
-            inline: build_inline(segs),
+            inline,
             level,
             bullet,
+            display,
         }
     }
 
@@ -237,6 +270,11 @@ fn paras_to_blocks(paras: Vec<Para>, out: &mut Vec<Node>) {
         }
     };
     for p in paras {
+        if let Some(blocks) = p.display {
+            flush(&mut list, out);
+            out.extend(blocks);
+            continue;
+        }
         match p.bullet {
             Some((ordered, start)) => list.push(ListEntry {
                 level: p.level,

@@ -1,5 +1,9 @@
 # Markkit Knowledge Update Log
 
+## 2026-12-30
+
+- [Format Support](formats/format-support.md): DOCX and PPTX equations (OMML `m:oMath`, PPTX `a14:m` in `mc:AlternateContent`) convert to LaTeX inline math or ` ```math ` blocks. [Threat Model](security/threat-model.md) T6c: converter depth cap (64) and TeX escaping of run text.
+
 ## 2026-12-29
 
 - [Format Support](formats/format-support.md): PDF `/URI` link annotations become Markdown links (`http`/`https`/`mailto`), and outline (bookmark) titles mark matching lines on their destination page as headings at outline depth. [Threat Model](security/threat-model.md) T8e and [Security Model](security/security-model.md): actions never executed, scheme allowlist, bounded cycle-safe outline/name-tree walks.

@@ -250,3 +250,18 @@ fn sources_record_slide_number() {
         .unwrap();
     assert!(p.document.nodes.iter().all(|n| n.source().is_none()));
 }
+
+#[test]
+fn equations_use_omml_not_fallback() {
+    let math = r#"<a:p><a:r><a:t xml:space="preserve">Area </a:t></a:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><mc:Choice Requires="a14"><a14:m><m:oMath><m:r><m:t>π</m:t></m:r><m:sSup><m:e><m:r><m:t>r</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath></a14:m></mc:Choice><mc:Fallback><a:r><a:t>FALLBACK</a:t></a:r></mc:Fallback></mc:AlternateContent></a:p>"#;
+    let display = r#"<a:p><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><mc:Choice Requires="a14"><a14:m><m:oMathPara><m:oMath><m:r><m:t>a+b</m:t></m:r></m:oMath></m:oMathPara></a14:m></mc:Choice><mc:Fallback/></mc:AlternateContent></a:p>"#;
+    let no_math = r#"<a:p><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice Requires="x"><x:foo xmlns:x="urn:x"/></mc:Choice><mc:Fallback><a:r><a:t>fallback text</a:t></a:r></mc:Fallback></mc:AlternateContent></a:p>"#;
+    let e = extract(&pptx(&[PSlide::new(p_shape(
+        None,
+        &format!("{math}{display}{no_math}"),
+    ))]));
+    assert_eq!(
+        e.markdown,
+        "## Slide 1\n\nArea $`\\pi{r}^{2}`$\n\n```math\na+b\n```\n\nfallback text\n"
+    );
+}

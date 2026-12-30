@@ -318,6 +318,11 @@ process, or smuggling content past a human reviewer.
   never expanded. Each slide reference re-reads its part through the same guard, so a
   presentation listing one slide thousands of times is bounded by `max_archive_total_size`.
   Group shapes recurse only as deep as the XML tree (256).
+- OMML equations (DOCX, PPTX) convert to TeX by recursion over the depth-capped tree; the
+  converter stops at 64 structural levels (`math::MAX_MATH_DEPTH`) and keeps deeper subtrees as
+  escaped text, so stack use is fixed. Run text is escaped for TeX (`\`, `$`, `{`, `}`, ...), so
+  document text cannot form TeX commands; the TeX itself renders only inside a code span or
+  ` ```math ` fence (S17).
 - XLS `SummaryInformation` title parsing is bounds-checked (1 MiB stream cap, checked
   offsets, 1024-property cap); failures yield no title, never an error.
 

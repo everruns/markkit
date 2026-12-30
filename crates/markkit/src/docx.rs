@@ -15,6 +15,8 @@
 //!   `bullet`/`none` → unordered, anything else → ordered.
 //! - Tables: first row is the header; `gridSpan` pads empty cells; nested tables
 //!   are flattened into the cell text; pipes are escaped.
+//! - Equations: OMML `m:oMath` → inline TeX, paragraphs of `m:oMathPara` →
+//!   `MathBlock`s (`crate::math`).
 //! - Skipped: deleted text, field instructions, drawings/text boxes, comments,
 //!   headers/footers, footnotes. Macros (`vbaProject.bin`) are never read.
 
@@ -28,8 +30,8 @@ use crate::error::Error;
 use crate::ir::{Document, Node, Source, TableCell};
 use crate::limits::{Budget, LimitExceeded};
 use crate::ooxml::{
-    Fmt, ListEntry, Relationship, Seg, build_inline, build_list, is_blank, parse_rels, plain_text,
-    rel_target_by_type, resolve_target, split_dir, table_cell,
+    Fmt, ListEntry, Relationship, Seg, build_inline, build_list, display_math, is_blank, math_segs,
+    parse_rels, plain_text, rel_target_by_type, resolve_target, split_dir, table_cell,
 };
 use crate::xml::{self, Element, XmlError};
 
@@ -345,6 +347,7 @@ impl Ctx<'_> {
                 "ins" | "moveTo" | "smartTag" | "customXml" | "fldSimple" | "dir" | "bdo" => {
                     self.collect_segs(child, link, segs)
                 }
+                "oMath" | "oMathPara" => math_segs(child, link, segs),
                 _ => {}
             }
         }
@@ -469,6 +472,13 @@ impl Ctx<'_> {
             return;
         }
         body.paragraphs += 1;
+        if let Some(blocks) = display_math(p, &content) {
+            body.flush_list();
+            for b in blocks {
+                body.push(b, index);
+            }
+            return;
+        }
 
         let heading = style
             .and_then(|s| self.styles.heading_level(s))
