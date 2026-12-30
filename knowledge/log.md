@@ -11,6 +11,7 @@
 - [Format Support](formats/format-support.md): ODT formula objects (embedded or inline MathML) → TeX `Math`/`MathBlock` (`mathml.rs`, shares `omml.rs` character tables). [Threat Model](security/threat-model.md) T6f: package-relative object hrefs, 1024-object cap, 64-level recursion cap.
 - [Format Support](formats/format-support.md): ODP/OTP input through the ODT reader (`odt` feature): slides, titles, lists, text boxes, shapes, groups, tables, notes, hidden slides; `Format::Odp`, `Error::OdpExtract`. [Threat Model](security/threat-model.md) T6; [Fuzzing](security/fuzzing.md) `odp_xml` target; [Testing](operations/testing.md) lists `odp_integration.rs`.
 - [Format Support](formats/format-support.md): PPTX, ODP and ODT drop zero-width spaces (U+200B) and U+FEFF from text; PowerPoint leaves them at paragraph ends and they broke table-cell matching.
+- [Evaluation Harness](operations/eval.md): `just eval-anydoc` compares Markkit with firecrawl/anydoc 0.2.5 on AgentDocBench plus LibreOffice re-saves (DOC/RTF/ODT/PPT/ODP/XLS/ODS); first results recorded.
 
 ## 2026-12-29
 

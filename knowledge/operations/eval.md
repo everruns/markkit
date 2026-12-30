@@ -402,6 +402,27 @@ its own attribution in `CORPUS-NOTICE`. These are development tools only, with n
 new dependency in the published library. Keep internal structural and security
 tests: public sparse checks do not replace exact Markdown expectations.
 
+## anydoc comparison
+
+`just eval-anydoc` runs `scripts/compare_anydoc.py` in the public scorer venv (prepare the PR
+scope first). It builds the release `mk` and firecrawl/anydoc 0.2.5 from crates.io
+(`cargo install --example convert`, pinned version, built from source), then converts every
+AgentDocBench document with both: one untimed warm-up, median of three fresh processes
+(spawn included for both), identical output required. The unchanged AgentDocBench scorer
+grades both. A second corpus re-saves the DOCX/PPTX/XLSX documents with LibreOffice as DOC,
+RTF, ODT, PPT, ODP, XLS and ODS and scores them against the same truth (needs `soffice`).
+anydoc has no HTML reader; HTML is reported, not averaged. A failed conversion scores 0 and
+is listed; per-format means are also given over documents both tools converted.
+
+Recorded run: [anydoc results, 2026-12-30](../../crates/markkit-eval/results/anydoc-2026-12-30.md).
+Office formats are level (DOC/RTF/ODT/DOCX ≈ 0.999 both). Markkit leads on XLS/XLSX/ODS
+(1.000 vs 0.967) and on PDFs overall (0.738 vs 0.617), because anydoc rejects a whole PDF when
+any page needs OCR (7 of 23). On the 16 PDFs both convert, anydoc scores 0.887 vs 0.858: its
+table detection wins on report/financial/form tables. PPTX/ODP are level since zero-width
+spaces are dropped (0.995/0.992 vs 0.987/0.992; before, U+200B stuck to table cells: 0.95).
+Neither reads PPT tables. Markkit is faster on PDF (35 vs 58 ms median). Development
+comparison only; no CI gate.
+
 ## Planned evals
 
 - **`markkit_judge`**: LLM-as-judge grading each page's markdown against its
