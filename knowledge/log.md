@@ -1,5 +1,9 @@
 # Markkit Knowledge Update Log
 
+## 2026-12-30
+
+- [Release Process](operations/release-process.md): CLI command is `mk` (plus `markkit`, same program); `cli-binaries.yml` builds macOS/Linux binaries on each release and pushes the `markkit` formula to everruns/homebrew-tap (`conflicts_with "mk"` for homebrew-core's unrelated `mk`; tap PAT in the tag-gated `homebrew-tap` environment). [Testing](operations/testing.md) lists `test_homebrew_formula.py`; [Architecture](foundations/architecture.md) and [MCP Server](integrations/mcp-server.md) use `mk`.
+
 ## 2026-12-29
 
 - [Format Support](formats/format-support.md): PDF `/URI` link annotations become Markdown links (`http`/`https`/`mailto`), and outline (bookmark) titles mark matching lines on their destination page as headings at outline depth. [Threat Model](security/threat-model.md) T8e and [Security Model](security/security-model.md): actions never executed, scheme allowlist, bounded cycle-safe outline/name-tree walks.

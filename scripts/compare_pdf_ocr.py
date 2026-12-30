@@ -117,7 +117,7 @@ def main():
     (args.out / 'summary.json').unlink(missing_ok=True)
     subprocess.run(['cargo','build','--locked','--release','-p','markkit-cli','--features','pdf-ocr-ocrs'], cwd=ROOT, check=True)
     metadata = json.loads(subprocess.check_output(['cargo','metadata','--format-version','1','--no-deps'], cwd=ROOT))
-    binary = str(Path(metadata['target_directory']) / 'release/markkit')
+    binary = str(Path(metadata['target_directory']) / 'release/mk')
     pins = json.loads((ROOT / 'scripts/ocr_models.json').read_text())
     for model in pins['models']:
         path = args.models / model['name']

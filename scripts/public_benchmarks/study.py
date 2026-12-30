@@ -157,6 +157,6 @@ def build_study(manifest_path, binary, provenance):
 
 if __name__ == "__main__":
     manifest = Path(os.environ.get("MARKKIT_PUBLIC_MANIFEST", CACHE / "manifest-pr.json")).resolve()
-    binary = Path(os.environ.get("MARKKIT_BIN", REPO / "target/release/markkit")).resolve()
+    binary = Path(os.environ.get("MARKKIT_BIN", REPO / "target/release/mk")).resolve()
     provenance = json.loads(os.environ.get("MARKKIT_PUBLIC_PROVENANCE", "{}"))
     build_study(manifest, binary, provenance).serve()

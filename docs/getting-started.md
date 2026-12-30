@@ -164,7 +164,7 @@ Other errors: `Error::UnsupportedFormat` (legacy `.doc`/`.ppt`, PDF
 certificate encryption, disabled feature), `Error::PdfPassword` (encrypted PDF
 needs `pdf_password`), per-format parse errors (`Error::DocxExtract`, ...),
 `Error::UrlBlocked` and `Error::Http`. The same limits are CLI flags
-(`markkit extract --help`), `markkit.Limits(...)` in Python, and flat option
+(`mk extract --help`), `markkit.Limits(...)` in Python, and flat option
 keys in Node.js and WASM. Runnable: `cargo run -p markkit --example limits`.
 
 ## 8. IR, provenance and transforms

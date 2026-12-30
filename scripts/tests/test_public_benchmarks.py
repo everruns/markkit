@@ -122,7 +122,7 @@ class PublicBenchmarksTest(unittest.TestCase):
             cache.mkdir()
             output.mkdir()
             (root / "release").mkdir()
-            (root / "release/markkit").write_bytes(b"mock executable")
+            (root / "release/mk").write_bytes(b"mock executable")
             (cache / "manifest-pr.json").write_text("{}")
             (output / "mira.json").write_text("stale success")
             (output / "summary.json").write_text('{"quality": 1}')

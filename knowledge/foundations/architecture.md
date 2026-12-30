@@ -61,7 +61,7 @@ are trusted embedder code; the first error aborts and is returned as is
 ### Embeddable CLI
 
 The CLI is a library: `markkit_cli::run(args, &impl CliHost) -> i32`. The
-`markkit` binary is a thin wrapper with `NativeHost`; bashkit's `markkit`
+`mk` and `markkit` binaries (same program) are thin wrappers with `NativeHost`; bashkit's `markkit`
 builtin calls the same `run`, so flags, help, version, errors, output and exit
 codes are one implementation.
 

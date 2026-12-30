@@ -51,7 +51,7 @@ the latest minor line, published in sync to crates.io, PyPI and npm.
 ## Scope
 
 - `markkit` crate (crates.io)
-- `markkit-cli` crate and `markkit` command-line tool
+- `markkit-cli` crate and `mk` command-line tool (Homebrew `everruns/tap/markkit`)
 - `markkit` Python package (PyPI)
 - `@everruns/markkit` Node.js package and `@everruns/markkit-wasm` WebAssembly
   package (npm)

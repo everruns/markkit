@@ -33,12 +33,14 @@ Releases are agent-driven; CI creates the tag, GitHub Release and crates.io uplo
    - creates tag `v0.X.Y` (or verifies an existing one points at the same commit);
    - creates the GitHub Release from the CHANGELOG section;
    - dispatches `publish.yml`, `publish-python.yml`, `publish-js.yml` and
-     `publish-wasm.yml` on the tag (the last three with `dry_run=false`).
+     `publish-wasm.yml` on the tag (the last three with `dry_run=false`), and
+     `cli-binaries.yml` with `tag=v0.X.Y`.
 4. `publish.yml` runs from the tag, dry-runs then uploads `markkit` then `markkit-cli`,
    skipping any crate already published at that version.
 5. Confirm every registry shows the new version: crates.io (`markkit`,
    `markkit-cli`), PyPI (`markkit`), npm (`@everruns/markkit`,
-   `@everruns/markkit-wasm`). Registries ship in sync; a release is not done
+   `@everruns/markkit-wasm`), Homebrew (`everruns/tap/markkit` formula
+   version in everruns/homebrew-tap). Registries ship in sync; a release is not done
    while one lags. Re-run a failed publisher from the same tag.
 
 Manual fallback: run the **Release** workflow from `main` (workflow_dispatch); it reads the
@@ -54,6 +56,29 @@ version from `Cargo.toml`. A single publisher can be re-run by dispatching
 | Python wheel | `maturin build` | PyPI |
 | npm package | `napi build` | npm (`@everruns/markkit`, OIDC) |
 | npm WASM package | `wasm-bindgen` | npm (`@everruns/markkit-wasm`, OIDC) |
+| CLI binaries (`mk`, `markkit`) | `cargo build --release` | GitHub Release `markkit-<target>.tar.gz` + Homebrew tap |
+
+### cli-binaries.yml
+
+Same shape as everruns/bashkit. Validates the tag (shape, `Cargo.toml` version,
+reachable from `main`), builds `markkit-cli --bins` with default features for
+`aarch64-apple-darwin`, `x86_64-apple-darwin` and `x86_64-unknown-linux-gnu`,
+uploads `markkit-<target>.tar.gz` (`mk`, `markkit`, `LICENSE`, `NOTICE`) and its
+`.sha256` to the Release, then renders `Formula/markkit.rb` with
+`scripts/homebrew_formula.py` and pushes it to `everruns/homebrew-tap` `main`.
+
+- Command naming: `mk` is the primary command, `markkit` the same program under
+  the product name. Formula, crate and docs stay `markkit`; `--version` prints
+  `markkit X.Y.Z`. The formula declares `conflicts_with "mk"` because
+  homebrew-core's unrelated `mk` (a build/test runner) installs `bin/mk`.
+- Tap credential: `HOMEBREW_TAP_GITHUB_TOKEN`, a fine-grained PAT (homebrew-tap
+  only, Contents read/write), is a secret of the `homebrew-tap` GitHub
+  environment, whose deployment policy admits `v*` tags only. Only the push step
+  reads it, via `GIT_ASKPASS`. `scripts/tests/test_homebrew_formula.py` pins this.
+- The formula generator validates tag, repository and 64-hex checksums with full
+  matches, so release metadata cannot inject Ruby into a formula users run.
+- Re-run: dispatch `cli-binaries.yml` on the `vX.Y.Z` tag with `tag=vX.Y.Z`;
+  uploads use `--clobber` and an unchanged formula is not committed.
 
 ## Native package scope and verification
 

@@ -122,7 +122,7 @@ def main():
     # label an arbitrary/debug executable as a release benchmark.
     subprocess.run(["cargo", "build", "--locked", "--release", "-p", "markkit-cli"], cwd=REPO, check=True)
     metadata = json.loads(subprocess.check_output(["cargo", "metadata", "--format-version", "1", "--no-deps"], cwd=REPO))
-    binary = Path(metadata["target_directory"]) / "release/markkit"
+    binary = Path(metadata["target_directory"]) / "release/mk"
     mira_version = subprocess.check_output([args.mira, "--version"], text=True).strip()
     if mira_version != "mira 0.5.0":
         raise ValueError("use the pinned Mira 0.5.0 host (install_mira.py)")

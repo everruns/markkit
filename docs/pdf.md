@@ -22,7 +22,7 @@ PDF pages are positioned glyphs, not paragraphs. Markkit rebuilds:
 | Surface | Remove repeated headers |
 |---|---|
 | Rust | `Markkit::builder().pdf_remove_repeated_headers(true)` |
-| CLI | `markkit extract --file report.pdf --remove-pdf-headers` |
+| CLI | `mk extract --file report.pdf --remove-pdf-headers` |
 | Python | `extract_document_sync(data, file_name="report.pdf", pdf_remove_repeated_headers=True)` |
 | Node.js / WASM | `{ pdfRemoveRepeatedHeaders: true }` |
 
@@ -40,7 +40,7 @@ user or owner password:
 | Surface | Password |
 |---|---|
 | Rust | `Markkit::builder().pdf_password("secret")` |
-| CLI | `markkit extract --file report.pdf --pdf-password secret` (visible in process listings) |
+| CLI | `mk extract --file report.pdf --pdf-password secret` (visible in process listings) |
 | Python | `extract_document_sync(data, file_name="report.pdf", pdf_password="secret")` |
 | Node.js / WASM | `{ pdfPassword: "secret" }` |
 
@@ -85,7 +85,7 @@ fn page_geometry(pdf_bytes: &[u8]) -> markkit::Result<()> {
 | Surface | Enable layout |
 |---|---|
 | Rust | `.pdf_layout(true)`, then `Extraction::layout` / `ParsedDocument::layout` |
-| CLI | `markkit extract --file report.pdf --json --layout` |
+| CLI | `mk extract --file report.pdf --json --layout` |
 | Python | `extract_document_sync(data, file_name="report.pdf", pdf_layout=True)["layout"]` |
 | Node.js | `extractDocumentSync(bytes, { fileName: "report.pdf" }, { pdfLayout: true }).layout` |
 | WASM | `new Markkit({ pdfLayout: true }).extractDocument(bytes, { fileName: "report.pdf" }).layout` |
@@ -123,7 +123,7 @@ Install Tesseract and the language data you need (for example
 `apt install tesseract-ocr tesseract-ocr-deu`).
 
 ```bash
-markkit extract --file scanned.pdf --ocr --ocr-language eng --timeout 300
+mk extract --file scanned.pdf --ocr --ocr-language eng --timeout 300
 ```
 
 | Surface | Enable OCR |
@@ -144,7 +144,7 @@ supply local ONNX models. Default packages keep Tesseract.
 ```bash
 python3 scripts/prepare_ocr_models.py  # fetch pinned weights, verify sizes and SHA-256
 cargo build --release -p markkit-cli --features pdf-ocr-ocrs
-target/release/markkit extract --file scanned.pdf --ocr --ocr-backend ocrs \
+target/release/mk extract --file scanned.pdf --ocr --ocr-backend ocrs \
   --ocr-detection-model target/ocr-models/text-detection.onnx \
   --ocr-recognition-model target/ocr-models/text-recognition.onnx --timeout 300
 ```

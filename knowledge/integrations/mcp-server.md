@@ -1,7 +1,7 @@
 ---
 type: Interface Contract
 title: MCP Server
-description: The markkit mcp stdio Model Context Protocol server exposing MarkkitTool, its methods, limits and error mapping.
+description: The mk mcp stdio Model Context Protocol server exposing MarkkitTool, its methods, limits and error mapping.
 tags:
   - markkit
   - tools
@@ -12,11 +12,11 @@ tags:
 # MCP Server
 
 ## Status
-Implemented as the `markkit mcp` CLI subcommand (`crates/markkit-cli/src/mcp.rs`).
+Implemented as the `mk mcp` CLI subcommand (`crates/markkit-cli/src/mcp.rs`).
 
 ## Summary
 
-`markkit mcp` serves one tool, `markkit`, over the MCP stdio transport: JSON-RPC 2.0,
+`mk mcp` serves one tool, `markkit`, over the MCP stdio transport: JSON-RPC 2.0,
 one message per line on stdin, replies on stdout, diagnostics on stderr. Everything
 about the tool (schemas, validation, output cap, localized errors, SSRF policy) comes
 from [Tool Contract](tool-contract.md); the server only frames it.
@@ -24,7 +24,7 @@ from [Tool Contract](tool-contract.md); the server only frames it.
 Client config:
 
 ```json
-{ "mcpServers": { "markkit": { "command": "markkit", "args": ["mcp"] } } }
+{ "mcpServers": { "markkit": { "command": "mk", "args": ["mcp"] } } }
 ```
 
 ## Methods

@@ -1,5 +1,5 @@
-//! Markkit CLI binary. All logic lives in the library (`markkit_cli::run`) so
-//! embedders such as bashkit expose the exact same interface.
+//! `markkit`: the long name of the `mk` command. Same program; kept so the
+//! product name works as a command too. Usage text follows argv[0].
 
 #[tokio::main]
 async fn main() {
