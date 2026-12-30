@@ -97,6 +97,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 
+- ZIP containers (DOCX, PPTX, XLSX, XLSB, ODS, ODT, ODP, EPUB) are read by
+  Markkit's own read-only reader; the `zip` crate (nine advisories in
+  2025-26, ~20 transitive crates including a compressor) is no longer a
+  runtime dependency. Entries whose local header name disagrees with the
+  central directory, CRC-32 mismatches, encrypted entries and duplicate
+  entry names are rejected. `docx` builds drop from 34 to 17 crates.
 - Spreadsheets (XLSX/XLSM, XLS, ODS) are read by Markkit's own readers;
   the calamine dependency is gone (RUSTSEC-2026-0436, RUSTSEC-2026-0628:
   panics and unbounded allocations in its XLS/XLSB/ODS readers). Every

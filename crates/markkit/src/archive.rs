@@ -1,14 +1,26 @@
-//! Bounded ZIP access shared by the DOCX, ODT, EPUB and spreadsheet parsers.
+//! Bounded, read-only ZIP access shared by the DOCX, PPTX, ODT, EPUB and
+//! spreadsheet parsers.
 //!
-//! Decision: declared sizes in ZIP headers are attacker-controlled, so limits are
-//! enforced on bytes actually produced by the decompressor (`Read::take`), never on
-//! header fields. Parsers read only the parts they reference; the total-size cap
-//! covers every part read during one extraction.
-
-use std::io::{Cursor, Read};
-
-use zip::ZipArchive;
-use zip::result::ZipError;
+//! Decisions:
+//! - Own reader (replaced the `zip` crate): Markkit only lists entries and reads
+//!   whole entries into memory, so it needs the central directory, stored and
+//!   deflate entries, and ZIP64 sizes. Inflate is `miniz_oxide`, the same engine
+//!   the PDF reader uses. Writing, extraction to disk, encryption and legacy
+//!   codecs (where the crate's 2025-26 advisories were) are not implemented.
+//! - Declared sizes are attacker-controlled: nothing is allocated from them.
+//!   Limits are enforced on bytes the decompressor actually produces
+//!   (`max_archive_entry_size` per entry, `max_archive_total_size` over every
+//!   entry read during one extraction); the entry count is checked while the
+//!   central directory is walked.
+//! - The central directory is authoritative. An entry whose local header
+//!   disagrees on its name (a parser-differential trick), whose data runs past
+//!   the input, whose CRC-32 does not match, or that is encrypted or uses an
+//!   unsupported method is an error when read. Duplicate names are rejected at
+//!   open, so no two readers can pick different entries.
+//! - Names: UTF-8 when general-purpose bit 11 is set or the bytes are valid
+//!   UTF-8, else CP437. Lookup is exact first, then ASCII case-insensitive (OPC
+//!   part names are case-insensitive).
+//! - Parsers read only the parts they reference.
 
 use crate::config::MarkkitBuilder;
 use crate::limits::{LimitExceeded, LimitKind};
@@ -21,136 +33,383 @@ pub(crate) enum ArchiveError {
     Invalid(String),
 }
 
-impl From<ZipError> for ArchiveError {
-    fn from(e: ZipError) -> Self {
-        ArchiveError::Invalid(format!("invalid ZIP container: {e}"))
-    }
+fn invalid(msg: impl std::fmt::Display) -> ArchiveError {
+    ArchiveError::Invalid(format!("invalid ZIP container: {msg}"))
+}
+
+const EOCD_SIG: u32 = 0x0605_4b50;
+const ZIP64_LOCATOR_SIG: u32 = 0x0706_4b50;
+const ZIP64_EOCD_SIG: u32 = 0x0606_4b50;
+const CENTRAL_SIG: u32 = 0x0201_4b50;
+const LOCAL_SIG: u32 = 0x0403_4b50;
+/// EOCD (22 bytes) plus the longest comment (65 535 bytes).
+const EOCD_SEARCH: usize = 22 + 0xFFFF;
+
+fn u16_at(d: &[u8], at: usize) -> Option<u16> {
+    Some(u16::from_le_bytes(
+        d.get(at..at.checked_add(2)?)?.try_into().ok()?,
+    ))
+}
+
+fn u32_at(d: &[u8], at: usize) -> Option<u32> {
+    Some(u32::from_le_bytes(
+        d.get(at..at.checked_add(4)?)?.try_into().ok()?,
+    ))
+}
+
+fn u64_at(d: &[u8], at: usize) -> Option<u64> {
+    Some(u64::from_le_bytes(
+        d.get(at..at.checked_add(8)?)?.try_into().ok()?,
+    ))
+}
+
+struct Entry {
+    name: String,
+    raw_name: (usize, usize),
+    flags: u16,
+    method: u16,
+    crc: u32,
+    compressed: u64,
+    size: u64,
+    local_offset: u64,
 }
 
 pub(crate) struct ZipGuard<'a> {
-    pub archive: ZipArchive<Cursor<&'a [u8]>>,
-    // ZIP 9 indexes raw filename bytes. Keep decoded names in archive order for
-    // case-insensitive OPC lookup, including legacy CP437 names.
-    names: Vec<String>,
+    bytes: &'a [u8],
+    entries: Vec<Entry>,
     max_entry: u64,
     max_total: u64,
     total: u64,
 }
 
+/// Locate the end of central directory: `(central dir offset, size, entries)`.
+fn find_directory(bytes: &[u8]) -> Result<(u64, u64, u64), ArchiveError> {
+    if bytes.len() < 22 {
+        return Err(invalid("too short"));
+    }
+    let start = bytes.len().saturating_sub(EOCD_SEARCH);
+    let eocd = (start..=bytes.len() - 22)
+        .rev()
+        .find(|&i| u32_at(bytes, i) == Some(EOCD_SIG))
+        .ok_or_else(|| invalid("no end of central directory"))?;
+    let read = |at: usize| u16_at(bytes, eocd + at).unwrap_or(0);
+    let read32 = |at: usize| u32_at(bytes, eocd + at).unwrap_or(0);
+    let (mut count, mut size, mut offset) = (
+        u64::from(read(10)),
+        u64::from(read32(12)),
+        u64::from(read32(16)),
+    );
+    // ZIP64: locator right before the EOCD points at the ZIP64 EOCD record.
+    if (count == 0xFFFF || size == 0xFFFF_FFFF || offset == 0xFFFF_FFFF)
+        && let Some(loc) = eocd.checked_sub(20)
+        && u32_at(bytes, loc) == Some(ZIP64_LOCATOR_SIG)
+    {
+        let at = u64_at(bytes, loc + 8)
+            .and_then(|v| usize::try_from(v).ok())
+            .filter(|&at| u32_at(bytes, at) == Some(ZIP64_EOCD_SIG))
+            .ok_or_else(|| invalid("bad ZIP64 end of central directory"))?;
+        let field =
+            |o: usize| u64_at(bytes, at + o).ok_or_else(|| invalid("truncated ZIP64 record"));
+        count = field(32)?;
+        size = field(40)?;
+        offset = field(48)?;
+    }
+    Ok((offset, size, count))
+}
+
 impl<'a> ZipGuard<'a> {
-    /// Open the archive and check the entry count.
+    /// Parse the central directory and check the entry count.
     pub fn open(bytes: &'a [u8], config: &MarkkitBuilder) -> Result<Self, ArchiveError> {
-        let archive = ZipArchive::new(Cursor::new(bytes))?;
-        if archive.len() > config.limits.max_archive_entries {
-            return Err(ArchiveError::Limit(LimitExceeded::new(
+        let max_entries = config.limits.max_archive_entries;
+        let (offset, _size, declared) = find_directory(bytes)?;
+        let too_many = |n: u64| {
+            ArchiveError::Limit(LimitExceeded::new(
                 LimitKind::MaxArchiveEntries,
-                format!(
-                    "archive has {} entries, limit is {}",
-                    archive.len(),
-                    config.limits.max_archive_entries
-                ),
-            )));
+                format!("archive has {n} entries, limit is {max_entries}"),
+            ))
+        };
+        if declared > max_entries as u64 {
+            return Err(too_many(declared));
         }
-        let names = archive
-            .file_names()
-            .map(|name| name.map(|name| name.into_owned()))
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut pos = usize::try_from(offset).map_err(|_| invalid("bad directory offset"))?;
+        let mut entries: Vec<Entry> = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        while u32_at(bytes, pos) == Some(CENTRAL_SIG) {
+            if entries.len() >= max_entries {
+                return Err(too_many(entries.len() as u64 + 1));
+            }
+            let h = |o: usize| u16_at(bytes, pos + o).ok_or_else(|| invalid("truncated directory"));
+            let w = |o: usize| u32_at(bytes, pos + o).ok_or_else(|| invalid("truncated directory"));
+            let flags = h(8)?;
+            let method = h(10)?;
+            let crc = w(16)?;
+            let mut compressed = u64::from(w(20)?);
+            let mut size = u64::from(w(24)?);
+            let name_len = usize::from(h(28)?);
+            let extra_len = usize::from(h(30)?);
+            let comment_len = usize::from(h(32)?);
+            let mut local_offset = u64::from(w(42)?);
+            let name_at = pos + 46;
+            let raw = bytes
+                .get(name_at..name_at + name_len)
+                .ok_or_else(|| invalid("truncated entry name"))?;
+            let extra = bytes
+                .get(name_at + name_len..name_at + name_len + extra_len)
+                .ok_or_else(|| invalid("truncated extra field"))?;
+            // ZIP64 extended information: only the fields saturated above, in order.
+            let mut e = 0usize;
+            while let (Some(id), Some(len)) = (u16_at(extra, e), u16_at(extra, e + 2)) {
+                let body = extra.get(e + 4..e + 4 + usize::from(len)).unwrap_or(&[]);
+                if id == 0x0001 {
+                    let mut f = 0usize;
+                    let mut take = |v: &mut u64| {
+                        if *v == 0xFFFF_FFFF
+                            && let Some(x) = u64_at(body, f)
+                        {
+                            *v = x;
+                            f += 8;
+                        }
+                    };
+                    take(&mut size);
+                    take(&mut compressed);
+                    take(&mut local_offset);
+                }
+                e += 4 + usize::from(len);
+            }
+            let name = decode_name(raw, flags & 0x0800 != 0);
+            if !seen.insert(name.clone()) {
+                return Err(invalid(format!("duplicate entry '{name}'")));
+            }
+            entries.push(Entry {
+                name,
+                raw_name: (name_at, name_len),
+                flags,
+                method,
+                crc,
+                compressed,
+                size,
+                local_offset,
+            });
+            pos = name_at + name_len + extra_len + comment_len;
+        }
+        if entries.is_empty() && declared > 0 {
+            return Err(invalid("central directory not found"));
+        }
         Ok(Self {
-            archive,
-            names,
+            bytes,
+            entries,
             max_entry: config.limits.max_archive_entry_size,
             max_total: config.limits.max_archive_total_size,
             total: 0,
         })
     }
 
-    /// Names of all entries.
+    /// Names of all entries, in central-directory order.
     #[cfg(any(feature = "spreadsheet", feature = "epub"))]
     pub fn names(&self) -> impl Iterator<Item = &str> {
-        self.names.iter().map(String::as_str)
+        self.entries.iter().map(|e| e.name.as_str())
     }
 
     /// Read one entry fully (bounded). `Ok(None)` when it does not exist.
     pub fn read(&mut self, name: &str) -> Result<Option<Vec<u8>>, ArchiveError> {
         let name = name.trim_start_matches('/');
-        let index = match self.archive.index_for_name(name) {
+        let index = match self.entries.iter().position(|e| e.name == name) {
             Some(i) => i,
-            None => {
-                // Part names are case-insensitive in OPC.
-                match self.names.iter().position(|n| n.eq_ignore_ascii_case(name)) {
-                    Some(i) => i,
-                    None => return Ok(None),
-                }
-            }
+            None => match self
+                .entries
+                .iter()
+                .position(|e| e.name.eq_ignore_ascii_case(name))
+            {
+                Some(i) => i,
+                None => return Ok(None),
+            },
         };
-        let (n, buf) = {
-            let mut entry = self.archive.by_index(index)?;
-            // The declared size is only a capacity hint (saves growth copies and
-            // slack); it is clamped, and the real limit is still `copy_capped`.
-            let hint = entry.size().min(self.max_entry).min(MAX_SIZE_HINT);
-            let mut buf = Vec::with_capacity(usize::try_from(hint).unwrap_or(0));
-            (
-                copy_capped(&mut entry, self.max_entry, name, &mut buf)?,
-                buf,
-            )
-        };
-        self.add_total(n)?;
-        Ok(Some(buf))
+        let out = self.read_index(index)?;
+        Ok(Some(out))
     }
 
-    fn add_total(&mut self, n: u64) -> Result<(), ArchiveError> {
-        self.total = self.total.saturating_add(n);
-        if self.total > self.max_total {
-            return Err(ArchiveError::Limit(LimitExceeded::new(
-                LimitKind::MaxArchiveTotalSize,
-                format!("archive decompresses to more than {} bytes", self.max_total),
-            )));
+    fn read_index(&mut self, index: usize) -> Result<Vec<u8>, ArchiveError> {
+        let e = &self.entries[index];
+        let name = e.name.as_str();
+        let bad = |what: &str| invalid(format!("entry '{name}': {what}"));
+        if e.flags & 0x0001 != 0 {
+            return Err(bad("encrypted entries are not supported"));
         }
-        Ok(())
+        let lh = usize::try_from(e.local_offset).map_err(|_| bad("bad offset"))?;
+        if u32_at(self.bytes, lh) != Some(LOCAL_SIG) {
+            return Err(bad("missing local header"));
+        }
+        let (Some(name_len), Some(extra_len)) =
+            (u16_at(self.bytes, lh + 26), u16_at(self.bytes, lh + 28))
+        else {
+            return Err(bad("truncated local header"));
+        };
+        let (cn_at, cn_len) = e.raw_name;
+        let local_name = self.bytes.get(lh + 30..lh + 30 + usize::from(name_len));
+        if local_name != self.bytes.get(cn_at..cn_at + cn_len) {
+            return Err(bad("local header name differs from the central directory"));
+        }
+        let start = lh + 30 + usize::from(name_len) + usize::from(extra_len);
+        let data = usize::try_from(e.compressed)
+            .ok()
+            .and_then(|n| self.bytes.get(start..start.checked_add(n)?))
+            .ok_or_else(|| bad("data runs past the end of the archive"))?;
+
+        // Produce at most min(entry cap, remaining total) + 1 bytes.
+        let remaining = self.max_total.saturating_sub(self.total);
+        let (cap, kind) = if self.max_entry <= remaining {
+            (self.max_entry, LimitKind::MaxArchiveEntrySize)
+        } else {
+            (remaining, LimitKind::MaxArchiveTotalSize)
+        };
+        let over = || {
+            ArchiveError::Limit(LimitExceeded::new(
+                kind,
+                match kind {
+                    LimitKind::MaxArchiveEntrySize => {
+                        format!("entry '{name}' decompresses to more than {cap} bytes")
+                    }
+                    _ => format!("archive decompresses to more than {} bytes", self.max_total),
+                },
+            ))
+        };
+        let lim = usize::try_from(cap.saturating_add(1)).unwrap_or(usize::MAX);
+        let out = match e.method {
+            0 => {
+                if data.len() > lim.saturating_sub(1) {
+                    return Err(over());
+                }
+                data.to_vec()
+            }
+            8 => {
+                use miniz_oxide::inflate::{TINFLStatus, decompress_to_vec_with_limit};
+                match decompress_to_vec_with_limit(data, lim) {
+                    Ok(v) => v,
+                    Err(err) if err.status == TINFLStatus::HasMoreOutput => return Err(over()),
+                    Err(_) => return Err(bad("corrupt deflate data")),
+                }
+            }
+            m => return Err(bad(&format!("unsupported compression method {m}"))),
+        };
+        if out.len() as u64 > cap {
+            return Err(over());
+        }
+        if crc32(&out) != e.crc {
+            return Err(bad("CRC-32 mismatch"));
+        }
+        let _ = e.size; // Declared size is informational only.
+        self.total = self.total.saturating_add(out.len() as u64);
+        Ok(out)
     }
 }
 
-/// Largest capacity reserved up front from a (lying) declared entry size.
-const MAX_SIZE_HINT: u64 = 16 * 1024 * 1024;
-
-fn copy_capped<R: Read, W: std::io::Write>(
-    reader: &mut R,
-    cap: u64,
-    name: &str,
-    out: &mut W,
-) -> Result<u64, ArchiveError> {
-    let n = std::io::copy(&mut reader.take(cap.saturating_add(1)), out)
-        .map_err(|e| ArchiveError::Invalid(format!("cannot read entry '{name}': {e}")))?;
-    if n > cap {
-        return Err(ArchiveError::Limit(LimitExceeded::new(
-            LimitKind::MaxArchiveEntrySize,
-            format!("entry '{name}' decompresses to more than {cap} bytes"),
-        )));
+/// Entry name: UTF-8 when flagged or valid, else CP437 (APPNOTE appendix D).
+fn decode_name(raw: &[u8], utf8_flag: bool) -> String {
+    if utf8_flag {
+        return String::from_utf8_lossy(raw).into_owned();
     }
-    Ok(n)
+    if let Ok(s) = std::str::from_utf8(raw) {
+        return s.to_string();
+    }
+    raw.iter()
+        .map(|&b| {
+            if b < 0x80 {
+                char::from(b)
+            } else {
+                CP437_HIGH[usize::from(b - 0x80)]
+            }
+        })
+        .collect()
+}
+
+const CP437_HIGH: [char; 128] = [
+    'Ç', 'ü', 'é', 'â', 'ä', 'à', 'å', 'ç', 'ê', 'ë', 'è', 'ï', 'î', 'ì', 'Ä', 'Å', //
+    'É', 'æ', 'Æ', 'ô', 'ö', 'ò', 'û', 'ù', 'ÿ', 'Ö', 'Ü', '¢', '£', '¥', '₧', 'ƒ', //
+    'á', 'í', 'ó', 'ú', 'ñ', 'Ñ', 'ª', 'º', '¿', '⌐', '¬', '½', '¼', '¡', '«', '»', //
+    '░', '▒', '▓', '│', '┤', '╡', '╢', '╖', '╕', '╣', '║', '╗', '╝', '╜', '╛', '┐', //
+    '└', '┴', '┬', '├', '─', '┼', '╞', '╟', '╚', '╔', '╩', '╦', '╠', '═', '╬', '╧', //
+    '╨', '╤', '╥', '╙', '╘', '╒', '╓', '╫', '╪', '┘', '┌', '█', '▄', '▌', '▐', '▀', //
+    'α', 'ß', 'Γ', 'π', 'Σ', 'σ', 'µ', 'τ', 'Φ', 'Θ', 'Ω', 'δ', '∞', 'φ', 'ε', '∩', //
+    '≡', '±', '≥', '≤', '⌠', '⌡', '÷', '≈', '°', '∙', '·', '√', 'ⁿ', '²', '■', '\u{a0}',
+];
+
+/// CRC-32 (IEEE 802.3, reflected), table-driven.
+fn crc32(data: &[u8]) -> u32 {
+    static TABLE: std::sync::OnceLock<[u32; 256]> = std::sync::OnceLock::new();
+    let table = TABLE.get_or_init(|| {
+        let mut t = [0u32; 256];
+        for (i, slot) in t.iter_mut().enumerate() {
+            let mut c = i as u32;
+            for _ in 0..8 {
+                c = if c & 1 != 0 {
+                    0xEDB8_8320 ^ (c >> 1)
+                } else {
+                    c >> 1
+                };
+            }
+            *slot = c;
+        }
+        t
+    });
+    !data.iter().fold(!0u32, |c, &b| {
+        table[((c ^ u32::from(b)) & 0xFF) as usize] ^ (c >> 8)
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
+    use std::io::{Cursor, Write};
     use zip::write::SimpleFileOptions;
 
-    fn zip_with_name(name: &str) -> Vec<u8> {
-        let mut writer = zip::ZipWriter::new(Cursor::new(Vec::new()));
-        writer
-            .start_file(name, SimpleFileOptions::default())
+    fn zip_of(entries: &[(&str, &[u8])], method: zip::CompressionMethod) -> Vec<u8> {
+        let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        for (name, data) in entries {
+            w.start_file(
+                *name,
+                SimpleFileOptions::default().compression_method(method),
+            )
             .unwrap();
-        writer.write_all(b"content").unwrap();
-        writer.finish().unwrap().into_inner()
+            w.write_all(data).unwrap();
+        }
+        w.finish().unwrap().into_inner()
+    }
+
+    fn zip_with_name(name: &str) -> Vec<u8> {
+        zip_of(&[(name, b"content")], zip::CompressionMethod::Deflated)
+    }
+
+    fn guard(bytes: &[u8]) -> Result<ZipGuard<'_>, ArchiveError> {
+        ZipGuard::open(bytes, &MarkkitBuilder::default())
+    }
+
+    #[test]
+    fn crc32_known_value() {
+        assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
+        assert_eq!(crc32(b""), 0);
+    }
+
+    #[test]
+    fn reads_stored_and_deflated() {
+        for m in [
+            zip::CompressionMethod::Stored,
+            zip::CompressionMethod::Deflated,
+        ] {
+            let bytes = zip_of(&[("a.xml", b"aaa"), ("dir/b.xml", &[7u8; 10_000])], m);
+            let mut g = guard(&bytes).unwrap();
+            assert_eq!(g.names().collect::<Vec<_>>(), vec!["a.xml", "dir/b.xml"]);
+            assert_eq!(g.read("a.xml").unwrap(), Some(b"aaa".to_vec()));
+            assert_eq!(g.read("/dir/b.xml").unwrap(), Some(vec![7u8; 10_000]));
+            assert_eq!(g.read("missing").unwrap(), None);
+        }
     }
 
     #[test]
     fn unicode_names_keep_case_insensitive_opc_lookup() {
         let bytes = zip_with_name("café/Document.xml");
-        let mut guard = ZipGuard::open(&bytes, &MarkkitBuilder::default()).unwrap();
+        let mut g = guard(&bytes).unwrap();
         assert_eq!(
-            guard.read("café/document.XML").unwrap(),
+            g.read("café/document.XML").unwrap(),
             Some(b"content".to_vec())
         );
     }
@@ -163,7 +422,97 @@ mod tests {
                 bytes[i] = 0x82;
             }
         }
-        let mut guard = ZipGuard::open(&bytes, &MarkkitBuilder::default()).unwrap();
-        assert_eq!(guard.read("é.xml").unwrap(), Some(b"content".to_vec()));
+        let mut g = guard(&bytes).unwrap();
+        assert_eq!(g.read("é.xml").unwrap(), Some(b"content".to_vec()));
+    }
+
+    #[test]
+    fn entry_and_total_caps() {
+        let bytes = zip_of(
+            &[("a", &[0u8; 5000]), ("b", &[0u8; 5000])],
+            zip::CompressionMethod::Deflated,
+        );
+        let cfg = MarkkitBuilder::default().max_archive_entry_size(4999);
+        let mut g = ZipGuard::open(&bytes, &cfg).unwrap();
+        assert!(
+            matches!(g.read("a"), Err(ArchiveError::Limit(l)) if l.kind == LimitKind::MaxArchiveEntrySize)
+        );
+        let cfg = MarkkitBuilder::default().max_archive_total_size(9000);
+        let mut g = ZipGuard::open(&bytes, &cfg).unwrap();
+        g.read("a").unwrap();
+        assert!(
+            matches!(g.read("b"), Err(ArchiveError::Limit(l)) if l.kind == LimitKind::MaxArchiveTotalSize)
+        );
+        let cfg = MarkkitBuilder::default().max_archive_entries(1);
+        assert!(matches!(
+            ZipGuard::open(&bytes, &cfg),
+            Err(ArchiveError::Limit(_))
+        ));
+    }
+
+    #[test]
+    fn local_name_mismatch_rejected() {
+        let mut bytes = zip_with_name("a.xml");
+        // First occurrence of the name is the local header's.
+        let i = bytes.windows(5).position(|w| w == b"a.xml").unwrap();
+        bytes[i] = b'z';
+        let mut g = guard(&bytes).unwrap();
+        assert!(matches!(g.read("a.xml"), Err(ArchiveError::Invalid(m)) if m.contains("differs")));
+    }
+
+    #[test]
+    fn crc_mismatch_rejected() {
+        let mut bytes = zip_of(&[("a", b"hello")], zip::CompressionMethod::Stored);
+        let i = bytes.windows(5).position(|w| w == b"hello").unwrap();
+        bytes[i] = b'j';
+        let mut g = guard(&bytes).unwrap();
+        assert!(matches!(g.read("a"), Err(ArchiveError::Invalid(m)) if m.contains("CRC")));
+    }
+
+    #[test]
+    fn duplicate_names_rejected() {
+        let mut bytes = zip_of(&[("a", b"1"), ("b", b"2")], zip::CompressionMethod::Stored);
+        // Rename every "b" name byte (local and central) to "a".
+        for i in 0..bytes.len() {
+            if bytes[i] == b'b' && i > 0 && bytes[i - 1] != b'b' {
+                bytes[i] = b'a';
+            }
+        }
+        assert!(guard(&bytes).is_err());
+    }
+
+    #[test]
+    fn garbage_is_invalid_not_panic() {
+        for b in [&b""[..], b"PK", b"PK\x05\x06", &[0u8; 100]] {
+            assert!(guard(b).is_err());
+        }
+    }
+
+    proptest::proptest! {
+        #[test]
+        fn arbitrary_bytes_never_panic(data in proptest::collection::vec(proptest::prelude::any::<u8>(), 0..2048)) {
+            if let Ok(mut g) = guard(&data) {
+                let names: Vec<String> = g.names().map(str::to_string).collect();
+                for n in names {
+                    let _ = g.read(&n);
+                }
+            }
+        }
+
+        #[test]
+        fn mutated_archives_never_panic(
+            pos in 0usize..400,
+            byte in proptest::prelude::any::<u8>(),
+        ) {
+            let mut bytes = zip_of(&[("a.xml", b"<a>hello</a>"), ("b", &[1u8; 300])], zip::CompressionMethod::Deflated);
+            let p = pos % bytes.len();
+            bytes[p] = byte;
+            if let Ok(mut g) = guard(&bytes) {
+                let names: Vec<String> = g.names().map(str::to_string).collect();
+                for n in names {
+                    let _ = g.read(&n);
+                }
+            }
+        }
     }
 }

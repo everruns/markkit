@@ -709,7 +709,6 @@ dependencies = [
  "sha2",
  "thiserror",
  "url",
- "zip",
 ]
 
 [[package]]

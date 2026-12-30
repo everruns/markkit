@@ -31,10 +31,10 @@ tags:
 - **CSV / TSV**: Always on, no dependencies (`text/csv`, `application/csv`, `.csv`; `text/tab-separated-values`, `.tsv`, `.tab`)
 
 ### Tier 2 (Feature-gated)
-- **DOCX** (`docx`): Word documents via a direct `zip` + `quick-xml` reader (no docx-rs)
+- **DOCX** (`docx`): Word documents via markkit's own bounded ZIP reader + `quick-xml` (no docx-rs)
 - **PPTX/PPTM/PPSX/POTX** (`pptx`): presentations via the same direct reader
 - **EPUB** (`epub`, implies `html`): EPUB 2/3 chapters through the HTML parser
-- **ODT** (`odt`): OpenDocument text via the same bounded `zip` + `quick-xml` reader as DOCX
+- **ODT** (`odt`): OpenDocument text via the same bounded ZIP + `quick-xml` reader as DOCX
 - **ODP/OTP** (`odt`): OpenDocument presentations through the ODT reader (same styles, paragraphs, lists, tables)
 - **DocLang** (`doclang`): DocLang XML (`.dclg`, `.dclg.xml`, `application/vnd.doclang.document+xml`) via the bounded `quick-xml` tree
 - **DOC** (`doc`): Word 97-2003 binary via markkit's own piece-table reader on `cfb`; text first, windows-1252 pieces via `encoding_rs`
