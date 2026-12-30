@@ -258,3 +258,28 @@ fn equations_in_slides_become_tex() {
     assert!(e.markdown.contains("$`\\alpha +\\beta`$"), "{}", e.markdown);
     assert!(!e.markdown.contains("image"), "{}", e.markdown);
 }
+
+#[test]
+fn zero_width_spaces_from_powerpoint_are_dropped() {
+    // PowerPoint leaves U+200B / U+FEFF at paragraph ends; they are invisible
+    // and break exact matching of cells and words downstream.
+    let cell = |t: &str| {
+        format!(
+            "<a:tc><a:txBody><a:bodyPr/><a:p><a:r><a:rPr b=\"1\"/><a:t>{t}</a:t></a:r></a:p></a:txBody></a:tc>"
+        )
+    };
+    let tbl = format!(
+        r#"<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="t"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm/><a:graphic><a:graphicData><a:tbl><a:tblGrid><a:gridCol/><a:gridCol/></a:tblGrid><a:tr>{}{}</a:tr></a:tbl></a:graphicData></a:graphic></p:graphicFrame>"#,
+        cell("Process Step\u{200B}"),
+        cell("\u{FEFF}Date\u{200B}"),
+    );
+    let body = p_shape(
+        Some(""),
+        &a_para("Closure of comment\u{200B} period \u{200B}"),
+    );
+    let e = extract(&pptx(&[PSlide::new(tbl + &body)]));
+    assert_eq!(
+        e.markdown,
+        "## Slide 1\n\n| **Process Step** | **Date** |\n| --- | --- |\n\n- Closure of comment period\n"
+    );
+}

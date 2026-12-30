@@ -184,6 +184,7 @@ trees intern element names and attribute values per part.
 | `mc:AlternateContent` in `a:p` whose `mc:Choice` holds `a14:m` Office Math | Inline `Math` (TeX, same mapping as DOCX); the picture fallback is dropped |
 | Notes slide body placeholder | `### Notes` section after the slide |
 | `p:sld@show="0"` | Skipped with `hidden_slide_skipped` unless `include_hidden_content(true)` |
+| U+200B zero-width space, U+FEFF in run text | Dropped (PowerPoint leaves them at paragraph ends; invisible, break exact matching) |
 | Pictures, charts, SmartArt, media, comments, masters/layouts | Skipped |
 
 A slide whose relationship is dangling or whose part is missing emits `slide_error`; the
@@ -316,6 +317,7 @@ paragraphs, lists, tables, links, hidden text and limits behave as in ODT.
 | `draw:g` | Walked in order (depth bounded by the XML cap) |
 | `presentation:notes` > `notes` frame | `### Notes` section after the slide |
 | Page style with `presentation:visibility="hidden"` | Skipped with `hidden_slide_skipped` unless `include_hidden_content(true)` |
+| U+200B zero-width space, U+FEFF in text (ODT too) | Dropped, as in PPTX |
 | Header/footer/date/page-number placeholders, images, charts, media, master pages | Skipped |
 
 `stats.pages` counts rendered slides, `stats.tables` tables. Errors are `Error::OdpExtract`.

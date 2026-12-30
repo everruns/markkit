@@ -515,6 +515,11 @@ fn collapse(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     let mut space = false;
     for c in s.chars() {
+        // Invisible editing artefacts (zero-width space, BOM) carried over
+        // from Office files: same rule as the PPTX reader.
+        if matches!(c, '\u{200B}' | '\u{FEFF}') {
+            continue;
+        }
         if c.is_whitespace() {
             if !space {
                 out.push(' ');

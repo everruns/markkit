@@ -16,9 +16,13 @@
 //! - Hidden slides (`p:sld@show="0"`) are skipped by default with a
 //!   `hidden_slide_skipped` warning, like hidden sheets (content invisible to a
 //!   viewer is a prompt-injection vector); opt in with `include_hidden_content`.
+//! - Zero-width spaces (U+200B) and BOMs (U+FEFF) in run text are dropped:
+//!   PowerPoint leaves them at paragraph ends, they are invisible, and they
+//!   break exact matching of cells and words downstream.
 //! - Skipped: pictures, charts, SmartArt, media, comments, slide masters and
 //!   layouts (template text), and macros (`vbaProject.bin` is never read).
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 use std::rc::Rc;
 
@@ -159,6 +163,17 @@ struct SlideCtx<'a> {
     rels: &'a HashMap<String, Relationship>,
 }
 
+/// Run text without zero-width spaces and BOMs (see the module decisions).
+fn visible(text: Cow<'_, str>) -> Cow<'_, str> {
+    if text.contains(INVISIBLE) {
+        Cow::Owned(text.replace(INVISIBLE, ""))
+    } else {
+        text
+    }
+}
+
+const INVISIBLE: [char; 2] = ['\u{200B}', '\u{FEFF}'];
+
 impl SlideCtx<'_> {
     fn link(&self, rpr: Option<&Element>) -> Option<String> {
         let id = rpr?.child("hlinkClick")?.attr_prefixed("id")?;
@@ -174,7 +189,7 @@ impl SlideCtx<'_> {
                     let rpr = c.child("rPr");
                     if let Some(t) = c.child("t") {
                         segs.push(Seg::Text {
-                            text: t.text(),
+                            text: visible(t.text()),
                             fmt: run_fmt(rpr),
                             link: self.link(rpr).map(Rc::from),
                         });
