@@ -36,6 +36,7 @@ tags:
 - **EPUB** (`epub`, implies `html`): EPUB 2/3 chapters through the HTML parser
 - **ODT** (`odt`): OpenDocument text via the same bounded `zip` + `quick-xml` reader as DOCX
 - **DocLang** (`doclang`): DocLang XML (`.dclg`, `.dclg.xml`, `application/vnd.doclang.document+xml`) via the bounded `quick-xml` tree
+- **DOC** (`doc`): Word 97-2003 binary via markkit's own piece-table reader on `cfb`; text first, windows-1252 pieces via `encoding_rs`
 - **PPT** (`ppt`): PowerPoint 97-2003 binary via markkit's own bounds-checked record reader on `cfb`; text first
 - **RTF** (`rtf`): Rich Text Format (`.rtf`, `application/rtf`, `text/rtf`) via markkit's own tokenizer; code pages through `encoding_rs`
 - **XLSX/XLSM, XLS, ODS** (`spreadsheet`): Workbooks to Markdown tables via calamine
@@ -43,12 +44,6 @@ tags:
   reader (calamine's XLSB reader panics on malformed records)
 - **Markdown** (`markdown`): Re-parsed with pulldown-cmark into the IR and rendered back (`text/markdown`, `text/x-markdown`, `.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn`)
 - **PDF** (`pdf`): Text/layout, reading order and tables via hayro-syntax (pure Rust); Standard-handler encryption (RC4, AES-128/256) decrypted with the empty or `pdf_password` password. Native OCR is opt-in with `pdf-ocr` and installed helpers
-
-### Detected, not supported
-- **DOC** (Word 97-2003 binary): explicit `UnsupportedFormat` error (reader designed, not yet built)
-
-### Tier 3 (Planned)
-- **DOC**: Word 97-2003 binary, own piece-table reader on `cfb` (design approved 2026-12-30)
 
 ## Bytes-in API
 
@@ -82,6 +77,7 @@ concatenate cleanly); an empty document renders `""`. This is intended and stabl
 | XLSX, XLSB | `docProps/core.xml` `dc:title` |
 | ODS | `meta.xml` `dc:title` |
 | PPTX | `docProps/core.xml` `dc:title`, else the first slide title |
+| DOC | `\u{5}SummaryInformation` `PIDSI_TITLE` |
 | PPT | `\u{5}SummaryInformation` `PIDSI_TITLE`, else the first slide title |
 | XLS | `\u{5}SummaryInformation` property set, `PIDSI_TITLE` (code page aware: 1200 UTF-16, UTF-8, else Latin-1) |
 | PDF | `/Info /Title` (UTF-16BE with BOM, else PDFDocEncoding) |
@@ -246,6 +242,25 @@ after furniture and page breaks are skipped. `version` outside 0.x warns
 `track_sources`, top-level blocks carry `Source::index` (body element) and
 `Source::page`. Native DocLang output and a DocLang-preserving IR (the closed
 draft PR #92) were not adopted: IR stays format-neutral.
+
+## DOC Mapping
+
+`src/doc.rs`, per [MS-DOC]: FIB → table stream (`0Table`/`1Table` by `fWhichTblStm`) → CLX piece table; PAPX/CHPX FKPs for properties. No DOC crate. Rich-text helpers shared with RTF live in `richtext.rs`.
+
+| DOC | IR / Markdown |
+|---|---|
+| Piece table, first `ccpText` characters | Main document text; footnotes, headers, comments, text boxes skipped |
+| Compressed piece / UTF-16 piece | windows-1252 / UTF-16LE |
+| `\r`, `\x0c` | Paragraph end (empty paragraphs dropped) |
+| Style `sti` 1-9, or style named `Title` / `heading N`; else `sprmPOutLvl` 0-5 | Heading (level clamped to 6) |
+| `sprmPIlfo` > 0, `sprmPIlvl` | Bulleted list item nested by level (numbering formats not read) |
+| `\x07` cell mark; row mark (`sprmPFTtp`, or empty cell right after a cell mark); `sprmPFInTable` paragraphs join their cell | GFM table, first row header, 256 columns max |
+| `\x13 HYPERLINK "url" \x14 result \x15` | Link; other fields keep only their result; nesting tracked to 16 |
+| `sprmCFBold` / `sprmCFItalic` / `sprmCFStrike` | `**` / `*` / `~~` |
+| `\x0b` / tab / `\x1e` | Hard break / space / `-`; other controls dropped |
+| `sprmCFVanish` | Skipped with `hidden_content_skipped` unless `include_hidden_content(true)` |
+| `fEncrypted`, `nFib` < 0xC1 (Word 6/95) | `DocExtract` error |
+| Pictures, drawings, OLE objects, macros | Never read |
 
 ## PPT Mapping
 

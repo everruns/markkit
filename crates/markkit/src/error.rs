@@ -13,6 +13,8 @@ pub enum Error {
 
     #[error("PPTX extraction error: {0}")]
     PptxExtract(String),
+    #[error("DOC extraction error: {0}")]
+    DocExtract(String),
     #[error("PPT extraction error: {0}")]
     PptExtract(String),
     #[error("ODT extraction error: {0}")]

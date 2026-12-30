@@ -21,8 +21,11 @@ use std::rc::Rc;
 use crate::config::MarkkitBuilder;
 use crate::error::Error;
 use crate::extract::{Warning, WarningCode};
-use crate::ir::{Document, ListItem, Node, TableCell};
+use crate::ir::{Document, Node};
 use crate::limits::{Budget, LimitExceeded, LimitKind};
+use crate::richtext::{
+    Fmt, ListEntry, Seg, build_inline, build_list, heading_from_name, hyperlink, table,
+};
 
 /// Result of parsing an RTF document.
 pub(crate) struct RtfOutput {
@@ -31,13 +34,6 @@ pub(crate) struct RtfOutput {
     pub title: Option<String>,
     pub paragraphs: usize,
     pub tables: usize,
-}
-
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-struct Fmt {
-    bold: bool,
-    italic: bool,
-    strike: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -64,28 +60,12 @@ struct State {
     style_def: Option<i32>,
 }
 
-struct Seg {
-    text: String,
-    fmt: Fmt,
-    link: Option<Rc<str>>,
-    brk: bool,
-}
-
 #[derive(Default)]
 struct Para {
     outline: Option<u8>,
     style: Option<i32>,
     in_table: bool,
     list_level: Option<u32>,
-}
-
-/// Widest table kept; extra cells are dropped.
-const MAX_COLUMNS: usize = 256;
-
-struct ListEntry {
-    level: u32,
-    ordered: bool,
-    content: Vec<Node>,
 }
 
 const DESTINATIONS_SKIPPED: &[&str] = &[
@@ -717,71 +697,11 @@ impl<'a> Parser<'a> {
             return;
         }
         self.flush_list();
-        let rows = std::mem::take(&mut self.rows);
-        let width = rows
-            .iter()
-            .map(Vec::len)
-            .max()
-            .unwrap_or(0)
-            .min(MAX_COLUMNS);
-        let mut rows: Vec<Vec<TableCell>> = rows
-            .into_iter()
-            .map(|mut r| {
-                r.truncate(width);
-                r.resize_with(width, Vec::new);
-                r.into_iter().map(TableCell::new).collect()
-            })
-            .collect();
-        let headers = rows.remove(0);
-        self.tables += 1;
-        self.blocks.push(Node::Table {
-            alignments: Vec::new(),
-            headers,
-            rows,
-            source: None,
-        });
-    }
-}
-
-fn heading_from_name(name: &str) -> Option<u8> {
-    let lower = name.trim().to_ascii_lowercase();
-    if lower == "title" {
-        return Some(1);
-    }
-    let rest = lower.strip_prefix("heading")?.trim();
-    rest.parse::<u8>()
-        .ok()
-        .filter(|&n| (1..=9).contains(&n))
-        .map(|n| n.min(6))
-}
-
-/// URL or `#anchor` of a `HYPERLINK` field instruction.
-fn hyperlink(inst: &str) -> Option<String> {
-    let rest = inst.trim_start().strip_prefix("HYPERLINK")?;
-    let mut anchor = false;
-    let mut target = None;
-    let mut parts = rest.split('"');
-    let head = parts.next().unwrap_or("");
-    if head.contains("\\l") {
-        anchor = true;
-    }
-    if let Some(quoted) = parts.next() {
-        target = Some(quoted.trim().to_string());
-        let after = parts.next().unwrap_or("");
-        if after.contains("\\l")
-            && let Some(a) = parts.next()
-        {
-            return Some(format!("{}#{}", quoted.trim(), a.trim()));
+        if let Some(t) = table(std::mem::take(&mut self.rows)) {
+            self.tables += 1;
+            self.blocks.push(t);
         }
-    } else if let Some(word) = head.split_whitespace().find(|w| !w.starts_with('\\')) {
-        target = Some(word.to_string());
     }
-    let target = target.filter(|t| !t.is_empty())?;
-    Some(if anchor {
-        format!("#{target}")
-    } else {
-        target.replace(' ', "%20")
-    })
 }
 
 fn charset_codepage(charset: i32) -> Option<u16> {
@@ -834,123 +754,6 @@ fn decode(bytes: &[u8], codepage: u16) -> String {
         _ => encoding_rs::WINDOWS_1252,
     };
     encoding.decode_without_bom_handling(bytes).0.into_owned()
-}
-
-fn build_inline(segs: Vec<Seg>) -> Vec<Node> {
-    let mut out: Vec<Node> = Vec::new();
-    let mut i = 0;
-    while i < segs.len() {
-        let link = segs[i].link.clone();
-        let mut group = Vec::new();
-        while i < segs.len() && segs[i].link == link {
-            let seg = &segs[i];
-            if seg.brk {
-                group.push(Node::LineBreak);
-            } else {
-                format_text(&seg.text, seg.fmt, &mut group);
-            }
-            i += 1;
-        }
-        match link {
-            Some(url)
-                if group
-                    .iter()
-                    .any(|n| !matches!(n, Node::Text(t) if t.trim().is_empty())) =>
-            {
-                out.push(Node::Link {
-                    url: url.to_string(),
-                    title: None,
-                    children: group,
-                })
-            }
-            _ => out.extend(group),
-        }
-    }
-    // Trim edges and drop all-blank content.
-    while matches!(out.first(), Some(Node::LineBreak)) {
-        out.remove(0);
-    }
-    while matches!(out.last(), Some(Node::LineBreak)) {
-        out.pop();
-    }
-    if let Some(Node::Text(t)) = out.first_mut() {
-        *t = t.trim_start().to_string();
-    }
-    if let Some(Node::Text(t)) = out.last_mut() {
-        *t = t.trim_end().to_string();
-    }
-    out.retain(|n| !matches!(n, Node::Text(t) if t.is_empty()));
-    if out
-        .iter()
-        .all(|n| matches!(n, Node::Text(t) if t.trim().is_empty()) || matches!(n, Node::LineBreak))
-    {
-        return Vec::new();
-    }
-    out
-}
-
-fn format_text(text: &str, fmt: Fmt, out: &mut Vec<Node>) {
-    let text = text.replace('\u{a0}', " ");
-    let core = text.trim();
-    if core.is_empty() || fmt == Fmt::default() {
-        out.push(Node::Text(text));
-        return;
-    }
-    let start = text.len() - text.trim_start().len();
-    if start > 0 {
-        out.push(Node::Text(text[..start].to_string()));
-    }
-    let mut node = Node::Text(core.to_string());
-    if fmt.strike {
-        node = Node::Strikethrough {
-            children: vec![node],
-        };
-    }
-    if fmt.italic {
-        node = Node::Italic {
-            children: vec![node],
-        };
-    }
-    if fmt.bold {
-        node = Node::Bold {
-            children: vec![node],
-        };
-    }
-    out.push(node);
-    let end = start + core.len();
-    if end < text.len() {
-        out.push(Node::Text(text[end..].to_string()));
-    }
-}
-
-fn build_list(entries: &[ListEntry], pos: &mut usize, level: u32) -> Node {
-    let ordered = entries[*pos].ordered;
-    let mut items: Vec<ListItem> = Vec::new();
-    while *pos < entries.len() {
-        let e = &entries[*pos];
-        if e.level < level || (e.level == level && e.ordered != ordered) {
-            break;
-        }
-        if e.level > level {
-            let sub = build_list(entries, pos, e.level);
-            match items.last_mut() {
-                Some(last) => last.children.push(sub),
-                None => items.push(ListItem::new(vec![sub])),
-            }
-            continue;
-        }
-        items.push(ListItem::new(vec![Node::Paragraph {
-            children: e.content.clone(),
-            source: None,
-        }]));
-        *pos += 1;
-    }
-    Node::List {
-        ordered,
-        start: None,
-        items,
-        source: None,
-    }
 }
 
 /// Parse an RTF document.
