@@ -32,6 +32,7 @@ pub(crate) fn to_tex(el: &Element) -> String {
 }
 
 /// Each `oMath` of an `oMathPara`, as display equations.
+#[cfg_attr(not(feature = "docx"), allow(dead_code))] // PPTX has no display paragraphs
 pub(crate) fn display_equations(para: &Element) -> Vec<String> {
     para.elements()
         .filter(|e| e.name == "oMath")

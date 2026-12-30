@@ -16,6 +16,7 @@ tags:
   - odt
   - epub
   - doclang
+  - rtf
 ---
 
 # Format Support
@@ -35,6 +36,7 @@ tags:
 - **EPUB** (`epub`, implies `html`): EPUB 2/3 chapters through the HTML parser
 - **ODT** (`odt`): OpenDocument text via the same bounded `zip` + `quick-xml` reader as DOCX
 - **DocLang** (`doclang`): DocLang XML (`.dclg`, `.dclg.xml`, `application/vnd.doclang.document+xml`) via the bounded `quick-xml` tree
+- **RTF** (`rtf`): Rich Text Format (`.rtf`, `application/rtf`, `text/rtf`) via markkit's own tokenizer; code pages through `encoding_rs`
 - **XLSX/XLSM, XLS, ODS** (`spreadsheet`): Workbooks to Markdown tables via calamine
 - **XLSB** (`spreadsheet`): Excel binary workbooks via markkit's own bounds-checked BIFF12
   reader (calamine's XLSB reader panics on malformed records)
@@ -116,6 +118,7 @@ Priority order (`Format::detect`):
    - `%PDF-` within the first 1 KiB → PDF.
    - `<!doctype html`, `<html`, `<head`, `<body` (after BOM/whitespace) → HTML.
    - Root `<doclang` after BOM, XML declaration, comments and whitespace (first 1 KiB) → DocLang.
+   - `{\rtf` after BOM and whitespace → RTF.
 
 Plain text, Markdown, CSV/TSV, notebooks and email are never sniffed: they need a content type or extension, so
 unlabelled bytes stay `UnsupportedFormat` rather than rendering binary as text.
@@ -241,6 +244,25 @@ after furniture and page breaks are skipped. `version` outside 0.x warns
 `track_sources`, top-level blocks carry `Source::index` (body element) and
 `Source::page`. Native DocLang output and a DocLang-preserving IR (the closed
 draft PR #92) were not adopted: IR stays format-neutral.
+
+## RTF Mapping
+
+`src/rtf.rs`, a byte tokenizer (groups, control words, `\'hh`, `\uN`); no RTF crate.
+
+| RTF | IR / Markdown |
+|---|---|
+| `\par`, `\sect` | Paragraph (empty ones dropped); `\pard` resets paragraph properties |
+| `\outlinelevelN`, or `\sN` whose stylesheet name is `heading N` / `Title` | Heading (level N+1, clamped to 6) |
+| `\ls` / `\ilvlN` (or `\pnlvl*`) | List item, nested by level; ordered when the `\listtext`/`\pntext` marker has a digit or a single letter |
+| `\intbl` … `\cell` … `\row` | GFM table, first row header, rows padded, 256 columns max; `\nestcell` flattened to text |
+| `{\field{\*\fldinst HYPERLINK "url" [\l "anchor"]}{\fldrslt …}}` | Link (`#anchor` for `\l` only) |
+| `\b`, `\i`, `\strike`/`\striked`; `\plain` resets | `**`, `*`, `~~` |
+| `\line` / `\tab` / `\~` | Hard break / space / space; `\emdash` `\endash` `\bullet` quotes → Unicode |
+| `\'hh` | Byte in the current font's `\fcharset` code page (or `\cpgN`), else `\ansicpgN`, else windows-1252 (`\mac`, `\pc` honoured) |
+| `\uN` (negative = UTF-16 unit + 65536) | Unicode char; the next `\ucN` (default 1) fallback chars skipped |
+| `{\info{\title …}}` | Extraction title |
+| `\v` hidden text | Skipped with `hidden_content_skipped` unless `include_hidden_content(true)` |
+| Font/colour/style/list tables, `\pict`, `\object`, headers/footers, footnotes, annotations, bookmarks, unknown `\*` destinations | Skipped |
 
 ## EPUB Mapping
 

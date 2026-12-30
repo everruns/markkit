@@ -417,6 +417,7 @@ impl Markkit {
             Format::Eml => self.parse_email(bytes, budget),
             Format::Odt => self.parse_odt(bytes, budget),
             Format::Doclang => self.parse_doclang(bytes, budget),
+            Format::Rtf => self.parse_rtf(bytes, budget),
             Format::Epub => self.parse_epub(bytes, budget),
             Format::Doc => Err(Error::UnsupportedFormat(
                 "legacy Word 97-2003 (.doc) documents are not supported".into(),
@@ -534,6 +535,28 @@ impl Markkit {
     fn parse_odt(&self, _bytes: &[u8], _budget: &Budget) -> crate::Result<ParsedDocument> {
         Err(Error::UnsupportedFormat(
             "ODT support requires the 'odt' feature".to_string(),
+        ))
+    }
+
+    #[cfg(feature = "rtf")]
+    fn parse_rtf(&self, bytes: &[u8], budget: &Budget) -> crate::Result<ParsedDocument> {
+        let out = guarded("RTF", Error::RtfExtract, || {
+            crate::rtf::parse(bytes, &self.config, budget)
+        })?;
+        let mut doc = out.doc;
+        self.config.transforms.apply(&mut doc)?;
+        let mut p = ParsedDocument::new(doc, Format::Rtf);
+        p.title = out.title;
+        p.warnings = out.warnings;
+        p.stats.paragraphs = Some(out.paragraphs);
+        p.stats.tables = Some(out.tables);
+        Ok(p)
+    }
+
+    #[cfg(not(feature = "rtf"))]
+    fn parse_rtf(&self, _bytes: &[u8], _budget: &Budget) -> crate::Result<ParsedDocument> {
+        Err(Error::UnsupportedFormat(
+            "RTF support requires the 'rtf' feature".to_string(),
         ))
     }
 

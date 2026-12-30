@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- RTF input (`rtf` feature, included in `all_formats`, so the CLI, Python and
+  Node packages read it): `.rtf`, `application/rtf`, `text/rtf`, or bytes
+  starting with `{\rtf`. Paragraphs, headings (outline levels and heading
+  styles), nested lists, tables, hyperlink fields, bold/italic/strike, legacy
+  code pages and Unicode escapes; the `\info` title becomes the document title.
+  Headers, footers, footnotes, pictures and hidden text are skipped.
 - DOCX and PPTX equations (Office Math) become TeX: display equations as `math`
   blocks, inline ones as inline math. Fractions, scripts, roots, n-ary operators
   with limits, delimiters, functions, matrices, equation arrays, accents and

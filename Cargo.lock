@@ -1578,6 +1578,7 @@ dependencies = [
  "cfb",
  "criterion",
  "ego-tree",
+ "encoding_rs",
  "futures-core",
  "hayro",
  "hayro-cmap",

@@ -120,6 +120,7 @@
 //! | `spreadsheet` | | XLSX/XLSM, XLSB, XLS, ODS, one table per sheet |
 //! | `odt` | | OpenDocument text |
 //! | `doclang` | | DocLang XML (`.dclg`) |
+//! | `rtf` | | Rich Text Format (`.rtf`) |
 //! | `epub` | | EPUB e-books (implies `html`) |
 //! | `email` | | `.eml` / `message/rfc822` |
 //! | `markdown` | | Markdown normalized through the IR |
@@ -198,6 +199,8 @@ mod pdf;
 mod pptx;
 pub mod registry;
 pub mod render;
+#[cfg(feature = "rtf")]
+mod rtf;
 pub mod rules;
 #[cfg(feature = "spreadsheet")]
 mod spreadsheet;
