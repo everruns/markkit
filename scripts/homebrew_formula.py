@@ -7,6 +7,8 @@ Used by .github/workflows/cli-binaries.yml after the release archives and their
 Decisions:
 - Formula `markkit`, installs `mk` (primary) and `markkit` (same program).
 - `conflicts_with "mk"`: homebrew-core's unrelated `mk` also installs bin/mk.
+- url/sha256 sit in on_arm/on_intel blocks: current `brew audit`
+  (FormulaAudit/ComponentsOrder) rejects them directly inside on_linux.
 - Inputs are validated (tag shape, repo shape, 64-hex checksums) so a malformed
   release cannot inject Ruby into a formula users execute.
 """
@@ -33,10 +35,11 @@ class Markkit < Formula
   license "MIT"
 
   on_macos do
-    if Hardware::CPU.arm?
+    on_arm do
       url "{base}/markkit-aarch64-apple-darwin.tar.gz"
       sha256 "{aarch64-apple-darwin}"
-    else
+    end
+    on_intel do
       url "{base}/markkit-x86_64-apple-darwin.tar.gz"
       sha256 "{x86_64-apple-darwin}"
     end
@@ -44,8 +47,10 @@ class Markkit < Formula
 
   on_linux do
     depends_on arch: :x86_64
-    url "{base}/markkit-x86_64-unknown-linux-gnu.tar.gz"
-    sha256 "{x86_64-unknown-linux-gnu}"
+    on_intel do
+      url "{base}/markkit-x86_64-unknown-linux-gnu.tar.gz"
+      sha256 "{x86_64-unknown-linux-gnu}"
+    end
   end
 
   conflicts_with "mk", because: "both install an `mk` binary"
