@@ -119,6 +119,7 @@
 //! | `pptx` | | PowerPoint `.pptx`, one section per slide |
 //! | `spreadsheet` | | XLSX/XLSM, XLSB, XLS, ODS, one table per sheet |
 //! | `odt` | | OpenDocument text |
+//! | `doclang` | | DocLang XML (`.dclg`) |
 //! | `epub` | | EPUB e-books (implies `html`) |
 //! | `email` | | `.eml` / `message/rfc822` |
 //! | `markdown` | | Markdown normalized through the IR |
@@ -162,6 +163,8 @@
 mod archive;
 pub mod config;
 mod csv;
+#[cfg(feature = "doclang")]
+mod doclang;
 #[cfg(feature = "docx")]
 mod docx;
 #[cfg(feature = "email-body")]
@@ -205,7 +208,8 @@ pub mod transform;
     feature = "pptx",
     feature = "spreadsheet",
     feature = "odt",
-    feature = "epub"
+    feature = "epub",
+    feature = "doclang"
 ))]
 #[cfg_attr(not(feature = "docx"), allow(dead_code))] // DOCX uses every helper
 mod xml;

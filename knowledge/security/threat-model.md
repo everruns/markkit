@@ -1,7 +1,7 @@
 ---
 type: Threat Model
 title: Threat Model
-description: Attack surface, threats T1-T9 with mitigations and test coverage, resource limits, and security invariants.
+description: Attack surface, threats T1-T10 with mitigations and test coverage, resource limits, and security invariants.
 tags:
   - markkit
   - security
@@ -417,6 +417,25 @@ in a `.txt`) is emitted as `Node::Text` and escaped by the renderer (S17), like 
   checks combined input and output limits; `html_fallback_drops_active_content` checks script stripping
 - Nightly fuzzing: `eml`, `notebook`, `email_body`, `markdown`, `csv` targets ([Fuzzing](fuzzing.md))
 
+### T10: Malicious DocLang Documents
+
+**Description**: DocLang XML (often written by a vision-language model) carrying
+entity bombs/XXE, deep nesting, huge OTSL tables or span runs, terminal
+controls, `javascript:`/`file:` link and image IRIs, or custom-vocabulary
+metadata meant to reach an LLM.
+
+**Mitigations**:
+- Shared bounded XML tree (`xml`): `max_nesting_depth` (rejects), `max_nodes`,
+  deadline; DTDs ignored, only predefined entities and character references resolved
+- OTSL tables capped by `max_sheet_rows` / `max_sheet_cols` (`truncated_table`);
+  spans grow a counter, never a dense grid; each cell ticks `max_nodes`
+- C0/C1 controls dropped from text, `<content>` and code (tab/newline kept)
+- Link/image IRIs are never resolved or fetched; the renderer drops unsafe schemes (S17)
+- `head`, `meta`, `custom`, `description`/`summary` (except as image alt) and
+  furniture never reach the Markdown
+
+**Tests**: `doclang_integration::security_*`, `negative_*`; nightly `doclang` fuzz target.
+
 ### T8: Malicious PDFs
 
 **Description**: Crafted PDFs aimed at exhausting memory/CPU through stream
@@ -701,7 +720,7 @@ shared renderer under `max_output_size` (`tests/registry.rs`).
 | S15 | No configuration of `max_nesting_depth` can overflow the stack | `limits::*hard_ceiling_survives_small_stack` |
 | S16 | Extraction stops with `ResourceLimit` once `timeout` passes (checked at least after each non-interruptible third-party step) | `limits::*zero_timeout_rejects`, `limits::tests::*` |
 | S17 | Rendered markdown has no raw HTML, no non-allowlisted link/image scheme, and document text cannot create Markdown structure; footnote bodies are separated by a blank line so non-footnote readers cannot interpret them as reference destinations | `output_safety::*`, including `footnote_body_cannot_become_reference_link_destination` (both reader modes), `footnote_reference_cannot_open_reference_definition`, `carriage_return_in_*`, `leading_space_in_loose_item_text_keeps_later_blocks_inside`, `container_ending_in_bare_item_does_not_close_the_outer_item`, `code_with_bracket_in_link_text_cannot_define_or_hijack_a_label`, exact HTML/Markdown/IR fuzz regressions, pulldown-cmark oracle + proptests |
-| S18 | Text, Markdown, CSV/TSV, notebook and email output never contains C0 controls (except tab/newline); Markdown raw HTML (blocks, inline tags) is never copied | `text_integration::security_*`, `csv_integration::security_*`, `notebook_integration::security_*`, `email_integration::security_*` |
+| S18 | Text, Markdown, CSV/TSV, notebook, email and DocLang output never contains C0 controls (except tab/newline); Markdown raw HTML (blocks, inline tags) is never copied | `text_integration::security_*`, `csv_integration::security_*`, `notebook_integration::security_*`, `email_integration::security_*`, `doclang_integration::security_unsafe_urls_and_markup_neutralized` |
 | S19 | No PDF stream is decoded past `max_pdf_stream_size`, by markkit or hayro, encrypted or not | `pdf_security::*bomb*`, `pdf_security::chained_filters_are_measured_after_every_stage`, `pdf_encrypted::bomb_in_encrypted_object_stream_is_measured_after_decryption` |
 | S20 | Hidden content is not rendered by default (HTML, DOCX, ODT, EPUB) | `hidden_content::*`, `odt_integration::security_hidden_content_skipped_by_default`, `epub_integration::security_hidden_content_skipped_by_default` |
 | S21 | HTML parse time is linear in input whatever the nesting; flattened deep subtrees never emit non-content (script/style/template) text | `html_security::deep_*_is_linear`, `script_and_style_bodies_do_not_leak_past_max_depth` |

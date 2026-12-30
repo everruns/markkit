@@ -1,7 +1,7 @@
 ---
 type: Subsystem Design
 title: Format Support
-description: Supported and planned formats, bytes-in API, format detection, DOCX, spreadsheet, PDF, plain text, Markdown, CSV/TSV, Jupyter notebook, email, ODT and EPUB mapping.
+description: Supported and planned formats, bytes-in API, format detection, DOCX, spreadsheet, PDF, plain text, Markdown, CSV/TSV, Jupyter notebook, email, ODT, EPUB and DocLang mapping.
 tags:
   - markkit
   - formats
@@ -15,6 +15,7 @@ tags:
   - email
   - odt
   - epub
+  - doclang
 ---
 
 # Format Support
@@ -33,6 +34,7 @@ tags:
 - **PPTX/PPTM/PPSX/POTX** (`pptx`): presentations via the same direct reader
 - **EPUB** (`epub`, implies `html`): EPUB 2/3 chapters through the HTML parser
 - **ODT** (`odt`): OpenDocument text via the same bounded `zip` + `quick-xml` reader as DOCX
+- **DocLang** (`doclang`): DocLang XML (`.dclg`, `.dclg.xml`, `application/vnd.doclang.document+xml`) via the bounded `quick-xml` tree
 - **XLSX/XLSM, XLS, ODS** (`spreadsheet`): Workbooks to Markdown tables via calamine
 - **XLSB** (`spreadsheet`): Excel binary workbooks via markkit's own bounds-checked BIFF12
   reader (calamine's XLSB reader panics on malformed records)
@@ -113,6 +115,7 @@ Priority order (`Format::detect`):
      PPT; `Workbook`/`Book` → XLS.
    - `%PDF-` within the first 1 KiB → PDF.
    - `<!doctype html`, `<html`, `<head`, `<body` (after BOM/whitespace) → HTML.
+   - Root `<doclang` after BOM, XML declaration, comments and whitespace (first 1 KiB) → DocLang.
 
 Plain text, Markdown, CSV/TSV, notebooks and email are never sniffed: they need a content type or extension, so
 unlabelled bytes stay `UnsupportedFormat` rather than rendering binary as text.
@@ -203,6 +206,39 @@ Styles come from `styles.xml` and both automatic-style containers; parent chains
 `max_sheet_rows`; trailing empty cells and rows (producers pad to 1024 columns and ~1M rows)
 are dropped, and `truncated_table` is emitted only when a non-empty cell was cut. Text is
 kept raw in the IR and escaped by the renderer (S17).
+
+## DocLang Mapping
+
+DocLang is the LF AI & Data XML document markup (spec and XSD:
+github.com/doclang-project/doclang; read against v0.12). Producers are mostly
+vision-language models, so input is lenient-read; decisions are at the top of
+`src/doclang.rs`. Mapped onto existing IR nodes (no DocLang node in the IR):
+
+| DocLang | IR |
+|---|---|
+| `heading` / `field_heading` (`level`, default 1) | `Heading` |
+| `text`, virtual text, `chapter` | `Paragraph`; nested `text` with `href` → `Link` (`preserve_links`) |
+| `bold` / `italic` / `strikethrough` | same; `underline`, `superscript`, `subscript`, `handwriting`, `rtl` keep text only |
+| `code` / `formula` | `CodeBlock` (language from `label`) / `MathBlock`; inline inside a text block |
+| `list` + `ldiv` (+ `marker`, `checkbox`) | `List` (ordered by `class`, start from first numeric marker, task items) |
+| `table` / `index` / `tabular` (OTSL) | `Table`; `lcel`/`ucel` spans, first row header when it has `ched`/`corn` |
+| `picture` (`src`, `description`, `caption`) | `Figure` with `Image` (`preserve_images`) and caption |
+| `caption` on table/code/formula/list | `Figure` caption |
+| `field_item` with `key`/`value`/`hint` | one paragraph: **key** value; value (hint) |
+| `track` cues (`bdiv`, times, `voice`) | paragraph per turn: `[mm:ss–mm:ss] **voice**: text` |
+| `footnote` | paragraphs (no reference syntax in DocLang) |
+| `redaction` | its text, or `(redacted)` |
+| `group`, `surface`, `field_region`, unknown elements | read through |
+
+Skipped: element-head metadata (`location`, `label`, `thread`, `xref`,
+`layer`, `summary`, `custom`), document `head`/`meta`, furniture
+(`page_header`, `page_footer`, `layer` furniture/background), track media
+(`cover`, `frame`, `audio`). Fragments sharing a `thread_id` merge when adjacent
+after furniture and page breaks are skipped. `version` outside 0.x warns
+(`other`). Stats: `pages` (with `page_break`s), `paragraphs`, `tables`. With
+`track_sources`, top-level blocks carry `Source::index` (body element) and
+`Source::page`. Native DocLang output and a DocLang-preserving IR (the closed
+draft PR #92) were not adopted: IR stays format-neutral.
 
 ## EPUB Mapping
 

@@ -64,6 +64,7 @@ long nightly runs that find what generators miss. See
 | `pptx_xml` | Slide `spTree` XML, notes, links in a valid deck | PresentationML walker (T6) |
 | `epub_xhtml` | OPF and chapters in a valid EPUB container | Spine walk, XHTML via the HTML path (T6) |
 | `email_body` | Decoded text/HTML alternatives | `email::extract_body`: `clean` prefix of `full`, disjoint in-bounds spans on char boundaries, S17 for HTML (T7) |
+| `doclang` | Raw bytes, `.dclg` hint | DocLang XML walker, OTSL spans, list/track splitting, thread merging (T10) |
 
 Seeds: `fuzz/seeds/<target>/` (committed, small) plus `tests/fixtures/html`
 for `html`. `fuzz/seeds/pdf/` holds encrypted PDFs (RC4, AES) so mutations

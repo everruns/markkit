@@ -6,8 +6,8 @@
 **Extract clean Markdown from any document, safely.** Native Node.js bindings
 for [Markkit](https://github.com/everruns/markkit), written in Rust.
 
-Convert HTML, PDF, Word, PowerPoint, Excel/ODS spreadsheets, ODT, EPUB, email
-(EML), Jupyter notebooks, CSV/TSV, Markdown and plain text into well-structured
+Convert HTML, PDF, Word, PowerPoint, Excel/ODS spreadsheets, ODT, EPUB, DocLang,
+email (EML), Jupyter notebooks, CSV/TSV, Markdown and plain text into well-structured
 Markdown for LLMs, RAG pipelines and agents. Built for untrusted input: nothing
 is executed, and every resource a document can drive is bounded.
 
@@ -70,7 +70,7 @@ sync variants are CPU-bound and block the event loop while they run.
 |---|---|---|
 | `markdown` | `string` | The Markdown |
 | `title` | `string \| undefined` | Title when the source declares one |
-| `format` | `string` | `html`, `pdf`, `docx`, `pptx`, `xlsx`, `xlsb`, `xls`, `ods`, `odt`, `epub`, `eml`, `ipynb`, `csv`, `tsv`, `markdown`, `text` |
+| `format` | `string` | `html`, `pdf`, `docx`, `pptx`, `xlsx`, `xlsb`, `xls`, `ods`, `odt`, `epub`, `doclang`, `eml`, `ipynb`, `csv`, `tsv`, `markdown`, `text` |
 | `warnings` | `{ code, detail }[]` | e.g. `{ code: 'truncated_sheet', detail: '...' }`; match on `code` |
 | `stats` | `ExtractionStats` | `pages`, `sheets`, `rows`, `paragraphs`, `tables` |
 | `metadata` | `Metadata` | HTML `description`, `author`, `published`, `language`, `canonicalUrl`, `siteName`, `image` |

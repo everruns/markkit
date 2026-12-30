@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- DocLang input (`doclang` feature, included in `all_formats`, so the CLI,
+  Python and Node packages read it): `.dclg` / `.dclg.xml` files,
+  `application/vnd.doclang.document+xml`, or bytes whose root is `<doclang>`.
+  Headings, text, lists, OTSL tables with spans, code, formulas, pictures,
+  form fields and transcript tracks map to normal Markdown; page headers and
+  footers, geometry and custom metadata are dropped, and fragments split
+  across pages are joined.
+
 - CLI: the command is now `mk`, with `markkit` kept as the same program under the
   product name (`cargo install markkit-cli` installs both). Release builds ship
   prebuilt macOS (arm64, x86_64) and Linux x86_64 binaries, and
