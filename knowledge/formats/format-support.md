@@ -45,8 +45,6 @@ tags:
 - **Markdown** (`markdown`): Re-parsed with pulldown-cmark into the IR and rendered back (`text/markdown`, `text/x-markdown`, `.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn`)
 - **PDF** (`pdf`): Text/layout, reading order and tables via hayro-syntax (pure Rust); Standard-handler encryption (RC4, AES-128/256) decrypted with the empty or `pdf_password` password. Native OCR is opt-in with `pdf-ocr` and installed helpers
 
-
-
 ## Bytes-in API
 
 ```rust
