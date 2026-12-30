@@ -219,6 +219,10 @@ ocr-models *args:
 eval-ocr *args:
     target/public-benchmarks/venv/bin/python scripts/compare_pdf_ocr.py {{args}}
 
+# Markkit vs firecrawl/anydoc (pinned, built from crates.io) on AgentDocBench + LibreOffice re-saves.
+eval-anydoc *args:
+    target/public-benchmarks/venv/bin/python scripts/compare_anydoc.py {{args}}
+
 # OCR verification: pinned corpus + ground truth, CER/WER gates vs Tesseract (eng, ukr, chi_sim).
 eval-ocr-verify *args:
     python3 scripts/ocr_verify.py {{args}}

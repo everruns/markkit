@@ -86,6 +86,7 @@ just eval-public        # Release WCXB + AgentDocBench runs and regression gate
 just eval-pdf           # Authored PDF text/layout/table expectations
 just ocr-models         # Verify optional OCR model assets and attribution
 just eval-ocr           # Tesseract/ocrs quality, geometry, timing and memory comparison
+just eval-anydoc        # Markkit vs firecrawl/anydoc on AgentDocBench (+ LibreOffice legacy re-saves)
 just pre-pr        # Pre-PR checks
 ```
 
