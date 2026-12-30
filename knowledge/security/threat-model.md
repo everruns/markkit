@@ -610,6 +610,8 @@ decompression or content amplification, crashing the parser, or hiding text.
   pdf::ocr::tests::tsv_words_are_scaled_and_malformed_rows_skipped, and explicit
   image_only_pdf_is_recognized_with_positioned_words integration.
   Geometry/table tests: pdf_structure::security_table_grid_caps_apply_before_expansion,
+  security_gutter_and_split_tables_respect_grid_caps (gutter tables and split ruled
+  bands check row/column/cell caps before building the grid),
   security_marked_content_depth_and_actual_text_storage_are_bounded. OCR cap kind
   and child cleanup: pdf::ocr::tests::output_caps_keep_the_limit_kind /
   expired_helper_is_killed_and_reaped.

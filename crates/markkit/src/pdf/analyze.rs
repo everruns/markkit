@@ -2,7 +2,9 @@
 //!
 //! Decisions: ruling lines take precedence over alignment tables. Borderless
 //! tables require repeated row/column alignment plus numeric data or explicit
-//! header styling; a page of prose columns is not evidence of a table. XY cuts
+//! header styling; a page of prose columns is not evidence of a table. A second
+//! borderless pass takes columns from vertical gutters (wrapped headers, empty
+//! cells) and rejects prose lines and display equations. XY cuts
 //! order columns within bands separated by spanning headings/tables. All pair
 //! comparisons and grid expansion are bounded before allocating a grid.
 
@@ -419,6 +421,7 @@ pub(super) fn analyze(
             .map(fragments)
             .collect::<Vec<_>>();
         regions.extend(borderless_tables(&mut line_rows, coords, cfg, &mut work)?);
+        regions.extend(gutter_tables(&mut line_rows, coords, cfg, &mut work)?);
         regions.extend(line_rows.into_iter().flatten().map(Region::line));
         regions.extend(removed);
         let mut ordered = Vec::new();
@@ -900,8 +903,51 @@ fn ruled_tables(
                 selected.push(i);
             }
         }
+        // Bands holding several unruled data rows (rules every few rows):
+        // split them where every cell has the same aligned lines.
+        let lines_of = |root: usize, assigned: &BTreeMap<usize, Vec<Word>>| {
+            rows(assigned.get(&root).cloned().unwrap_or_default())
+        };
+        let mut split = vec![0usize; nr];
+        for (r, k) in split.iter_mut().enumerate() {
+            let roots = (0..nc).map(|c| cells.root(r * nc + c)).collect::<Vec<_>>();
+            let single = roots
+                .iter()
+                .all(|&root| (0..nr * nc).filter(|&i| cells.root(i) == root).count() == 1);
+            if !single {
+                continue;
+            }
+            let per = roots
+                .iter()
+                .map(|&root| lines_of(root, &assigned))
+                .collect::<Vec<_>>();
+            let n = per.iter().map(Vec::len).max().unwrap_or(0);
+            let aligned = n >= 2
+                && per.iter().filter(|l| !l.is_empty()).count() >= 2
+                && per.iter().all(|l| {
+                    l.is_empty()
+                        || (l.len() == n
+                            && l.iter().zip(&per[0]).all(|(a, b)| {
+                                per[0].len() != n || (a.y - b.y).abs() <= 0.4 * a.size
+                            }))
+                });
+            let numbers = per.iter().flatten().filter(|l| numeric(&l.text())).count();
+            if aligned && numbers * 2 >= per.iter().flatten().count() {
+                *k = n;
+            }
+        }
+        let offset = split
+            .iter()
+            .scan(0, |acc, &k| {
+                let o = *acc;
+                *acc += k.max(1);
+                Some(o)
+            })
+            .collect::<Vec<_>>();
+        let total = offset.last().map_or(0, |o| o + split[nr - 1].max(1));
+        grid_limit(total, nc, cfg)?;
         let mut geometry = Vec::new();
-        let mut table_rows = vec![Vec::new(); nr];
+        let mut table_rows = vec![Vec::new(); total];
         let mut all = Vec::new();
         let mut ordered = groups
             .into_iter()
@@ -915,6 +961,31 @@ fn ruled_tables(
             .collect::<Vec<_>>();
         ordered.sort_unstable();
         for (r, c, r1, c1, root) in ordered {
+            if split[r] >= 2 {
+                let parts = rows(assigned.remove(&root).unwrap_or_default());
+                for k in 0..split[r] {
+                    let ws = parts.get(k).map(|l| l.words.clone()).unwrap_or_default();
+                    table_rows[offset[r] + k].push(TableCell::new(inline(&ws)));
+                    let rect = if ws.is_empty() {
+                        [xs[c], ys[r], xs[c + 1], ys[r + 1]]
+                    } else {
+                        bbox(ws.iter().map(|w| w.rect))
+                    };
+                    geometry.push(PdfCell {
+                        row: offset[r] + k,
+                        column: c,
+                        rowspan: 1,
+                        colspan: 1,
+                        bbox: coords.inverse().rect(rect),
+                        span_ids: ids(&ws),
+                    });
+                    all.extend(ws);
+                }
+                continue;
+            }
+            let (gr, gr1) = (r, r1);
+            let r = offset[gr];
+            let r1 = offset[gr1] + split[gr1].max(1) - 1;
             let mut ws = assigned.remove(&root).unwrap_or_default();
             ws.sort_by(|a, b| a.y.total_cmp(&b.y).then(a.rect[0].total_cmp(&b.rect[0])));
             let cs = (c1 - c + 1) as u32;
@@ -927,7 +998,7 @@ fn ruled_tables(
                 colspan: cs,
                 bbox: coords
                     .inverse()
-                    .rect([xs[c], ys[r], xs[c1 + 1], ys[r1 + 1]]),
+                    .rect([xs[c], ys[gr], xs[c1 + 1], ys[gr1 + 1]]),
                 span_ids: ids(&ws),
             });
             all.extend(ws);
@@ -1077,6 +1148,284 @@ fn borderless_tables(
     Ok(out)
 }
 
+/// Most columns a gutter table may infer; wider layouts are not tables.
+const MAX_GUTTER_COLUMNS: usize = 32;
+
+/// Columns of a block: union of the x-extents of the fragments in its widest
+/// rows (the fragment count most rows share, or more), merged where they
+/// overlap. Gaps between the merged intervals are the gutters.
+fn gutter_columns(block: &[Vec<Line>], size: f64) -> Vec<[f64; 2]> {
+    let mut counts: BTreeMap<usize, usize> = BTreeMap::new();
+    for r in block.iter().filter(|r| r.len() >= 2) {
+        *counts.entry(r.len()).or_default() += 1;
+    }
+    let Some(mode) = counts
+        .iter()
+        .max_by(|a, b| a.1.cmp(b.1).then(a.0.cmp(b.0)))
+        .map(|(k, _)| *k)
+    else {
+        return Vec::new();
+    };
+    let mut spans = block
+        .iter()
+        .filter(|r| r.len() >= mode)
+        .flatten()
+        .map(|l| [l.rect[0], l.rect[2]])
+        .collect::<Vec<_>>();
+    spans.sort_by(|a, b| a[0].total_cmp(&b[0]));
+    let mut cols: Vec<[f64; 2]> = Vec::new();
+    for s in spans {
+        match cols.last_mut() {
+            Some(c) if s[0] <= c[1] + 0.3 * size => c[1] = c[1].max(s[1]),
+            _ => cols.push(s),
+        }
+    }
+    cols
+}
+
+/// Math-like cell text: operators, Greek letters, or one lone lowercase
+/// letter (a variable; `A`/`B` row labels are common in tables).
+fn mathy(t: &str) -> bool {
+    let t = t.trim();
+    let mut chars = t.chars();
+    let lone = matches!((chars.next(), chars.next()), (Some(c), None) if c.is_lowercase());
+    lone || t
+        .chars()
+        .any(|c| "=≤≥∈∉⊂⊆⊗⊕√∑∏∫∞≈≠±∂∇‖→↦".contains(c) || ('\u{0391}'..='\u{03C9}').contains(&c))
+}
+
+/// Columns a fragment overlaps (by more than a sliver).
+fn overlapped(cols: &[[f64; 2]], rect: [f64; 4], size: f64) -> Vec<usize> {
+    cols.iter()
+        .enumerate()
+        .filter(|(_, c)| rect[2].min(c[1]) - rect[0].max(c[0]) > 0.2 * size)
+        .map(|(i, _)| i)
+        .collect()
+}
+
+/// Column for a fragment: the one it overlaps most, else the nearest.
+fn column_of(cols: &[[f64; 2]], rect: [f64; 4]) -> usize {
+    let score = |c: &[f64; 2]| {
+        let overlap = rect[2].min(c[1]) - rect[0].max(c[0]);
+        if overlap > 0.0 {
+            overlap
+        } else {
+            overlap.min(0.0) - (cx(rect) - (c[0] + c[1]) * 0.5).abs()
+        }
+    };
+    cols.iter()
+        .enumerate()
+        .max_by(|a, b| score(a.1).total_cmp(&score(b.1)))
+        .map_or(0, |(i, _)| i)
+}
+
+/// Borderless tables whose rows do not all have one fragment per column:
+/// wrapped multi-line header cells, empty cells, spanning group headers. The
+/// columns come from the vertical gutters of the block's widest rows; rows
+/// before the first data row merge into one header row. Evidence required: at
+/// least three rows, two data rows (a numeric cell outside the first column)
+/// making up a third of the rows, and short cells, so prose columns (long
+/// lines, no numbers) never qualify.
+fn gutter_tables(
+    rows: &mut [Vec<Line>],
+    coords: Coords,
+    cfg: &MarkkitBuilder,
+    work: &mut Work<'_>,
+) -> Result<Vec<Region>, Error> {
+    // A long non-numeric fragment is a prose line (say, the other column of a
+    // two-column page beside the table): it takes no part in the table.
+    let cell_like = |l: &Line| l.words.len() < 8 || numeric(&l.text());
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < rows.len() {
+        work.tick(1)?;
+        let view = |k: usize| {
+            rows[k]
+                .iter()
+                .filter(|l| cell_like(l))
+                .cloned()
+                .collect::<Vec<_>>()
+        };
+        if view(i).len() < 2 {
+            i += 1;
+            continue;
+        }
+        let size = view(i).iter().map(|l| l.size).fold(0.1, f64::max);
+        let mut end = i + 1;
+        let mut singles = 0;
+        while end < rows.len() && !rows[end].is_empty() {
+            work.tick(1)?;
+            if rows[end][0].y - rows[end - 1][0].y > 2.5 * size {
+                break;
+            }
+            match view(end).len() {
+                0 => break,
+                1 => {
+                    singles += 1;
+                    if singles > 3 {
+                        break;
+                    }
+                }
+                _ => singles = 0,
+            }
+            end += 1;
+        }
+        let mut block = (i..end).map(view).collect::<Vec<_>>();
+        while block.len() > 1 && block.last().is_some_and(|r| r.len() < 2) {
+            block.pop();
+        }
+        // A single fragment that straddles a gutter is prose or a caption:
+        // the table ends before it.
+        let mut cols = gutter_columns(&block, size);
+        for _ in 0..4 {
+            work.tick(block.len())?;
+            let Some(k) = (1..block.len()).find(|&k| {
+                block[k].len() == 1 && overlapped(&cols, block[k][0].rect, size).len() > 1
+            }) else {
+                break;
+            };
+            block.truncate(k);
+            while block.len() > 1 && block.last().is_some_and(|r| r.len() < 2) {
+                block.pop();
+            }
+            cols = gutter_columns(&block, size);
+        }
+        let end = i + block.len();
+        let ncols = cols.len();
+        if !(2..=MAX_GUTTER_COLUMNS).contains(&ncols) {
+            i += 1;
+            continue;
+        }
+        // Leading wrapped header lines that sit inside one column.
+        let mut start = i;
+        while start > 0 && start + 3 > i {
+            let prev = view(start - 1);
+            let first = if start == i { &block[0] } else { &rows[start] };
+            if prev.len() == 1
+                && rows[start - 1].len() == 1
+                && first[0].y - prev[0].y <= 1.7 * size
+                && overlapped(&cols, prev[0].rect, size).len() == 1
+                && prev[0].size <= size * 1.05
+            {
+                block.insert(0, prev);
+                start -= 1;
+            } else {
+                break;
+            }
+        }
+        let mut grid: Vec<Vec<Vec<Line>>> = Vec::with_capacity(block.len());
+        for row in &block {
+            let mut cells = vec![Vec::new(); ncols];
+            for l in row {
+                cells[column_of(&cols, l.rect)].push(l.clone());
+            }
+            grid.push(cells);
+        }
+        let text = |cell: &[Line]| cell.iter().map(Line::text).collect::<Vec<_>>().join(" ");
+        let is_data = |r: &Vec<Vec<Line>>| r[1..].iter().any(|c| numeric(&text(c)));
+        let data_rows = grid.iter().filter(|r| is_data(r)).count();
+        let mut cell_words = grid
+            .iter()
+            .flatten()
+            .filter(|c| !c.is_empty())
+            .map(|c| c.iter().map(|l| l.words.len()).sum::<usize>())
+            .collect::<Vec<_>>();
+        cell_words.sort_unstable();
+        let median = cell_words.get(cell_words.len() / 2).copied().unwrap_or(0);
+        let short = median <= 4 && cell_words.last().is_some_and(|&m| m <= 16);
+        if grid.len() < 3 || data_rows < 2 || data_rows * 3 < grid.len() || !short {
+            i += 1;
+            continue;
+        }
+        // Header: everything before the first data row, merged per column.
+        let first = grid.iter().position(is_data).unwrap_or(0);
+        let mut logical: Vec<Vec<Vec<Line>>> = Vec::new();
+        if first > 0 {
+            let mut header = vec![Vec::new(); ncols];
+            for r in &grid[..first] {
+                for (c, cell) in r.iter().enumerate() {
+                    header[c].extend(cell.iter().cloned());
+                }
+            }
+            logical.push(header);
+        }
+        logical.extend(grid.into_iter().skip(first));
+        let n = logical.len();
+        // Display equations split into aligned fragments too: they leave most
+        // of the grid empty and their cells are symbols and single letters.
+        let filled = logical.iter().flatten().filter(|c| !c.is_empty()).count();
+        let mathy = logical
+            .iter()
+            .flatten()
+            .map(|c| text(c))
+            .filter(|t| !numeric(t) && mathy(t))
+            .count();
+        let tiny = logical
+            .iter()
+            .flatten()
+            .filter(|c| !c.is_empty())
+            .filter(|c| text(c).chars().filter(|ch| !ch.is_whitespace()).count() <= 2)
+            .count();
+        if filled * 5 < n * ncols * 2 || mathy * 4 > filled || (mathy > 0 && tiny * 2 > filled) {
+            i += 1;
+            continue;
+        }
+        grid_limit(n, ncols, cfg)?;
+        work.clock.add_nodes(n * ncols)?;
+        let mut geometry = Vec::new();
+        let mut table_rows = Vec::new();
+        let mut lines = Vec::new();
+        let mut bounds = [
+            f64::INFINITY,
+            f64::INFINITY,
+            f64::NEG_INFINITY,
+            f64::NEG_INFINITY,
+        ];
+        for (r, row) in logical.into_iter().enumerate() {
+            let mut cells = Vec::new();
+            for (c, cell_lines) in row.into_iter().enumerate() {
+                let ws = cell_lines
+                    .iter()
+                    .flat_map(|l| l.words.iter().cloned())
+                    .collect::<Vec<_>>();
+                if !ws.is_empty() {
+                    let rect = bbox(ws.iter().map(|w| w.rect));
+                    bounds = union(bounds, rect);
+                    geometry.push(PdfCell {
+                        row: r,
+                        column: c,
+                        rowspan: 1,
+                        colspan: 1,
+                        bbox: coords.inverse().rect(rect),
+                        span_ids: ids(&ws),
+                    });
+                }
+                cells.push(TableCell::new(inline(&ws)));
+                lines.extend(cell_lines);
+            }
+            table_rows.push(cells);
+        }
+        for row in &mut rows[start..end] {
+            row.retain(|l| !cell_like(l));
+        }
+        let headers = table_rows.remove(0);
+        out.push(Region {
+            rect: bounds,
+            lines,
+            node: Some(Node::Table {
+                headers,
+                rows: table_rows,
+                alignments: Vec::new(),
+                source: None,
+            }),
+            cells: geometry,
+            removed: None,
+        });
+        i = end;
+    }
+    Ok(out)
+}
+
 fn order(
     mut regions: Vec<Region>,
     body: f64,
@@ -1124,8 +1473,15 @@ fn order(
                 .filter(|r| r.rect[0] > cut)
                 .collect::<Vec<_>>();
             work.tick(regions.len())?;
-            if left.len() < 2
-                || right.len() < 2
+            // A table is a block of rows: on its own it can be one side of a
+            // column cut (a table beside a prose column).
+            let weight = |side: &[&Region]| {
+                side.iter()
+                    .map(|r| if r.node.is_some() { 2 } else { 1 })
+                    .sum::<usize>()
+            };
+            if weight(&left) < 2
+                || weight(&right) < 2
                 || (left.len() + right.len()) * 3 < regions.len() * 2
             {
                 continue;
@@ -1147,20 +1503,27 @@ fn order(
                 continue;
             }
             let y_range = |items: &[&Region]| {
+                let span = |r: &&Region| {
+                    if r.node.is_some() {
+                        (r.rect[1], r.rect[3])
+                    } else {
+                        (cy(r.rect), cy(r.rect))
+                    }
+                };
                 let lo = items
                     .iter()
-                    .map(|r| cy(r.rect))
+                    .map(|r| span(r).0)
                     .fold(f64::INFINITY, f64::min);
                 let hi = items
                     .iter()
-                    .map(|r| cy(r.rect))
+                    .map(|r| span(r).1)
                     .fold(f64::NEG_INFINITY, f64::max);
                 hi - lo
             };
             if y_range(&left) < body * 0.5 || y_range(&right) < body * 0.5 {
                 continue;
             }
-            let score = left.len().min(right.len());
+            let score = weight(&left).min(weight(&right));
             if score > best_score {
                 best = Some(cut);
                 best_score = score;

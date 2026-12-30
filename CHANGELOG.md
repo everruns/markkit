@@ -76,6 +76,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- PDF tables: borderless tables with wrapped multi-line headers or empty cells
+  are now found (columns from the vertical gutters, header lines merged into
+  one row); ruled tables that draw a rule only every few rows split into their
+  data rows; a table beside a prose column no longer pulls that column in.
+  Display equations stay text. AgentDocBench PDF mean 0.738 → 0.805 (report,
+  financial and form tables: CRS 0.75 → 0.96, Fed H.8 0.84 → 0.98, W-4 0.72 →
+  0.90).
+
 - PPTX, ODP and ODT drop the invisible zero-width spaces (U+200B) and
   U+FEFF that PowerPoint leaves at paragraph ends; they stuck to table cells
   and words (`**Process Step\u200B**`). AgentDocBench slide table cells

@@ -2,10 +2,10 @@
   "provenance": {
     "date": "2026-12-30",
     "platform": "Linux x86_64",
-    "markkit_revision": "7d12341a02801647e56ff6050908c737122f9a78",
+    "markkit_revision": "62bd8cd1a5af6d1da8c6b58a2c6afd966ad3d0f1",
     "anydoc_version": "0.2.5",
     "corpus_contract": "9c558864ae0d463528ea92d088f55aed75f12c36f5345ca75f7e923c6f44066c",
-    "markkit_sha256": "3d25f52740d9d26aea7681511fea2ba2eab018d411fe9548530417d77c8c23fa",
+    "markkit_sha256": "8ae49b5441fb31f166083c142c6944f7c6ec3f6276752131b9744a0482ba0824",
     "anydoc_sha256": "e348d5c5eccd3406eef66781669425bb579a4ee2b1d0d0b23638a8b58430562e",
     "cpu_count": 4
   },
@@ -16,8 +16,8 @@
       "docs": 3,
       "markkit_score": 0.9988666666666667,
       "anydoc_score": 0.9988666666666667,
-      "markkit_median_ms": 3.089070999976684,
-      "anydoc_median_ms": 3.1094080000002577,
+      "markkit_median_ms": 3.3725069999945845,
+      "anydoc_median_ms": 3.3380249999908074,
       "markkit_errors": 0,
       "anydoc_errors": 0,
       "both_converted": 3,
@@ -30,8 +30,8 @@
       "docs": 2,
       "markkit_score": 0.99195,
       "anydoc_score": 0.9917,
-      "markkit_median_ms": 7.136543999990863,
-      "anydoc_median_ms": 12.065348999982461,
+      "markkit_median_ms": 7.738748500003112,
+      "anydoc_median_ms": 13.189751000005856,
       "markkit_errors": 0,
       "anydoc_errors": 0,
       "both_converted": 2,
@@ -44,8 +44,8 @@
       "docs": 2,
       "markkit_score": 1.0,
       "anydoc_score": 0.96665,
-      "markkit_median_ms": 2.8555374999825744,
-      "anydoc_median_ms": 2.4714609999989534,
+      "markkit_median_ms": 3.0886219999928244,
+      "anydoc_median_ms": 2.6610060000038516,
       "markkit_errors": 0,
       "anydoc_errors": 0,
       "both_converted": 2,
@@ -58,8 +58,8 @@
       "docs": 3,
       "markkit_score": 0.9975666666666667,
       "anydoc_score": 0.9974999999999999,
-      "markkit_median_ms": 3.5319870000307674,
-      "anydoc_median_ms": 3.7236769999822172,
+      "markkit_median_ms": 3.828438999988748,
+      "anydoc_median_ms": 3.939963999997076,
       "markkit_errors": 0,
       "anydoc_errors": 0,
       "both_converted": 3,
@@ -72,8 +72,8 @@
       "docs": 2,
       "markkit_score": 0.7419,
       "anydoc_score": 0.74715,
-      "markkit_median_ms": 3.0788225000151215,
-      "anydoc_median_ms": 2.375832500007391,
+      "markkit_median_ms": 3.7754005000039115,
+      "anydoc_median_ms": 2.7131459999978347,
       "markkit_errors": 0,
       "anydoc_errors": 0,
       "both_converted": 2,
@@ -86,8 +86,8 @@
       "docs": 3,
       "markkit_score": 0.9983666666666666,
       "anydoc_score": 0.9991333333333333,
-      "markkit_median_ms": 3.7964880000345147,
-      "anydoc_median_ms": 6.9243369999867355,
+      "markkit_median_ms": 3.952072999993561,
+      "anydoc_median_ms": 7.32897199999627,
       "markkit_errors": 0,
       "anydoc_errors": 0,
       "both_converted": 3,
@@ -100,8 +100,8 @@
       "docs": 2,
       "markkit_score": 1.0,
       "anydoc_score": 0.96665,
-      "markkit_median_ms": 2.464923500014038,
-      "anydoc_median_ms": 1.6814024999973753,
+      "markkit_median_ms": 2.8096534999946243,
+      "anydoc_median_ms": 1.8015319999946655,
       "markkit_errors": 0,
       "anydoc_errors": 0,
       "both_converted": 2,
@@ -114,8 +114,8 @@
       "docs": 2,
       "markkit_score": 1.0,
       "anydoc_score": 1.0,
-      "markkit_median_ms": 2.988094000016872,
-      "anydoc_median_ms": 3.322804999982054,
+      "markkit_median_ms": 3.590018499991743,
+      "anydoc_median_ms": 3.540182499996547,
       "markkit_errors": 0,
       "anydoc_errors": 0,
       "both_converted": 2,
@@ -128,8 +128,8 @@
       "docs": 3,
       "markkit_score": 0.9988666666666667,
       "anydoc_score": 0.9975666666666667,
-      "markkit_median_ms": 4.1639990000135185,
-      "anydoc_median_ms": 5.072428000005402,
+      "markkit_median_ms": 4.764856000008422,
+      "anydoc_median_ms": 6.006601999999361,
       "markkit_errors": 0,
       "anydoc_errors": 0,
       "both_converted": 3,
@@ -142,8 +142,8 @@
       "docs": 3,
       "markkit_score": 0.9891333333333333,
       "anydoc_score": 0.9939666666666667,
-      "markkit_median_ms": 5.510068999967643,
-      "anydoc_median_ms": 7.516061999979229,
+      "markkit_median_ms": 6.266906999996991,
+      "anydoc_median_ms": 7.952659999986622,
       "markkit_errors": 0,
       "anydoc_errors": 0,
       "both_converted": 3,
@@ -154,14 +154,14 @@
       "corpus": "native",
       "format": "pdf",
       "docs": 23,
-      "markkit_score": 0.7379304347826087,
+      "markkit_score": 0.8047608695652174,
       "anydoc_score": 0.6172217391304348,
-      "markkit_median_ms": 34.55426200002876,
-      "anydoc_median_ms": 57.88320999997154,
+      "markkit_median_ms": 35.23050399999761,
+      "anydoc_median_ms": 65.98218300000269,
       "markkit_errors": 0,
       "anydoc_errors": 7,
       "both_converted": 16,
-      "markkit_score_both": 0.858275,
+      "markkit_score_both": 0.9317,
       "anydoc_score_both": 0.88725625
     },
     {
@@ -170,8 +170,8 @@
       "docs": 2,
       "markkit_score": 0.9947,
       "anydoc_score": 0.9869,
-      "markkit_median_ms": 5.65677149998578,
-      "anydoc_median_ms": 6.750454500007663,
+      "markkit_median_ms": 6.494962000004989,
+      "anydoc_median_ms": 9.432056499996122,
       "markkit_errors": 0,
       "anydoc_errors": 0,
       "both_converted": 2,
@@ -184,8 +184,8 @@
       "docs": 2,
       "markkit_score": 1.0,
       "anydoc_score": 0.96665,
-      "markkit_median_ms": 2.922826999991912,
-      "anydoc_median_ms": 2.1737614999892685,
+      "markkit_median_ms": 3.21450650000088,
+      "anydoc_median_ms": 2.398308000003624,
       "markkit_errors": 0,
       "anydoc_errors": 0,
       "both_converted": 2,
@@ -202,15 +202,15 @@
       "ocr": false,
       "input_bytes": 375898,
       "markkit": {
-        "median_ms": 30.501285000013922,
-        "document_score": 0.9783,
+        "median_ms": 33.02340799999115,
+        "document_score": 0.9808,
         "sentences": 1.0,
         "text_f1": 0.996,
         "order": 1.0,
-        "table_cells_f1": 0.9174
+        "table_cells_f1": 0.9273
       },
       "anydoc": {
-        "median_ms": 43.57314899999665,
+        "median_ms": 45.14750399999912,
         "document_score": 0.9217,
         "sentences": 0.8571428571428571,
         "text_f1": 0.9867,
@@ -226,10 +226,10 @@
       "ocr": false,
       "input_bytes": 347808,
       "markkit": {
-        "median_ms": 94.60777100002815,
-        "document_score": 0.9664,
+        "median_ms": 106.60369299999672,
+        "document_score": 0.9663,
         "sentences": 1.0,
-        "text_f1": 0.8992,
+        "text_f1": 0.8988,
         "order": 1.0
       },
       "anydoc": {
@@ -245,7 +245,7 @@
       "ocr": false,
       "input_bytes": 158704,
       "markkit": {
-        "median_ms": 37.87839200003873,
+        "median_ms": 40.276657999996246,
         "document_score": 0.742,
         "sentences": 1.0,
         "text_f1": 0.968,
@@ -253,7 +253,7 @@
         "table_cells_f1": 0.0
       },
       "anydoc": {
-        "median_ms": 32.84722800003692,
+        "median_ms": 32.749945000006164,
         "document_score": 0.7442,
         "sentences": 1.0,
         "text_f1": 0.9769,
@@ -269,15 +269,15 @@
       "ocr": false,
       "input_bytes": 2152156,
       "markkit": {
-        "median_ms": 63.383687999987615,
-        "document_score": 0.6897,
+        "median_ms": 62.98484399999893,
+        "document_score": 0.8305,
         "sentences": 1.0,
         "text_f1": 0.9811,
-        "order": 0.7778,
-        "table_cells_f1": 0.0
+        "order": 0.6667,
+        "table_cells_f1": 0.6742
       },
       "anydoc": {
-        "median_ms": 79.53130300001021,
+        "median_ms": 79.90105099999312,
         "document_score": 0.8679,
         "sentences": 0.7142857142857143,
         "text_f1": 0.9271,
@@ -293,15 +293,15 @@
       "ocr": false,
       "input_bytes": 881763,
       "markkit": {
-        "median_ms": 55.39626900002759,
-        "document_score": 0.6461,
+        "median_ms": 55.03765699999974,
+        "document_score": 0.8228,
         "sentences": 0.7142857142857143,
-        "text_f1": 0.9812,
+        "text_f1": 0.9846,
         "order": 0.8889,
-        "table_cells_f1": 0.0
+        "table_cells_f1": 0.7036
       },
       "anydoc": {
-        "median_ms": 62.82510099998717,
+        "median_ms": 62.64044200000285,
         "document_score": 0.8036,
         "sentences": 0.7142857142857143,
         "text_f1": 0.9512,
@@ -317,15 +317,15 @@
       "ocr": false,
       "input_bytes": 552061,
       "markkit": {
-        "median_ms": 60.27195399997254,
-        "document_score": 0.9402,
+        "median_ms": 62.35015700001156,
+        "document_score": 0.9861,
         "sentences": 1.0,
-        "text_f1": 0.9751,
+        "text_f1": 0.9748,
         "order": 1.0,
-        "table_cells_f1": 0.7857
+        "table_cells_f1": 0.9697
       },
       "anydoc": {
-        "median_ms": 95.47614299998486,
+        "median_ms": 69.32392400000253,
         "document_score": 0.8109,
         "sentences": 0.6666666666666666,
         "text_f1": 0.9078,
@@ -341,15 +341,15 @@
       "ocr": false,
       "input_bytes": 765186,
       "markkit": {
-        "median_ms": 34.84611999999743,
-        "document_score": 0.7491,
+        "median_ms": 35.134665000001064,
+        "document_score": 0.9583,
         "sentences": 1.0,
         "text_f1": 0.9964,
         "order": 1.0,
-        "table_cells_f1": 0.0
+        "table_cells_f1": 0.8367
       },
       "anydoc": {
-        "median_ms": 1452.9945460000135,
+        "median_ms": 1514.4308360000025,
         "document_score": 0.973,
         "sentences": 1.0,
         "text_f1": 0.9846,
@@ -365,14 +365,14 @@
       "ocr": false,
       "input_bytes": 527558,
       "markkit": {
-        "median_ms": 15.953154000044378,
+        "median_ms": 16.69243800000686,
         "document_score": 0.9919,
         "sentences": 1.0,
         "text_f1": 0.9758,
         "order": 1.0
       },
       "anydoc": {
-        "median_ms": 14.867615000014212,
+        "median_ms": 16.445493000006195,
         "document_score": 0.9895,
         "sentences": 1.0,
         "text_f1": 0.9685,
@@ -387,15 +387,15 @@
       "ocr": false,
       "input_bytes": 186358,
       "markkit": {
-        "median_ms": 77.25066400001879,
-        "document_score": 0.8365,
+        "median_ms": 53.2321079999889,
+        "document_score": 0.9831,
         "sentences": 1.0,
         "text_f1": 0.9827,
         "order": 1.0,
-        "table_cells_f1": 0.3635
+        "table_cells_f1": 0.9497
       },
       "anydoc": {
-        "median_ms": 74.2330280000374,
+        "median_ms": 78.25463300000024,
         "document_score": 0.9792,
         "sentences": 1.0,
         "text_f1": 0.9888,
@@ -411,12 +411,12 @@
       "ocr": false,
       "input_bytes": 392212,
       "markkit": {
-        "median_ms": 23.77742499999158,
-        "document_score": 0.6169,
+        "median_ms": 25.343523999993067,
+        "document_score": 0.7766,
         "sentences": 0.6666666666666666,
         "text_f1": 0.9827,
         "order": 0.8182,
-        "table_cells_f1": 0.0
+        "table_cells_f1": 0.6388
       },
       "anydoc": {
         "error": "error: pages 3-4 of 5 need OCR",
@@ -431,12 +431,12 @@
       "ocr": false,
       "input_bytes": 1477850,
       "markkit": {
-        "median_ms": 76.48466699998835,
-        "document_score": 0.664,
+        "median_ms": 86.7974859999947,
+        "document_score": 0.8667,
         "sentences": 1.0,
         "text_f1": 0.9892,
         "order": 0.6667,
-        "table_cells_f1": 0.0
+        "table_cells_f1": 0.8111
       },
       "anydoc": {
         "error": "error: page 9 of 10 needs OCR",
@@ -451,15 +451,15 @@
       "ocr": false,
       "input_bytes": 19649,
       "markkit": {
-        "median_ms": 3.772265000009156,
-        "document_score": 0.9011,
+        "median_ms": 4.788320000002955,
+        "document_score": 1.0,
         "sentences": 1.0,
         "text_f1": 1.0,
         "order": 1.0,
-        "table_cells_f1": 0.6045
+        "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 3.9296879999710654,
+        "median_ms": 4.630857999998739,
         "document_score": 0.9927,
         "sentences": 1.0,
         "text_f1": 1.0,
@@ -475,7 +475,7 @@
       "ocr": false,
       "input_bytes": 305018,
       "markkit": {
-        "median_ms": 40.541218999976536,
+        "median_ms": 47.09592099999327,
         "document_score": 0.9738,
         "sentences": 1.0,
         "text_f1": 0.9816,
@@ -483,7 +483,7 @@
         "table_cells_f1": 0.9136
       },
       "anydoc": {
-        "median_ms": 52.94131899995591,
+        "median_ms": 75.397303999992,
         "document_score": 0.8813,
         "sentences": 0.6666666666666666,
         "text_f1": 0.9925,
@@ -499,15 +499,15 @@
       "ocr": false,
       "input_bytes": 189925,
       "markkit": {
-        "median_ms": 32.183059999965735,
-        "document_score": 0.7153,
+        "median_ms": 35.23050399999761,
+        "document_score": 0.8972,
         "sentences": 0.8333333333333334,
         "text_f1": 1.0,
         "order": 0.9091,
-        "table_cells_f1": 0.1186
+        "table_cells_f1": 0.8462
       },
       "anydoc": {
-        "median_ms": 33.64635999997745,
+        "median_ms": 39.04656099999215,
         "document_score": 0.9332,
         "sentences": 0.8333333333333334,
         "text_f1": 0.9904,
@@ -523,7 +523,7 @@
       "ocr": false,
       "input_bytes": 140815,
       "markkit": {
-        "median_ms": 19.37396300002092,
+        "median_ms": 21.866502000008836,
         "document_score": 0.8242,
         "sentences": 0.8333333333333334,
         "text_f1": 0.9985,
@@ -531,7 +531,7 @@
         "table_cells_f1": 0.6316
       },
       "anydoc": {
-        "median_ms": 21.541284000022642,
+        "median_ms": 24.80033700000206,
         "document_score": 0.7494,
         "sentences": 1.0,
         "text_f1": 0.9975,
@@ -547,7 +547,7 @@
       "ocr": true,
       "input_bytes": 1010906,
       "markkit": {
-        "median_ms": 4.665939000005892,
+        "median_ms": 5.236117999999124,
         "document_score": 0.0,
         "sentences": 0.0,
         "order": 0.0,
@@ -566,7 +566,7 @@
       "ocr": true,
       "input_bytes": 553787,
       "markkit": {
-        "median_ms": 3.505336999978681,
+        "median_ms": 4.266470999993999,
         "document_score": 0.0,
         "sentences": 0.0,
         "order": 0.0,
@@ -585,7 +585,7 @@
       "ocr": true,
       "input_bytes": 1941463,
       "markkit": {
-        "median_ms": 6.825318999972296,
+        "median_ms": 7.874055000002045,
         "document_score": 0.0,
         "sentences": 0.0,
         "order": 0.0
@@ -603,7 +603,7 @@
       "ocr": false,
       "input_bytes": 347744,
       "markkit": {
-        "median_ms": 56.34231199996975,
+        "median_ms": 58.335669000001644,
         "document_score": 0.9884,
         "sentences": 1.0,
         "text_f1": 0.9893,
@@ -611,7 +611,7 @@
         "table_cells_f1": 0.9645
       },
       "anydoc": {
-        "median_ms": 385.16313299999183,
+        "median_ms": 395.7708610000026,
         "document_score": 0.7474,
         "sentences": 1.0,
         "text_f1": 0.9895,
@@ -627,7 +627,7 @@
       "ocr": false,
       "input_bytes": 323240,
       "markkit": {
-        "median_ms": 10.482682000031218,
+        "median_ms": 12.192969000011544,
         "document_score": 0.9847,
         "sentences": 1.0,
         "text_f1": 1.0,
@@ -635,7 +635,7 @@
         "table_cells_f1": 0.9388
       },
       "anydoc": {
-        "median_ms": 603.7553880000246,
+        "median_ms": 616.2073619999973,
         "document_score": 0.9031,
         "sentences": 1.0,
         "text_f1": 0.9989,
@@ -651,15 +651,15 @@
       "ocr": false,
       "input_bytes": 368900,
       "markkit": {
-        "median_ms": 21.40201000003117,
-        "document_score": 0.8274,
+        "median_ms": 23.28144700000223,
+        "document_score": 0.9997,
         "sentences": 1.0,
         "text_f1": 0.9988,
         "order": 1.0,
-        "table_cells_f1": 0.3107
+        "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 155.45749400001796,
+        "median_ms": 161.49725799999715,
         "document_score": 0.9948,
         "sentences": 1.0,
         "text_f1": 0.9961,
@@ -675,7 +675,7 @@
       "ocr": false,
       "input_bytes": 294409,
       "markkit": {
-        "median_ms": 8.074845999999525,
+        "median_ms": 9.14630200000488,
         "document_score": 0.9958,
         "sentences": 1.0,
         "text_f1": 0.9832,
@@ -683,7 +683,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 10.065608999980213,
+        "median_ms": 15.165258999999764,
         "document_score": 0.9919,
         "sentences": 1.0,
         "text_f1": 0.9678,
@@ -699,7 +699,7 @@
       "ocr": false,
       "input_bytes": 277515,
       "markkit": {
-        "median_ms": 3.238696999972035,
+        "median_ms": 3.843622000005098,
         "document_score": 0.9936,
         "sentences": 1.0,
         "text_f1": 0.9746,
@@ -707,7 +707,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 3.435300000035113,
+        "median_ms": 3.6988539999924797,
         "document_score": 0.9819,
         "sentences": 1.0,
         "text_f1": 0.9274,
@@ -723,7 +723,7 @@
       "ocr": false,
       "input_bytes": 4659017,
       "markkit": {
-        "median_ms": 44.8998900000106,
+        "median_ms": 67.5731749999926,
         "document_score": 0.9927,
         "sentences": 1.0,
         "text_f1": 0.9707,
@@ -743,7 +743,7 @@
       "ocr": false,
       "input_bytes": 2226669,
       "markkit": {
-        "median_ms": 34.55426200002876,
+        "median_ms": 38.71239799998705,
         "document_score": 0.9437,
         "sentences": 0.875,
         "text_f1": 0.9874,
@@ -751,7 +751,7 @@
         "table_cells_f1": 0.9123
       },
       "anydoc": {
-        "median_ms": 21.736650999969243,
+        "median_ms": 25.85595200000057,
         "document_score": 0.9042,
         "sentences": 0.875,
         "text_f1": 0.9419,
@@ -767,13 +767,13 @@
       "ocr": false,
       "input_bytes": 11942,
       "markkit": {
-        "median_ms": 2.85138399999596,
+        "median_ms": 3.2911679999898524,
         "document_score": 1.0,
         "order": 1.0,
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 2.8165159999957723,
+        "median_ms": 3.1192200000020875,
         "document_score": 1.0,
         "order": 1.0,
         "table_cells_f1": 1.0
@@ -787,13 +787,13 @@
       "ocr": false,
       "input_bytes": 24523,
       "markkit": {
-        "median_ms": 3.124804000037784,
+        "median_ms": 3.8888689999936332,
         "document_score": 1.0,
         "order": 1.0,
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 3.829093999968336,
+        "median_ms": 3.9611449999910064,
         "document_score": 1.0,
         "order": 1.0,
         "table_cells_f1": 1.0
@@ -807,14 +807,14 @@
       "ocr": false,
       "input_bytes": 19449,
       "markkit": {
-        "median_ms": 3.072330999998485,
+        "median_ms": 3.240492999992739,
         "document_score": 1.0,
         "sentences": 1.0,
         "order": 1.0,
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 2.231011999981547,
+        "median_ms": 2.3633830000022726,
         "document_score": 0.9333,
         "sentences": 1.0,
         "order": 0.8,
@@ -829,13 +829,13 @@
       "ocr": false,
       "input_bytes": 11562,
       "markkit": {
-        "median_ms": 2.7733229999853393,
+        "median_ms": 3.188520000009021,
         "document_score": 1.0,
         "order": 1.0,
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 2.11651099999699,
+        "median_ms": 2.433233000004975,
         "document_score": 1.0,
         "order": 1.0,
         "table_cells_f1": 1.0
@@ -849,7 +849,7 @@
       "ocr": false,
       "input_bytes": 47893,
       "markkit": {
-        "median_ms": 5.125163999991855,
+        "median_ms": 5.428429000005508,
         "document_score": 0.9998,
         "sentences": 1.0,
         "text_f1": 0.9994,
@@ -857,7 +857,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 7.788810000022295,
+        "median_ms": 9.029319999996233,
         "document_score": 0.9998,
         "sentences": 1.0,
         "text_f1": 0.9994,
@@ -873,7 +873,7 @@
       "ocr": false,
       "input_bytes": 135824,
       "markkit": {
-        "median_ms": 3.0351920000271093,
+        "median_ms": 3.734284999993065,
         "document_score": 1.0,
         "sentences": 1.0,
         "text_f1": 1.0,
@@ -881,7 +881,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 2.7851769999642784,
+        "median_ms": 3.158892000001856,
         "document_score": 0.9953,
         "sentences": 1.0,
         "text_f1": 0.9811,
@@ -897,7 +897,7 @@
       "ocr": false,
       "input_bytes": 44443,
       "markkit": {
-        "median_ms": 4.1639990000135185,
+        "median_ms": 4.764856000008422,
         "document_score": 0.9968,
         "sentences": 1.0,
         "text_f1": 0.987,
@@ -905,7 +905,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 5.072428000005402,
+        "median_ms": 6.006601999999361,
         "document_score": 0.9976,
         "sentences": 1.0,
         "text_f1": 0.9903,
@@ -921,14 +921,14 @@
       "ocr": false,
       "input_bytes": 305989,
       "markkit": {
-        "median_ms": 5.510068999967643,
+        "median_ms": 6.266906999996991,
         "document_score": 1.0,
         "sentences": 1.0,
         "text_f1": 0.9999,
         "order": 1.0
       },
       "anydoc": {
-        "median_ms": 7.516061999979229,
+        "median_ms": 7.952659999986622,
         "document_score": 0.9999,
         "sentences": 1.0,
         "text_f1": 0.9998,
@@ -943,7 +943,7 @@
       "ocr": false,
       "input_bytes": 943168,
       "markkit": {
-        "median_ms": 10.43770400002586,
+        "median_ms": 14.614616000002911,
         "document_score": 0.9955,
         "sentences": 1.0,
         "text_f1": 0.9821,
@@ -951,7 +951,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 13.43550699999696,
+        "median_ms": 14.923407000011935,
         "document_score": 0.9995,
         "sentences": 1.0,
         "text_f1": 0.998,
@@ -967,14 +967,14 @@
       "ocr": false,
       "input_bytes": 2677,
       "markkit": {
-        "median_ms": 2.676305000022694,
+        "median_ms": 3.0204220000058513,
         "document_score": 0.9719,
         "sentences": 1.0,
         "text_f1": 0.9157,
         "order": 1.0
       },
       "anydoc": {
-        "median_ms": 1.6672640000479078,
+        "median_ms": 1.9967049999962683,
         "document_score": 0.9825,
         "sentences": 1.0,
         "text_f1": 0.9474,
@@ -989,7 +989,7 @@
       "ocr": false,
       "input_bytes": 125925,
       "markkit": {
-        "median_ms": 5.370334000019739,
+        "median_ms": 6.2492829999882815,
         "document_score": 1.0,
         "sentences": 1.0,
         "order": 1.0,
@@ -1007,7 +1007,7 @@
       "ocr": false,
       "input_bytes": 394444,
       "markkit": {
-        "median_ms": 13.176339999972697,
+        "median_ms": 14.569733999991286,
         "document_score": 1.0,
         "sentences": 1.0,
         "order": 1.0,
@@ -1025,7 +1025,7 @@
       "ocr": false,
       "input_bytes": 895435,
       "markkit": {
-        "median_ms": 22.68247599999995,
+        "median_ms": 26.009707999989473,
         "document_score": 1.0,
         "sentences": 1.0,
         "order": 1.0,
@@ -1043,7 +1043,7 @@
       "ocr": false,
       "input_bytes": 782848,
       "markkit": {
-        "median_ms": 3.090947000032429,
+        "median_ms": 3.981309000010924,
         "document_score": 0.7402,
         "sentences": 1.0,
         "text_f1": 0.9607,
@@ -1051,7 +1051,7 @@
         "table_cells_f1": 0.0
       },
       "anydoc": {
-        "median_ms": 2.60005400002683,
+        "median_ms": 3.005270999992149,
         "document_score": 0.7443,
         "sentences": 1.0,
         "text_f1": 0.9774,
@@ -1067,7 +1067,7 @@
       "ocr": false,
       "input_bytes": 152729,
       "markkit": {
-        "median_ms": 8.589340000014545,
+        "median_ms": 9.567372999995882,
         "document_score": 0.9903,
         "sentences": 1.0,
         "text_f1": 0.9611,
@@ -1075,7 +1075,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 15.884421000009752,
+        "median_ms": 17.723028000006025,
         "document_score": 0.9943,
         "sentences": 1.0,
         "text_f1": 0.9774,
@@ -1091,7 +1091,7 @@
       "ocr": false,
       "input_bytes": 759296,
       "markkit": {
-        "median_ms": 3.066697999997814,
+        "median_ms": 3.569491999996899,
         "document_score": 0.7436,
         "sentences": 1.0,
         "text_f1": 0.9746,
@@ -1099,7 +1099,7 @@
         "table_cells_f1": 0.0
       },
       "anydoc": {
-        "median_ms": 2.151610999987952,
+        "median_ms": 2.4210210000035204,
         "document_score": 0.75,
         "sentences": 1.0,
         "text_f1": 1.0,
@@ -1115,7 +1115,7 @@
       "ocr": false,
       "input_bytes": 263850,
       "markkit": {
-        "median_ms": 5.683747999967181,
+        "median_ms": 5.910124000010342,
         "document_score": 0.9936,
         "sentences": 1.0,
         "text_f1": 0.9746,
@@ -1123,7 +1123,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 8.246276999955171,
+        "median_ms": 8.656474000005687,
         "document_score": 0.9891,
         "sentences": 1.0,
         "text_f1": 0.9563,
@@ -1139,14 +1139,14 @@
       "ocr": false,
       "input_bytes": 8704,
       "markkit": {
-        "median_ms": 2.547735999996803,
+        "median_ms": 2.9381309999934047,
         "document_score": 1.0,
         "sentences": 1.0,
         "order": 1.0,
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 1.6843690000314382,
+        "median_ms": 1.7026889999982586,
         "document_score": 0.9333,
         "sentences": 1.0,
         "order": 0.8,
@@ -1161,14 +1161,14 @@
       "ocr": false,
       "input_bytes": 23033,
       "markkit": {
-        "median_ms": 2.8790639999556333,
+        "median_ms": 3.3056339999859574,
         "document_score": 1.0,
         "sentences": 1.0,
         "order": 1.0,
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 2.4428419999935613,
+        "median_ms": 2.6792470000032154,
         "document_score": 0.9333,
         "sentences": 1.0,
         "order": 0.8,
@@ -1183,13 +1183,13 @@
       "ocr": false,
       "input_bytes": 7680,
       "markkit": {
-        "median_ms": 2.382111000031273,
+        "median_ms": 2.681175999995844,
         "document_score": 1.0,
         "order": 1.0,
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 1.6784359999633125,
+        "median_ms": 1.9003749999910724,
         "document_score": 1.0,
         "order": 1.0,
         "table_cells_f1": 1.0
@@ -1203,13 +1203,13 @@
       "ocr": false,
       "input_bytes": 19925,
       "markkit": {
-        "median_ms": 2.8320110000095156,
+        "median_ms": 2.8716099999996914,
         "document_score": 1.0,
         "order": 1.0,
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 2.5000800000043455,
+        "median_ms": 2.6427650000044878,
         "document_score": 1.0,
         "order": 1.0,
         "table_cells_f1": 1.0
@@ -1223,7 +1223,7 @@
       "ocr": false,
       "input_bytes": 92672,
       "markkit": {
-        "median_ms": 3.089070999976684,
+        "median_ms": 3.3725069999945845,
         "document_score": 0.9998,
         "sentences": 1.0,
         "text_f1": 0.9994,
@@ -1231,7 +1231,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 3.9378120000037597,
+        "median_ms": 4.1895859999954155,
         "document_score": 0.9998,
         "sentences": 1.0,
         "text_f1": 0.9994,
@@ -1247,7 +1247,7 @@
       "ocr": false,
       "input_bytes": 180505,
       "markkit": {
-        "median_ms": 3.8269369999852643,
+        "median_ms": 3.952072999993561,
         "document_score": 0.9997,
         "sentences": 1.0,
         "text_f1": 0.9987,
@@ -1255,7 +1255,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 6.9243369999867355,
+        "median_ms": 7.32897199999627,
         "document_score": 0.9998,
         "sentences": 1.0,
         "text_f1": 0.9994,
@@ -1271,7 +1271,7 @@
       "ocr": false,
       "input_bytes": 50395,
       "markkit": {
-        "median_ms": 4.334640000024592,
+        "median_ms": 4.672902999999451,
         "document_score": 0.9998,
         "sentences": 1.0,
         "text_f1": 0.9994,
@@ -1279,7 +1279,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 5.161169999951198,
+        "median_ms": 5.643238000004658,
         "document_score": 0.9998,
         "sentences": 1.0,
         "text_f1": 0.9994,
@@ -1295,7 +1295,7 @@
       "ocr": false,
       "input_bytes": 145920,
       "markkit": {
-        "median_ms": 2.466925000021547,
+        "median_ms": 3.044885000008435,
         "document_score": 1.0,
         "sentences": 1.0,
         "text_f1": 1.0,
@@ -1303,7 +1303,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 1.9611879999956727,
+        "median_ms": 2.2376090000051363,
         "document_score": 1.0,
         "sentences": 1.0,
         "text_f1": 1.0,
@@ -1319,7 +1319,7 @@
       "ocr": false,
       "input_bytes": 266866,
       "markkit": {
-        "median_ms": 3.7964880000345147,
+        "median_ms": 4.159817000001453,
         "document_score": 1.0,
         "sentences": 1.0,
         "text_f1": 1.0,
@@ -1327,7 +1327,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 11.076883999976417,
+        "median_ms": 11.439123999991807,
         "document_score": 1.0,
         "sentences": 1.0,
         "text_f1": 1.0,
@@ -1343,7 +1343,7 @@
       "ocr": false,
       "input_bytes": 163313,
       "markkit": {
-        "median_ms": 3.159955999990416,
+        "median_ms": 3.5698309999929734,
         "document_score": 1.0,
         "sentences": 1.0,
         "text_f1": 1.0,
@@ -1351,7 +1351,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 2.748239000027297,
+        "median_ms": 2.978202000008423,
         "document_score": 0.9953,
         "sentences": 1.0,
         "text_f1": 0.9811,
@@ -1367,7 +1367,7 @@
       "ocr": false,
       "input_bytes": 64512,
       "markkit": {
-        "median_ms": 3.0922770000074706,
+        "median_ms": 3.589089000001877,
         "document_score": 0.9968,
         "sentences": 1.0,
         "text_f1": 0.987,
@@ -1375,7 +1375,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 3.1094080000002577,
+        "median_ms": 3.3380249999908074,
         "document_score": 0.9968,
         "sentences": 1.0,
         "text_f1": 0.987,
@@ -1391,7 +1391,7 @@
       "ocr": false,
       "input_bytes": 87243,
       "markkit": {
-        "median_ms": 3.1876870000360213,
+        "median_ms": 3.5858889999929033,
         "document_score": 0.9954,
         "sentences": 1.0,
         "text_f1": 0.9816,
@@ -1399,7 +1399,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 4.542148999973961,
+        "median_ms": 4.840748000006556,
         "document_score": 0.9976,
         "sentences": 1.0,
         "text_f1": 0.9903,
@@ -1415,7 +1415,7 @@
       "ocr": false,
       "input_bytes": 37990,
       "markkit": {
-        "median_ms": 3.5319870000307674,
+        "median_ms": 3.828438999988748,
         "document_score": 0.9929,
         "sentences": 1.0,
         "text_f1": 0.9717,
@@ -1423,7 +1423,7 @@
         "table_cells_f1": 1.0
       },
       "anydoc": {
-        "median_ms": 3.7236769999822172,
+        "median_ms": 3.939963999997076,
         "document_score": 0.9974,
         "sentences": 1.0,
         "text_f1": 0.9896,
