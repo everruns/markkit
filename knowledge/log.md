@@ -12,6 +12,7 @@
 - [Format Support](formats/format-support.md): ODP/OTP input through the ODT reader (`odt` feature): slides, titles, lists, text boxes, shapes, groups, tables, notes, hidden slides; `Format::Odp`, `Error::OdpExtract`. [Threat Model](security/threat-model.md) T6; [Fuzzing](security/fuzzing.md) `odp_xml` target; [Testing](operations/testing.md) lists `odp_integration.rs`.
 - [Format Support](formats/format-support.md): PPTX, ODP and ODT drop zero-width spaces (U+200B) and U+FEFF from text; PowerPoint leaves them at paragraph ends and they broke table-cell matching.
 - [Evaluation Harness](operations/eval.md): `just eval-anydoc` compares Markkit with firecrawl/anydoc 0.2.5 on AgentDocBench plus LibreOffice re-saves (DOC/RTF/ODT/PPT/ODP/XLS/ODS); first results recorded.
+- [Format Support](formats/format-support.md): PDF gutter-based borderless tables (wrapped headers, empty cells, prose/equation guards) and ruled bands split into data rows; tables can be one side of a column cut. AgentDocBench PDF mean 0.738 → 0.805; anydoc comparison results refreshed (PDFs both convert: 0.932 vs 0.887).
 
 ## 2026-12-29
 

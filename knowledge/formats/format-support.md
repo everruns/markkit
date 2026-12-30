@@ -430,7 +430,17 @@ Tables: axis-aligned vector rulings form connected grids. Missing internal borde
 infer rectangular merged cells (row/column spans); nonrectangular ambiguous merges
 fall back to text. Borderless candidates need >=3 aligned logical rows and numeric
 data or explicit bold/TH headers; wrapped first-column continuations stay in their
-cell. Ordinary prose columns remain prose. The first logical row becomes the
+cell. A second, gutter-based pass catches borderless tables whose rows do not
+line up one fragment per column (wrapped multi-line headers, empty cells): columns
+come from the vertical gutters of the block's most common row width; rows before
+the first data row merge into one header row; needs >=3 rows, >=2 data rows (a
+numeric cell outside the first column) making up a third of the rows, short cells,
+a grid at least 40% filled and few math-like cells (operators, Greek, lone
+letters), so display equations stay text. Long non-numeric fragments (8+ words, a
+prose column beside the table) never join it, and a table can be one side of a
+column cut. A ruled band holding several unruled data rows (rules every few rows,
+as in tax tables) splits into rows when every cell has the same y-aligned lines
+and at least half of them are numeric. Ordinary prose columns remain prose. The first logical row becomes the
 header; bounds/row/column/span metadata are retained. IR uses the existing Table /
 TableCell representation. `stats.tables` counts detected tables.
 

@@ -416,12 +416,13 @@ is listed; per-format means are also given over documents both tools converted.
 
 Recorded run: [anydoc results, 2026-12-30](../../crates/markkit-eval/results/anydoc-2026-12-30.md).
 Office formats are level (DOC/RTF/ODT/DOCX ≈ 0.999 both). Markkit leads on XLS/XLSX/ODS
-(1.000 vs 0.967) and on PDFs overall (0.738 vs 0.617), because anydoc rejects a whole PDF when
-any page needs OCR (7 of 23). On the 16 PDFs both convert, anydoc scores 0.887 vs 0.858: its
-table detection wins on report/financial/form tables. PPTX/ODP are level since zero-width
-spaces are dropped (0.995/0.992 vs 0.987/0.992; before, U+200B stuck to table cells: 0.95).
-Neither reads PPT tables. Markkit is faster on PDF (35 vs 58 ms median). Development
-comparison only; no CI gate.
+(1.000 vs 0.967) and on PDFs overall (0.805 vs 0.617), partly because anydoc rejects a whole
+PDF when any page needs OCR (7 of 23). On the 16 PDFs both convert Markkit also leads (0.932
+vs 0.887) since the gutter-based table pass (first run: 0.858, anydoc's table detection won
+on report/financial/form tables). PPTX/ODP are level since zero-width spaces are dropped
+(0.995/0.992 vs 0.987/0.992; before, U+200B stuck to table cells: 0.95). Neither reads PPT
+tables. Markkit is faster on PDF (35 vs 66 ms median). Development comparison only; no CI
+gate.
 
 ## Planned evals
 

@@ -257,3 +257,183 @@ fn security_many_fragments_on_one_baseline_stay_one_line() {
     assert_eq!(parsed.document.nodes.len(), 1);
     assert_eq!(parsed.render().markdown.split_whitespace().count(), 300);
 }
+
+fn at(x: u32, y: u32, s: &str) -> String {
+    format!("BT /F1 10 Tf {x} {y} Td ({s}) Tj ET\n")
+}
+
+#[test]
+fn gutter_table_merges_wrapped_header_and_keeps_empty_cells() {
+    let c = [
+        at(72, 700, "Bill title"),
+        at(250, 700, "FY2025"),
+        at(400, 700, "FY2026"),
+        at(250, 688, "Enacted"),
+        at(400, 688, "Request"),
+        at(72, 670, "Personnel"),
+        at(250, 670, "$182.4"),
+        at(400, 670, "$194.7"),
+        at(72, 656, "Procurement"),
+        at(400, 656, "$141.2"),
+        at(72, 642, "Research"),
+        at(250, 642, "$141.2"),
+        at(400, 642, "$142.0"),
+    ]
+    .concat();
+    assert_eq!(
+        extract(&c).markdown,
+        "| Bill title | FY2025 Enacted | FY2026 Request |\n| --- | --- | --- |\n| Personnel | $182.4 | $194.7 |\n| Procurement |  | $141.2 |\n| Research | $141.2 | $142.0 |\n"
+    );
+}
+
+#[test]
+fn ruled_bands_holding_several_data_rows_split_into_rows() {
+    // Rules every two data rows, as in tax tables.
+    let mut c = String::from(
+        "72 620 300 100 re S\n72 700 m 372 700 l S\n72 660 m 372 660 l S\n172 620 m 172 720 l S\n272 620 m 272 720 l S\n",
+    );
+    c += &[
+        at(80, 705, "Wage"),
+        at(180, 705, "Single"),
+        at(280, 705, "Joint"),
+        at(80, 685, "$0"),
+        at(180, 685, "780"),
+        at(280, 685, "850"),
+        at(80, 670, "$10,000"),
+        at(180, 670, "1,780"),
+        at(280, 670, "1,940"),
+        at(80, 645, "$20,000"),
+        at(180, 645, "2,870"),
+        at(280, 645, "3,140"),
+        at(80, 630, "$30,000"),
+        at(180, 630, "3,410"),
+        at(280, 630, "3,610"),
+    ]
+    .concat();
+    assert_eq!(
+        extract(&c).markdown,
+        "| Wage | Single | Joint |\n| --- | --- | --- |\n| $0 | 780 | 850 |\n| $10,000 | 1,780 | 1,940 |\n| $20,000 | 2,870 | 3,140 |\n| $30,000 | 3,410 | 3,610 |\n"
+    );
+}
+
+#[test]
+fn ruled_cell_with_wrapped_text_is_not_split() {
+    let mut c = String::from("72 640 300 80 re S\n72 700 m 372 700 l S\n222 640 m 222 720 l S\n");
+    c += &[
+        at(80, 705, "Item"),
+        at(230, 705, "Note"),
+        at(80, 685, "Apples from"),
+        at(230, 685, "Picked in"),
+        at(80, 672, "the orchard"),
+        at(230, 672, "the autumn"),
+    ]
+    .concat();
+    assert_eq!(
+        extract(&c).markdown,
+        "| Item | Note |\n| --- | --- |\n| Apples from the orchard | Picked in the autumn |\n"
+    );
+}
+
+#[test]
+fn display_equation_fragments_are_not_a_table() {
+    let c = [
+        at(150, 700, "1"),
+        at(220, 700, "d"),
+        at(300, 700, "n"),
+        at(120, 688, "max"),
+        at(220, 688, "="),
+        at(300, 688, "2"),
+        at(420, 688, "(1.9)"),
+        at(150, 676, "j"),
+        at(220, 676, "\\341"),
+        at(300, 676, "3"),
+    ]
+    .concat();
+    assert!(
+        !extract(&c).markdown.contains('|'),
+        "{}",
+        extract(&c).markdown
+    );
+}
+
+#[test]
+fn prose_column_beside_a_table_stays_prose() {
+    let left = [
+        "The method is trained on four datasets in all",
+        "of our experiments and we report the averages",
+        "over five runs with different random seeds so",
+        "that the variance of every result stays small.",
+    ];
+    let mut c = String::new();
+    for (k, line) in left.iter().enumerate() {
+        c += &at(72, 700 - 14 * k as u32, line);
+    }
+    c += &[
+        at(330, 700, "Dataset"),
+        at(420, 700, "FB15k"),
+        at(480, 700, "JF17k"),
+        at(330, 686, "#Entities"),
+        at(420, 686, "14,579"),
+        at(480, 686, "9,233"),
+        at(330, 672, "#Types"),
+        at(420, 672, "588"),
+        at(480, 672, "511"),
+        at(330, 658, "#Edges"),
+        at(420, 658, "117,580"),
+        at(480, 658, "18,049"),
+    ]
+    .concat();
+    let md = extract(&c).markdown;
+    assert!(
+        md.contains(
+            "| Dataset | FB15k | JF17k |\n| --- | --- | --- |\n| #Entities | 14,579 | 9,233 |"
+        ),
+        "{md}"
+    );
+    assert!(
+        md.contains("The method is trained on four datasets in all of our experiments"),
+        "{md}"
+    );
+}
+
+#[test]
+fn security_gutter_and_split_tables_respect_grid_caps() {
+    let gutter = [
+        at(72, 700, "Title"),
+        at(250, 700, "FY2025"),
+        at(400, 700, "FY2026"),
+        at(250, 688, "Enacted"),
+        at(72, 670, "A"),
+        at(250, 670, "$1.0"),
+        at(400, 670, "$2.0"),
+        at(72, 656, "B"),
+        at(400, 656, "$3.0"),
+        at(72, 642, "C"),
+        at(250, 642, "$4.0"),
+        at(400, 642, "$5.0"),
+    ]
+    .concat();
+    let ruled = String::from("72 620 300 100 re S\n72 700 m 372 700 l S\n172 620 m 172 720 l S\n")
+        + &[
+            at(80, 705, "Wage"),
+            at(180, 705, "Tax"),
+            at(80, 685, "$0"),
+            at(180, 685, "780"),
+            at(80, 670, "$10"),
+            at(180, 670, "1,780"),
+            at(80, 655, "$20"),
+            at(180, 655, "2,780"),
+        ]
+        .concat();
+    for c in [gutter, ruled] {
+        let err = Markkit::builder()
+            .max_spreadsheet_cells(5)
+            .build()
+            .parse_document_sync(&pdf_pages(&[&c]), DocumentHint::default())
+            .unwrap_err();
+        assert!(
+            matches!(err,markkit::Error::ResourceLimit(ref e) if e.kind==markkit::limits::LimitKind::MaxSpreadsheetCells),
+            "{err:?}"
+        );
+    }
+}
