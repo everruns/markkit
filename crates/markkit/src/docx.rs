@@ -15,6 +15,8 @@
 //!   `bullet`/`none` → unordered, anything else → ordered.
 //! - Tables: first row is the header; `gridSpan` pads empty cells; nested tables
 //!   are flattened into the cell text; pipes are escaped.
+//! - Equations (Office Math): `m:oMathPara` alone in a paragraph → `MathBlock`, other
+//!   `m:oMath` → inline `Math`, as TeX (see `omml.rs`).
 //! - Skipped: deleted text, field instructions, drawings/text boxes, comments,
 //!   headers/footers, footnotes. Macros (`vbaProject.bin`) are never read.
 
@@ -345,6 +347,17 @@ impl Ctx<'_> {
                 "ins" | "moveTo" | "smartTag" | "customXml" | "fldSimple" | "dir" | "bdo" => {
                     self.collect_segs(child, link, segs)
                 }
+                // Office Math: inline equations (a lone `oMathPara` becomes display math
+                // in `paragraph`).
+                "oMath" | "oMathPara" => {
+                    let tex = crate::omml::to_tex(child);
+                    if !tex.is_empty() {
+                        segs.push(Seg::Math {
+                            tex,
+                            link: link.cloned(),
+                        });
+                    }
+                }
                 _ => {}
             }
         }
@@ -463,6 +476,25 @@ impl Ctx<'_> {
 
     fn paragraph(&self, p: &Element, body: &mut Body, index: usize) {
         let ppr = p.child("pPr");
+        // A paragraph holding only display equations (`m:oMathPara`, no text runs).
+        let mut equations = Vec::new();
+        let only_math = p.elements().all(|c| match c.name.as_str() {
+            "pPr" | "bookmarkStart" | "bookmarkEnd" | "proofErr" => true,
+            "oMathPara" => {
+                equations.extend(crate::omml::display_equations(c));
+                true
+            }
+            "r" => c.elements().all(|e| e.name == "rPr"),
+            _ => false,
+        });
+        if only_math && !equations.is_empty() {
+            body.flush_list();
+            body.paragraphs += 1;
+            for tex in equations {
+                body.push(Node::MathBlock { tex, source: None }, index);
+            }
+            return;
+        }
         let style = ppr.and_then(|x| x.child_val("pStyle"));
         let content = self.inline(p);
         if is_blank(&content) {

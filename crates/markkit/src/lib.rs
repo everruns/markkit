@@ -189,6 +189,8 @@ mod notebook;
 #[cfg(feature = "odt")]
 mod odt;
 #[cfg(any(feature = "docx", feature = "pptx"))]
+mod omml;
+#[cfg(any(feature = "docx", feature = "pptx"))]
 mod ooxml;
 #[cfg(feature = "pdf")]
 mod pdf;

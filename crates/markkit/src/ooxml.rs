@@ -98,12 +98,17 @@ pub(crate) enum Seg<'e> {
     Break {
         link: Option<Rc<str>>,
     },
+    /// Inline equation (TeX).
+    Math {
+        tex: String,
+        link: Option<Rc<str>>,
+    },
 }
 
 impl Seg<'_> {
     pub(crate) fn link(&self) -> Option<&Rc<str>> {
         match self {
-            Seg::Text { link, .. } | Seg::Break { link } => link.as_ref(),
+            Seg::Text { link, .. } | Seg::Break { link } | Seg::Math { link, .. } => link.as_ref(),
         }
     }
 }
@@ -162,6 +167,7 @@ pub(crate) fn build_inline(segs: Vec<Seg<'_>>) -> Vec<Node> {
 fn format_seg(seg: Seg<'_>, out: &mut Vec<Node>) {
     let (text, fmt) = match seg {
         Seg::Break { .. } => return out.push(Node::LineBreak),
+        Seg::Math { tex, .. } => return out.push(Node::Math { tex }),
         Seg::Text { text, fmt, .. } => (text, fmt),
     };
     let core = text.trim();

@@ -250,3 +250,11 @@ fn sources_record_slide_number() {
         .unwrap();
     assert!(p.document.nodes.iter().all(|n| n.source().is_none()));
 }
+
+#[test]
+fn equations_in_slides_become_tex() {
+    let math = r#"<a:p><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14"><a14:m><m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMath><m:r><m:t>α+β</m:t></m:r></m:oMath></m:oMathPara></a14:m></mc:Choice><mc:Fallback><a:r><a:t>image</a:t></a:r></mc:Fallback></mc:AlternateContent></a:p>"#;
+    let e = extract(&pptx(&[PSlide::new(p_shape(None, math))]));
+    assert!(e.markdown.contains("$`\\alpha +\\beta`$"), "{}", e.markdown);
+    assert!(!e.markdown.contains("image"), "{}", e.markdown);
+}

@@ -394,3 +394,39 @@ fn transforms_apply_to_docx() {
         .unwrap();
     assert_eq!(out.markdown, "# Deep\n");
 }
+
+const M_NS: &str = r#"xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math""#;
+
+#[test]
+fn office_math_becomes_tex() {
+    let frac =
+        "<m:f><m:num><m:r><m:t>a</m:t></m:r></m:num><m:den><m:r><m:t>b</m:t></m:r></m:den></m:f>";
+    let display = format!(
+        "<w:p {M_NS}><m:oMathPara><m:oMath><m:r><m:t>x=</m:t></m:r>{frac}</m:oMath></m:oMathPara></w:p>"
+    );
+    let inline = format!(
+        "<w:p {M_NS}><w:r><w:t xml:space=\"preserve\">Area is </w:t></w:r><m:oMath><m:r><m:t>πr</m:t></m:r><m:sSup><m:e/><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath><w:r><w:t>.</w:t></w:r></w:p>"
+    );
+    let out = md(&format!("{display}{inline}"));
+    assert!(out.contains("```math\nx= \\frac{a}{b}\n```"), "{out}");
+    assert!(out.contains("Area is $`\\pi r {}^{2}`$."), "{out}");
+}
+
+#[test]
+fn hostile_office_math_is_bounded() {
+    // Deep nesting is cut by the XML depth limit; huge runs by the TeX cap.
+    let deep = format!(
+        "<w:p {M_NS}><m:oMath>{}x{}</m:oMath></w:p>",
+        "<m:f><m:num>".repeat(400),
+        "</m:num></m:f>".repeat(400)
+    );
+    let _ = Markkit::builder()
+        .build()
+        .extract_document_sync(&docx(&deep), DocumentHint::content_type(DOCX_CT));
+    let big = format!(
+        "<w:p {M_NS}><m:oMath><m:r><m:t>{}</m:t></m:r></m:oMath></w:p>",
+        "x".repeat(200_000)
+    );
+    let out = md(&big);
+    assert!(out.len() < 70_000, "{}", out.len());
+}
