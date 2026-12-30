@@ -34,7 +34,7 @@ pdf-ocr = ["pdf", "dep:tempfile", "dep:hayro"]
 pdf-ocr-ocrs = ["pdf-ocr", "dep:ocrs", "dep:rten"]
 docx = ["dep:zip", "dep:quick-xml"]
 pptx = ["dep:zip", "dep:quick-xml"]
-spreadsheet = ["dep:calamine", "dep:zip", "dep:quick-xml", "dep:cfb"]
+spreadsheet = ["dep:zip", "dep:quick-xml", "dep:cfb", "dep:encoding_rs"]
 markdown = ["dep:pulldown-cmark"]
 # Decoded provider bodies need neither MIME parsing nor its toolchain requirements.
 email-body = []
@@ -89,7 +89,6 @@ quick-xml = { workspace = true, optional = true }
 encoding_rs = { workspace = true, optional = true }
 
 # Spreadsheet (optional)
-calamine = { workspace = true, optional = true }
 cfb = { workspace = true, optional = true }
 
 # PDF (optional)

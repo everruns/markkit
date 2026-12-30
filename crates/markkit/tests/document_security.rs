@@ -181,8 +181,9 @@ fn xlsb_huge_declared_dimensions_do_not_allocate() {
 
 #[cfg(feature = "spreadsheet")]
 #[test]
-fn xlsx_bomb_in_unreferenced_entry_rejected() {
-    // calamine may follow arbitrary relationship targets, so every entry is checked.
+fn xlsx_unreferenced_bomb_entry_is_never_decompressed() {
+    // Only parts the workbook references are read, so a bomb elsewhere in the
+    // package costs nothing; referenced bombs fail (xlsx_zip_bomb_sheet_rejected).
     let bomb = vec![0u8; 4 * 1024 * 1024];
     let bytes = xlsx_with(
         &[Sheet::new("S", vec![vec![Cell::S("x")]])],
@@ -192,12 +193,8 @@ fn xlsx_bomb_in_unreferenced_entry_rejected() {
     let m = Markkit::builder()
         .max_archive_entry_size(1024 * 1024)
         .build();
-    let err = run(&m, &bytes, XLSX_CT).unwrap_err();
-    assert_eq!(
-        err.limit_kind(),
-        Some(LimitKind::MaxArchiveEntrySize),
-        "{err:?}"
-    );
+    let out = run(&m, &bytes, XLSX_CT).unwrap();
+    assert!(out.markdown.contains('x'), "{}", out.markdown);
 }
 
 #[test]
@@ -215,97 +212,83 @@ fn max_input_size_honoured_for_office_documents() {
 }
 
 // ─── Grid amplification (sparse cells → dense allocation) ───────────
+//
+// No reader allocates a grid from declared dimensions or cell positions: cells
+// stream into a sparse, capped grid. `max_spreadsheet_cells` bounds the cells a
+// workbook may yield (including ODS repeat expansion).
+
+#[cfg(feature = "spreadsheet")]
+fn extract_ok(bytes: &[u8]) -> markkit::Extraction {
+    Markkit::builder()
+        .max_spreadsheet_cells(1_000_000)
+        .build()
+        .extract_document_sync(bytes, DocumentHint::default())
+        .unwrap()
+}
 
 #[cfg(feature = "spreadsheet")]
 #[test]
-fn xls_huge_dimensions_rejected() {
+fn xls_huge_declared_dimensions_do_not_allocate() {
     let bytes = xls(&[XlsSheet {
         name: "S",
         dims: Some((0, 65536, 0, 256)),
         cells: vec![XlsCell::Num(0, 0, 1.0)],
     }]);
-    let m = Markkit::builder().max_spreadsheet_cells(1_000_000).build();
-    let err = m
-        .extract_document_sync(&bytes, DocumentHint::default())
-        .unwrap_err();
-    assert_eq!(
-        err.limit_kind(),
-        Some(LimitKind::MaxSpreadsheetCells),
-        "{err:?}"
-    );
-}
-
-/// calamine places a STRING (0x0207, cached formula text) record at the last
-/// FORMULA position, (0, 0) when none came first. Found by the `xls_biff` fuzz
-/// target: one far NUMBER cell plus an orphan STRING allocated a 1 GB grid.
-#[cfg(feature = "spreadsheet")]
-#[test]
-fn xls_string_record_position_counts_toward_grid() {
-    let far = || vec![XlsCell::Num(60_000, 250, 1.0)];
-    // XLUnicodeString: cch = 1, flags = 0 (compressed), "z".
-    let string = vec![1, 0, 0, b'z'];
-    let m = Markkit::builder().max_spreadsheet_cells(1_000_000).build();
-    let err = m
-        .extract_document_sync(
-            &xls_with_records_cells(&[], &[(0x0207, string.clone())], far()),
-            DocumentHint::default(),
-        )
-        .unwrap_err();
-    assert_eq!(
-        err.limit_kind(),
-        Some(LimitKind::MaxSpreadsheetCells),
-        "{err:?}"
-    );
-    // After a FORMULA the STRING lands on the formula's cell: no grid growth.
-    let mut formula = vec![0u8; 22];
-    formula[..2].copy_from_slice(&60_000u16.to_le_bytes());
-    formula[2..4].copy_from_slice(&249u16.to_le_bytes());
-    formula[6..14].copy_from_slice(&[0, 0, 0, 0, 0, 0, 0xFF, 0xFF]); // string result
-    let out = m
-        .extract_document_sync(
-            &xls_with_records_cells(&[], &[(0x0006, formula), (0x0207, string)], far()),
-            DocumentHint::default(),
-        )
-        .unwrap();
-    assert!(out.markdown.contains('z'), "{}", out.markdown);
+    assert!(extract_ok(&bytes).markdown.contains('1'));
 }
 
 #[cfg(feature = "spreadsheet")]
 #[test]
-fn xls_far_apart_cells_rejected() {
+fn xls_far_apart_cells_render_sparse() {
     let bytes = xls(&[XlsSheet {
         name: "S",
         dims: None,
         cells: vec![XlsCell::Num(0, 0, 1.0), XlsCell::Num(65535, 255, 2.0)],
     }]);
-    let m = Markkit::builder().max_spreadsheet_cells(1_000_000).build();
-    let err = m
-        .extract_document_sync(&bytes, DocumentHint::default())
-        .unwrap_err();
-    assert_eq!(
-        err.limit_kind(),
-        Some(LimitKind::MaxSpreadsheetCells),
-        "{err:?}"
-    );
+    let out = extract_ok(&bytes);
+    assert!(out.markdown.contains('1') && out.markdown.contains('2'));
+}
+
+/// A STRING record (cached formula text) only fills the FORMULA right before
+/// it; an orphan one is ignored.
+#[cfg(feature = "spreadsheet")]
+#[test]
+fn xls_string_record_belongs_to_preceding_formula() {
+    let far = || vec![XlsCell::Num(60_000, 250, 1.0)];
+    // XLUnicodeString: cch = 1, flags = 0 (compressed), "z".
+    let string = vec![1, 0, 0, b'z'];
+    let out = extract_ok(&xls_with_records_cells(
+        &[],
+        &[(0x0207, string.clone())],
+        far(),
+    ));
+    assert!(!out.markdown.contains('z'), "{}", out.markdown);
+    let mut formula = vec![0u8; 22];
+    formula[..2].copy_from_slice(&60_000u16.to_le_bytes());
+    formula[2..4].copy_from_slice(&249u16.to_le_bytes());
+    formula[6..14].copy_from_slice(&[0, 0, 0, 0, 0, 0, 0xFF, 0xFF]); // string result
+    let out = extract_ok(&xls_with_records_cells(
+        &[],
+        &[(0x0006, formula), (0x0207, string)],
+        far(),
+    ));
+    assert!(out.markdown.contains('z'), "{}", out.markdown);
 }
 
 #[cfg(feature = "spreadsheet")]
 #[test]
-fn xls_inverted_dimensions_rejected_not_panicking() {
+fn xls_inverted_dimensions_are_ignored() {
     let bytes = xls(&[XlsSheet {
         name: "S",
         dims: Some((100, 5, 0, 1)),
-        cells: vec![],
+        cells: vec![XlsCell::Num(0, 0, 7.0)],
     }]);
-    let res = Markkit::builder()
-        .build()
-        .extract_document_sync(&bytes, DocumentHint::default());
-    assert!(res.is_err());
+    assert!(extract_ok(&bytes).markdown.contains('7'));
 }
 
 #[cfg(feature = "spreadsheet")]
 #[test]
-fn xls_bad_sheet_offset_rejected() {
+fn xls_bad_sheet_offset_warns() {
     let mut stream = biff8_workbook(&[XlsSheet {
         name: "S",
         dims: None,
@@ -314,10 +297,50 @@ fn xls_bad_sheet_offset_rejected() {
     // Locate the BOUNDSHEET record and point it past the end of the stream.
     let pos = stream.windows(2).position(|w| w == [0x85, 0x00]).unwrap();
     stream[pos + 4..pos + 8].copy_from_slice(&u32::MAX.to_le_bytes());
-    let res = Markkit::builder()
+    let out = extract_ok(&xls_from_stream(&stream));
+    assert!(
+        out.warnings
+            .iter()
+            .any(|w| w.code == WarningCode::SheetError),
+        "{:?}",
+        out.warnings
+    );
+}
+
+#[cfg(feature = "spreadsheet")]
+#[test]
+fn ods_repeat_bomb_hits_cell_limit() {
+    let row = r#"<table:table-row table:number-rows-repeated="1048576"><table:table-cell table:number-columns-repeated="16384" office:value-type="float" office:value="1"/></table:table-row>"#;
+    let bytes = ods(&format!(
+        r#"<table:table table:name="S">{row}</table:table>"#
+    ));
+    let err = Markkit::builder()
+        .max_spreadsheet_cells(100_000)
         .build()
-        .extract_document_sync(&xls_from_stream(&stream), DocumentHint::default());
-    assert!(res.is_err());
+        .extract_document_sync(&bytes, DocumentHint::default())
+        .unwrap_err();
+    assert_eq!(
+        err.limit_kind(),
+        Some(LimitKind::MaxSpreadsheetCells),
+        "{err:?}"
+    );
+}
+
+#[cfg(feature = "spreadsheet")]
+#[test]
+fn xlsx_cell_count_limit() {
+    let rows: Vec<Vec<Cell>> = (0..20).map(|_| vec![Cell::N(1.0); 10]).collect();
+    let bytes = xlsx(&[Sheet::new("S", rows)]);
+    let err = Markkit::builder()
+        .max_spreadsheet_cells(150)
+        .build()
+        .extract_document_sync(&bytes, DocumentHint::default())
+        .unwrap_err();
+    assert_eq!(
+        err.limit_kind(),
+        Some(LimitKind::MaxSpreadsheetCells),
+        "{err:?}"
+    );
 }
 
 #[cfg(feature = "spreadsheet")]
@@ -362,12 +385,12 @@ fn xls_with_records_cells(
     xls_from_stream(&stream)
 }
 
-/// Malformed BIFF records calamine reads without bounds checks (found by the
-/// `xls_biff` fuzz target). The pre-scan must reject them before calamine
-/// panics: a caught panic is not enough under `panic = "abort"`.
+/// Malformed BIFF records that panicked calamine (found by the `xls_biff` fuzz
+/// target). The reader skips or rejects them cleanly: never a panic, which a
+/// catch would not save under `panic = "abort"`.
 #[cfg(feature = "spreadsheet")]
 #[test]
-fn xls_truncated_records_rejected_before_calamine() {
+fn xls_truncated_records_never_panic() {
     let mut sst_flags = vec![0u8; 8];
     sst_flags.extend_from_slice(&[1, 0, 0x08]); // fRichSt, but no cRun bytes
     let mut sst_cont = vec![0u8; 8];
@@ -412,24 +435,35 @@ fn xls_truncated_records_rejected_before_calamine() {
     let m = Markkit::builder().build();
     for (what, g, s) in cases {
         let res = m.extract_document_sync(&xls_with_records(&g, &s), DocumentHint::default());
-        let err = res.expect_err(what);
-        assert!(!err.to_string().contains("panicked"), "{what}: {err}");
+        if let Err(err) = res {
+            assert!(!err.to_string().contains("panicked"), "{what}: {err}");
+        }
     }
 }
 
-/// calamine skips embedded substreams (charts) and keeps reading after their
-/// EOF, so the pre-scan must too, or records after a chart bypass it.
+/// Embedded substreams (charts) are skipped and reading resumes after their EOF.
 #[cfg(feature = "spreadsheet")]
 #[test]
-fn xls_records_after_embedded_substream_scanned() {
+fn xls_records_after_embedded_substream_read() {
     let mut bof = vec![0x00, 0x06, 0x20, 0x00];
     bof.resize(16, 0);
-    let sheet = vec![(0x0809, bof), (0x000A, vec![]), (0x00E5, vec![5, 0])];
-    let err = Markkit::builder()
-        .build()
-        .extract_document_sync(&xls_with_records(&[], &sheet), DocumentHint::default())
-        .unwrap_err();
-    assert!(!err.to_string().contains("panicked"), "{err}");
+    let mut num = vec![2, 0, 0, 0, 0, 0];
+    num.extend_from_slice(&42.0f64.to_le_bytes());
+    let sheet = vec![
+        (0x0809, bof),
+        (0x0203, num.clone()),
+        (0x000A, vec![]),
+        (0x00E5, vec![5, 0]),
+    ];
+    let mut after = num;
+    after[0] = 3;
+    after[6..14].copy_from_slice(&43.0f64.to_le_bytes());
+    let mut sheet = sheet;
+    sheet.push((0x0203, after));
+    let out = extract_ok(&xls_with_records(&[], &sheet));
+    // The chart's cell (42) is skipped, the sheet's after it (43) is read.
+    assert!(!out.markdown.contains("42"), "{}", out.markdown);
+    assert!(out.markdown.contains("43"), "{}", out.markdown);
 }
 
 /// FORMULA record at (1, 0) with cached number 2.0 and the given `rgce`
@@ -444,9 +478,8 @@ fn formula(rgce: &[u8]) -> (u16, Vec<u8>) {
     (0x0006, d)
 }
 
-/// calamine's formula decompiler indexes tokens without bounds checks. markkit
-/// renders cached values only, so token streams are neutralised and the
-/// cached value still renders.
+/// Formula token streams are never decoded: malformed ones do not matter and
+/// the cached value renders.
 #[cfg(feature = "spreadsheet")]
 #[test]
 fn xls_malformed_formula_tokens_neutralised() {
@@ -469,34 +502,26 @@ fn xls_malformed_formula_tokens_neutralised() {
 
 #[cfg(feature = "spreadsheet")]
 #[test]
-fn xls_truncated_formula_record_rejected() {
+fn xls_truncated_formula_record_keeps_cached_value() {
     // 20-byte header present, cce missing.
     let (typ, mut d) = formula(&[]);
     d.push(0);
-    let err = Markkit::builder()
-        .build()
-        .extract_document_sync(&xls_with_records(&[], &[(typ, d)]), DocumentHint::default())
-        .unwrap_err();
-    assert!(!err.to_string().contains("panicked"), "{err}");
+    let out = extract_ok(&xls_with_records(&[], &[(typ, d)]));
+    assert!(out.markdown.contains('2'), "{}", out.markdown);
 }
 
 /// Defined names (LBL) whose single token is cut short.
 #[cfg(feature = "spreadsheet")]
 #[test]
-fn xls_truncated_defined_name_token_rejected() {
+fn xls_truncated_defined_name_token_ignored() {
     for ptg in [0x3A, 0x3B, 0x3C, 0x3D] {
         let mut lbl = vec![0u8; 14];
         lbl[3] = 1; // cch
         lbl[4] = 1; // cce
         lbl.extend_from_slice(&[0, b'N', ptg]);
-        let err = Markkit::builder()
-            .build()
-            .extract_document_sync(
-                &xls_with_records(&[(0x0018, lbl)], &[]),
-                DocumentHint::default(),
-            )
-            .unwrap_err();
-        assert!(!err.to_string().contains("panicked"), "ptg {ptg:#x}: {err}");
+        // Defined names are not read at all.
+        let out = extract_ok(&xls_with_records(&[(0x0018, lbl)], &[]));
+        assert!(out.markdown.contains('1'), "ptg {ptg:#x}: {}", out.markdown);
     }
 }
 

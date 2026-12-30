@@ -247,7 +247,7 @@ in the message).
 | `max_archive_entries` | 10 000 | ZIP entries (DOCX/PPTX/XLSX/ODT/EPUB) |
 | `max_archive_entry_size` | 64 MiB | Decompressed bytes per ZIP entry |
 | `max_archive_total_size` | 256 MiB | Decompressed bytes per ZIP |
-| `max_spreadsheet_cells` | 4 000 000 | XLS/ODS grid before parsing |
+| `max_spreadsheet_cells` | 4 000 000 | Non-empty cells per workbook |
 | `max_sheet_rows` / `max_sheet_cols` | 10 000 / 256 | Rendered per sheet (truncated with a warning) |
 | `max_pdf_pages` | 10 000 | PDF pages rendered (truncated with a warning) |
 | `max_pdf_stream_size` | 64 MiB | Decoded bytes per PDF stream |
@@ -337,16 +337,16 @@ Takeaways:
 - **Boilerplate-heavy pages are cheap**: scripts, styles and nav are dropped at ~60 MiB/s.
 - **DOCX** streams the document body: a 400-section report peaks at 3.9 MiB (was 18.5 MiB) with
   half the allocations.
-- **Spreadsheets** cost about 3.4 allocations per cell (was 5.2); one is calamine's and two are
-  the cell's text and its table node, so peak heap now tracks the size of the output table.
+- **Spreadsheets** stream cells straight into the output table: peak heap tracks the size of
+  the output table, not the sheet's declared dimensions.
 - **Format detection** is effectively free (microseconds, no allocations).
 
 ## Security
 
 Markkit treats every input as untrusted. HTML scripts, styles, forms, iframes
 and SVG are stripped. Office containers are decompressed under measured byte
-limits. Spreadsheet grids are pre-scanned so sparse cells cannot force huge
-allocations. XML entities are never expanded. Every PDF stream is checked
+limits. Spreadsheets are read by Markkit's own readers into a capped sparse grid,
+so sparse cells cannot force huge allocations. XML entities are never expanded. Every PDF stream is checked
 against size limits before decoding. Macros and formulas are never executed.
 Hidden sheets and hidden text are skipped by default.
 

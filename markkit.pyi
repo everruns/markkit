@@ -57,7 +57,7 @@ class Limits:
     max_sheet_cols: int
     """Columns rendered per sheet (truncated with a warning). Default 256."""
     max_spreadsheet_cells: int
-    """XLS/ODS grid cells checked before parsing. Default 4 000 000."""
+    """Non-empty cells a workbook may yield, summed over sheets. Default 4 000 000."""
     max_redirects: int
     """Redirects followed by :func:`extract_url`. Default 5."""
     max_pdf_pages: int

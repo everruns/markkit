@@ -14,6 +14,7 @@
 //! - Dates: a numeric cell is a date when its XF's number format is a built-in
 //!   date/time id or a custom code with date/time tokens ([MS-XLSB] 2.4.353).
 
+use super::value::{NumKind, Value, builtin_kind, custom_kind, error_text, rk};
 use crate::archive::ZipGuard;
 use crate::error::Error;
 use crate::limits::Budget;
@@ -123,13 +124,6 @@ pub(crate) struct Workbook {
     strings: Vec<String>,
     /// Per cell XF: number format kind.
     xf_kinds: Vec<NumKind>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum NumKind {
-    Number,
-    DateTime,
-    Duration,
 }
 
 const WORKSHEET_REL: &str = "/relationships/worksheet";
@@ -260,7 +254,12 @@ fn read_styles(data: &[u8]) -> Vec<NumKind> {
             // BrtXF: ixfeParent u16, iFmt u16.
             0x002F if in_cell_xfs => {
                 let id = u16_at(d, 2).unwrap_or(0);
-                kinds.push(custom.get(&id).copied().unwrap_or_else(|| builtin_kind(id)));
+                kinds.push(
+                    custom
+                        .get(&id)
+                        .copied()
+                        .unwrap_or_else(|| builtin_kind(id.into())),
+                );
             }
             _ => {}
         }
@@ -268,95 +267,7 @@ fn read_styles(data: &[u8]) -> Vec<NumKind> {
     kinds
 }
 
-fn builtin_kind(id: u16) -> NumKind {
-    match id {
-        14..=22 | 27..=36 | 45 | 47 | 50..=58 => NumKind::DateTime,
-        46 => NumKind::Duration,
-        _ => NumKind::Number,
-    }
-}
-
-/// Classify a custom number format code: date/time tokens outside quoted
-/// literals, escapes and `[...]` sections (except elapsed `[h]`, `[m]`, `[s]`).
-fn custom_kind(code: &str) -> NumKind {
-    // Only the first section (positive numbers) matters.
-    let mut chars = code.chars().peekable();
-    let (mut date, mut elapsed) = (false, false);
-    while let Some(c) = chars.next() {
-        match c {
-            ';' => break,
-            '"' => {
-                for q in chars.by_ref() {
-                    if q == '"' {
-                        break;
-                    }
-                }
-            }
-            '\\' | '_' | '*' => {
-                chars.next();
-            }
-            '[' => {
-                let mut inner = String::new();
-                for b in chars.by_ref() {
-                    if b == ']' {
-                        break;
-                    }
-                    inner.push(b);
-                }
-                let lower = inner.to_ascii_lowercase();
-                if !lower.is_empty() && lower.chars().all(|c| matches!(c, 'h' | 'm' | 's')) {
-                    elapsed = true;
-                }
-            }
-            'y' | 'Y' | 'd' | 'D' | 'h' | 'H' | 's' | 'S' | 'm' | 'M' => date = true,
-            _ => {}
-        }
-    }
-    if elapsed {
-        NumKind::Duration
-    } else if date && !code.eq_ignore_ascii_case("general") {
-        NumKind::DateTime
-    } else {
-        NumKind::Number
-    }
-}
-
 // ─── Cells ──────────────────────────────────────────────────────────
-
-/// A cell value as read from a BIFF12 cell record.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Value {
-    Number(f64),
-    DateTime(f64),
-    Duration(f64),
-    Text(String),
-    Bool(bool),
-    Error(&'static str),
-}
-
-fn error_text(code: u8) -> &'static str {
-    match code {
-        0x00 => "#NULL!",
-        0x07 => "#DIV/0!",
-        0x0F => "#VALUE!",
-        0x17 => "#REF!",
-        0x1D => "#NAME?",
-        0x24 => "#NUM!",
-        0x2A => "#N/A",
-        0x2B => "#GETTING_DATA",
-        _ => "#ERROR!",
-    }
-}
-
-/// `RkNumber` ([MS-XLSB] 2.5.122).
-fn rk(v: u32) -> f64 {
-    let n = if v & 2 != 0 {
-        f64::from((v as i32) >> 2)
-    } else {
-        f64::from_bits(u64::from(v & 0xFFFF_FFFC) << 32)
-    };
-    if v & 1 != 0 { n / 100.0 } else { n }
-}
 
 impl Workbook {
     /// Stream a worksheet's cells as `(row, col, value)`. Records outside
@@ -394,14 +305,16 @@ impl Workbook {
         // Cell: column u32, iStyleRef 24 bits, flags 8 bits; value at offset 8.
         let col = u32_at(d, 0)?;
         let style = (u32_at(d, 4)? & 0x00FF_FFFF) as usize;
-        let num = |n: f64| match self.xf_kinds.get(style) {
-            Some(NumKind::DateTime) => Value::DateTime(n),
-            Some(NumKind::Duration) => Value::Duration(n),
-            _ => Value::Number(n),
+        let num = |n: f64| {
+            self.xf_kinds
+                .get(style)
+                .copied()
+                .unwrap_or_default()
+                .apply(n)
         };
         let v = match typ {
             0x0002 => num(rk(u32_at(d, 8)?)),
-            0x0003 | 0x000B => Value::Error(error_text(*d.get(8)?)),
+            0x0003 | 0x000B => Value::Error(error_text(*d.get(8)?).to_string()),
             0x0004 | 0x000A => Value::Bool(*d.get(8)? != 0),
             0x0005 | 0x0009 => num(f64_at(d, 8)?),
             0x0006 | 0x0008 => Value::Text(wide_str(d, 8)?.0),
@@ -547,7 +460,7 @@ mod tests {
                 (3, 1, Value::DateTime(45000.0)),
                 (3, 2, Value::Text("shared".into())),
                 (3, 4, Value::Text("inline".into())),
-                (3, 6, Value::Error("#DIV/0!")),
+                (3, 6, Value::Error("#DIV/0!".into())),
                 (3, 7, Value::Bool(true)),
                 (3, 8, Value::Number(5.0)),
             ]

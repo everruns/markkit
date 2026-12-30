@@ -136,7 +136,7 @@ keyword arguments with generous defaults:
 | `max_archive_entries` | 10 000 | ZIP entries (DOCX, PPTX, XLSX, ODT, EPUB) |
 | `max_archive_entry_size` / `max_archive_total_size` | 64 / 256 MiB | Decompressed ZIP bytes |
 | `max_sheet_rows` / `max_sheet_cols` | 10 000 / 256 | Rendered per sheet (truncated with a warning) |
-| `max_spreadsheet_cells` | 4 000 000 | XLS/ODS grid before parsing |
+| `max_spreadsheet_cells` | 4 000 000 | Non-empty cells per workbook |
 | `max_redirects` | 5 | `extract_url` redirects |
 | `max_pdf_pages` | 10 000 | PDF pages (truncated with a warning) |
 | `max_pdf_stream_size` / `max_pdf_decoded_size` | 64 / 256 MiB | Decoded PDF bytes |

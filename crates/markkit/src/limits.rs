@@ -13,7 +13,7 @@
 //!   columns truncate with a warning, and HTML nesting past
 //!   `max_nesting_depth` is flattened to plain text.
 //! - Time is checked cooperatively (`Budget`) in parser and renderer loops.
-//!   Third-party parse steps (html5ever tokenizing, calamine cell decoding) are
+//!   Third-party parse steps (html5ever tokenizing) are
 //!   not interruptible; they are bounded by input size and checked right after.
 //! - `max_nesting_depth` is clamped to [`HARD_MAX_NESTING_DEPTH`] because the
 //!   HTML walker, DOCX conversion and IR drop recurse on the host stack.
@@ -140,8 +140,8 @@ pub struct Limits {
     /// Maximum columns rendered per sheet; extra columns are dropped with a
     /// warning. Default: 256.
     pub max_sheet_cols: usize,
-    /// Maximum cell grid a workbook may expand to while parsing (XLS/ODS
-    /// pre-scan, summed over sheets). Default: 4 000 000.
+    /// Maximum non-empty cells a workbook may yield, summed over sheets and
+    /// counting each cell an ODS repeat expands to. Default: 4 000 000.
     pub max_spreadsheet_cells: u64,
     /// Maximum redirects `extract_url` follows. Default: 5.
     pub max_redirects: usize,

@@ -97,6 +97,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Security
 
+- Spreadsheets (XLSX/XLSM, XLS, ODS) are read by Markkit's own readers;
+  the calamine dependency is gone (RUSTSEC-2026-0436, RUSTSEC-2026-0628:
+  panics and unbounded allocations in its XLS/XLSB/ODS readers). Every
+  BIFF read is bounds-checked, XLSX and ODS parts are streamed, no grid is
+  sized from declared dimensions, and only parts the workbook references are
+  decompressed. Files calamine rejected now open: XLS with forged
+  dimensions, short records or bad sheet offsets (that sheet is skipped
+  with `sheet_error`), BIFF3/4 formula records, ODS with stray text or an
+  unclosed table, XLSX whose workbook part is renamed. XLSX booleans written
+  as `True`/`FALSE` and unknown error codes render as written.
+- **Breaking:** `max_spreadsheet_cells` now counts the non-empty cells a
+  workbook yields (summed over sheets, ODS repeat expansion included)
+  instead of the dense grid calamine would allocate, and applies to XLSX
+  and XLSB too. Sparse sheets with far-apart cells now extract instead of
+  failing with `ResourceLimit`.
 - PDF decompression-bomb pre-scan now reads stream filters the way hayro-syntax
   decodes them: from `/F` as well as `/Filter`, with unknown names dropped and a
   leading `/Crypt` skipped. Previously an object stream declared as

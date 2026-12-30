@@ -51,11 +51,10 @@ schemars = "1"
 html5ever = "0.40"
 
 # Document formats
-calamine = "0.41"       # Excel/spreadsheet (XLSX/XLS/ODS)
-zip = { version = "9", default-features = false, features = ["deflate"] }  # OOXML/ODF containers; matches calamine's zip
-encoding_rs = "0.8"     # RTF code pages
+zip = { version = "9", default-features = false, features = ["deflate"] }  # OOXML/ODF containers
+encoding_rs = "0.8"     # RTF, DOC and BIFF5 XLS code pages
 quick-xml = "0.43"      # DOCX/ODS XML parsing
-cfb = "0.17"            # XLS (OLE2) container pre-scan
+cfb = "0.17"            # OLE2 containers (XLS, DOC, PPT)
 hayro-syntax = { version = "0.10", default-features = false, features = ["std"] }  # PDF object/content parsing; OCR also enables image decoding
 hayro-cmap = "0.1.2"      # Predefined CJK CMaps + Adobe CID→Unicode (UCS2) tables, trusted embedded data
 # Encrypted PDF prescan (pdf/crypt.rs): decrypt streams before bounded decoding.
