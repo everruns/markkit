@@ -2,6 +2,7 @@
 
 ## 2026-12-30
 
+- [Format Support](formats/format-support.md): legacy PPT input (`ppt` feature, in `all_formats`): own record reader on `cfb` (`ppt.rs`), edit chain → persist directory → slide list, text boxes, notes, hidden slides; shared OLE helpers moved to `ole.rs`. [Threat Model](security/threat-model.md) T12 and S18; [Security Model](security/security-model.md) TM-PPT; [Fuzzing](security/fuzzing.md) `ppt_bin` target; [Testing](operations/testing.md) lists `ppt_integration.rs`. DOC reader planned (Tier 3).
 - [Format Support](formats/format-support.md): RTF input (`rtf` feature, in `all_formats`): own tokenizer, code pages via `encoding_rs`, headings/lists/tables/links/emphasis, title from `\info`. [Threat Model](security/threat-model.md) T11 and S18; [Security Model](security/security-model.md) TM-RTF; [Fuzzing](security/fuzzing.md) `rtf` target; [Testing](operations/testing.md) lists `rtf_integration.rs`.
 - [Format Support](formats/format-support.md): DOCX/PPTX Office Math (`m:oMath`, `m:oMathPara`, PPTX `a14:m`) → TeX `Math`/`MathBlock` (`omml.rs`). [Threat Model](security/threat-model.md) T6f: 64 KiB TeX cap per equation.
 - [Format Support](formats/format-support.md): DocLang input (`doclang` feature, in `all_formats`): `.dclg`/`.dclg.xml`, `application/vnd.doclang.document+xml`, root sniffing; mapped onto existing IR nodes. [Threat Model](security/threat-model.md) T10 and S18; [Fuzzing](security/fuzzing.md) `doclang` target (fuzz lockfile refreshed for the PDF decryption deps). [Testing](operations/testing.md) lists `doclang_integration.rs`.

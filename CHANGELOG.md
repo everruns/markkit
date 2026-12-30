@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Legacy PowerPoint 97-2003 input (`ppt` feature, included in `all_formats`,
+  so the CLI, Python and Node packages read it): `.ppt`/`.pps`/`.pot`,
+  `application/vnd.ms-powerpoint`, or the OLE2 `PowerPoint Document` stream.
+  One `## Slide N: Title` section per slide, body text as bullets, free text
+  boxes as paragraphs, speaker notes under `### Notes`; hidden slides skipped.
+  Encrypted files are rejected. Previously `.ppt` was detected and rejected.
 - RTF input (`rtf` feature, included in `all_formats`, so the CLI, Python and
   Node packages read it): `.rtf`, `application/rtf`, `text/rtf`, or bytes
   starting with `{\rtf`. Paragraphs, headings (outline levels and heading

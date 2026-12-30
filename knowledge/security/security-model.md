@@ -50,6 +50,11 @@ Markkit processes untrusted input from the internet. Key threats:
 - **Mitigation**: Controls dropped; custom metadata, head and furniture never rendered; IRIs never fetched
 - See [Threat Model](threat-model.md) T10
 
+### TM-PPT: Malicious PPT documents
+- **Mitigation**: Bounds-checked records, cycle-checked edit chain, nesting and record caps, node and deadline budget
+- **Mitigation**: Encrypted files rejected; controls dropped; hidden slides, macros, pictures and objects never rendered
+- See [Threat Model](threat-model.md) T12
+
 ### TM-RTF: Malicious RTF documents
 - **Mitigation**: Group depth capped (rejects), parameters and skip counts clamped, node and deadline budget
 - **Mitigation**: Controls dropped; hidden text, pictures, objects and unknown destinations never rendered

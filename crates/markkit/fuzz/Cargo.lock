@@ -750,6 +750,7 @@ dependencies = [
  "calamine",
  "cfb 0.17.0",
  "ego-tree",
+ "encoding_rs",
  "hayro-cmap",
  "hayro-syntax",
  "html5ever",

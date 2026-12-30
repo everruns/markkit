@@ -57,6 +57,7 @@ One engine, every runtime:
 | XLSX, XLSM, XLSB, XLS, ODS | `spreadsheet` | One Markdown table per sheet; hidden sheets skipped |
 | ODT | `odt` | OpenDocument text |
 | EPUB | `epub` | Chapters in reading order, title from package metadata |
+| PPT (PowerPoint 97-2003) | `ppt` | One section per slide: titles, text as bullets, text boxes, speaker notes |
 | RTF | `rtf` | Paragraphs, headings, lists, tables, links, emphasis; legacy code pages |
 | DocLang (`.dclg`) | `doclang` | VLM document markup (Granite Docling): text, lists, OTSL tables, code, formulas, pictures, form fields, transcripts; page furniture dropped |
 | Email (EML) | `email` | Headers, body (plain preferred, HTML converted), attachment list |
@@ -64,7 +65,7 @@ One engine, every runtime:
 | Jupyter notebooks | always on | Markdown and code cells, text outputs, tracebacks |
 | CSV / TSV | always on | `,` `;` `\|` and tab delimiters, RFC 4180 quoting |
 | Plain text | always on | Paragraphs |
-| DOC, PPT (legacy binary) | – | Detected and rejected with a clear error |
+| DOC (legacy binary) | – | Detected and rejected with a clear error |
 
 `all_formats` enables every format feature. The Python, Node.js and CLI
 packages ship with all formats, OCR and URL fetching. The WASM package covers
@@ -258,7 +259,7 @@ in the message).
 |---------|---------|-------------|
 | `html` | Yes | HTML parsing and conversion |
 | `email-body` | No | Clean/full views of decoded email bodies, without a MIME parser; add `html` for HTML alternatives |
-| `pdf`, `docx`, `pptx`, `spreadsheet`, `odt`, `epub`, `doclang`, `rtf`, `email`, `markdown` | No | Format support, see [Supported formats](#supported-formats) |
+| `pdf`, `docx`, `pptx`, `spreadsheet`, `odt`, `epub`, `doclang`, `rtf`, `ppt`, `email`, `markdown` | No | Format support, see [Supported formats](#supported-formats) |
 | `all_formats` | No | All of the above |
 | `pdf-cjk` | No | Older Chinese/Japanese/Korean PDF fonts without `ToUnicode` (predefined Adobe CMaps, ~250 KB tables); in `all_formats` |
 | `pdf-ocr` | No | OCR for textless PDF pages: Hayro rendering + installed Tesseract |
