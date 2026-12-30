@@ -52,7 +52,7 @@ print(result["markdown"])
 
 | Function | Returns | Use it for |
 |---|---|---|
-| `extract_document_sync(data, *, file_name=None, content_type=None, pdf_layout=False, pdf_remove_repeated_headers=False, pdf_ocr=False, pdf_ocr_language="eng", pdf_ocr_backend="tesseract", pdf_ocr_detection_model=None, pdf_ocr_recognition_model=None, limits=None)` | `dict` | Any format, with metadata |
+| `extract_document_sync(data, *, file_name=None, content_type=None, pdf_layout=False, pdf_remove_repeated_headers=False, pdf_ocr=False, pdf_ocr_language="eng", pdf_ocr_backend="tesseract", pdf_ocr_detection_model=None, pdf_ocr_recognition_model=None, pdf_password=None, limits=None)` | `dict` | Any format, with metadata |
 | `extract_html_sync(html, *, limits=None)` | `str` | HTML string to Markdown |
 | `extract_html_sync_with_options(html, *, include_selectors=None, exclude_selectors=None, max_input_size=None, base_url=None, main_content=False, limits=None)` | `str` | HTML with selectors, link resolution, main content |
 | `await extract_html(html, *, limits=None)` | `str` | Async HTML |
@@ -150,7 +150,7 @@ except RuntimeError as err:
 ```
 
 Errors raise `RuntimeError` with a message naming the cause: an exceeded limit,
-an unsupported format (legacy `.doc`/`.ppt`, encrypted PDF), a parse failure,
+an unsupported format (legacy `.doc`/`.ppt`), a missing PDF password, a parse failure,
 a blocked URL or an HTTP failure. Invalid arguments (for example an unknown OCR
 backend) raise `ValueError`.
 

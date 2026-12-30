@@ -37,7 +37,7 @@ tags:
 - **XLSB** (`spreadsheet`): Excel binary workbooks via markkit's own bounds-checked BIFF12
   reader (calamine's XLSB reader panics on malformed records)
 - **Markdown** (`markdown`): Re-parsed with pulldown-cmark into the IR and rendered back (`text/markdown`, `text/x-markdown`, `.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn`)
-- **PDF** (`pdf`): Text/layout, reading order and tables via hayro-syntax (pure Rust); encrypted PDFs rejected. Native OCR is opt-in with `pdf-ocr` and installed helpers
+- **PDF** (`pdf`): Text/layout, reading order and tables via hayro-syntax (pure Rust); Standard-handler encryption (RC4, AES-128/256) decrypted with the empty or `pdf_password` password. Native OCR is opt-in with `pdf-ocr` and installed helpers
 
 ### Detected, not supported
 - **DOC** (Word 97-2003 binary), **PPT** (PowerPoint 97-2003 binary): explicit `UnsupportedFormat` errors
@@ -286,8 +286,17 @@ Untrusted input only selects a bundled CMap by name; embedded CMap streams are p
 markkit's own bounded parser (≤ 65,536 cid entries), never by hayro-cmap. `pdf-cjk` is in
 `all_formats` (CLI, Python, Node) but not in WASM (~250 KB of compressed tables). Ligature presentation forms are expanded
 (`ﬁ` → `fi`); control characters are dropped. Text render mode is ignored, so invisible
-OCR layers (mode 3) are extracted. Encrypted documents (an `/Encrypt` key anywhere)
-return `UnsupportedFormat`; a page set with no text emits `pdf_no_text`.
+OCR layers (mode 3) are extracted. A page set with no text emits `pdf_no_text`.
+
+Encrypted documents (Standard security handler, V1/V2/V4/V5, R2–R6: RC4 40–128,
+AES-128, AES-256) are decrypted by hayro-syntax with the empty user password, or
+`pdf_password` (CLI `--pdf-password`, Python `pdf_password`, Node/WASM
+`pdfPassword`) tried as user then owner password. Permission flags are not
+enforced (text extraction only). A supplied password is never swapped for the
+empty one. Failure modes: no password fits → `Error::PdfPassword` (message never
+contains the password; `PdfPassword` redacts `Debug`); other handlers (PubSec),
+unknown crypt methods, or encryption parameters given indirectly → `UnsupportedFormat`.
+The agent tool and MCP server take no password.
 
 Spatial extraction (`pdf/analyze.rs`) uses glyph-derived words normalized to the
 page's dominant orientation. Repeated gutters define XY cuts; spanning headings

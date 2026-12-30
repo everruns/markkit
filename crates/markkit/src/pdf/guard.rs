@@ -26,6 +26,8 @@
 
 use hayro_syntax::Filter;
 
+use super::crypt::{Cipher, CryptError, Decryptor};
+
 use crate::limits::{LimitExceeded, LimitKind};
 
 /// Raised when a stream would decode past a limit.
@@ -103,13 +105,15 @@ fn over(cap: usize) -> Limit {
     Limit(format!("PDF stream decodes to more than {cap} bytes"))
 }
 
-/// Verify every stream in the file decodes within the limits.
+/// Verify every stream in the file decodes within the limits. `password` is
+/// tried as user then owner password for encrypted files ("" = empty).
 pub(crate) fn prescan(
     bytes: &[u8],
     stream_cap: usize,
     total_cap: usize,
+    password: &str,
 ) -> Result<(), PrescanError> {
-    prescan_inner(bytes, stream_cap, total_cap, false)
+    prescan_inner(bytes, stream_cap, total_cap, password, false)
 }
 
 #[cfg(all(feature = "pdf-ocr", not(target_arch = "wasm32")))]
@@ -117,19 +121,45 @@ pub(crate) fn preflight_render(
     bytes: &[u8],
     stream_cap: usize,
     total_cap: usize,
+    password: &str,
 ) -> Result<(), PrescanError> {
-    prescan_inner(bytes, stream_cap, total_cap, true)
+    prescan_inner(bytes, stream_cap, total_cap, password, true)
+}
+
+/// Most candidate decryptions tried for one stream; more is refused.
+const MAX_STREAM_VIEWS: usize = 32;
+
+fn size_limit(budget: usize, stream_cap: usize, total_cap: usize) -> PrescanError {
+    if budget < stream_cap {
+        PrescanError::Limit(LimitExceeded::new(
+            LimitKind::MaxPdfDecodedSize,
+            format!(
+                "PDF streams decode to more than {total_cap} bytes in total (max_pdf_decoded_size)"
+            ),
+        ))
+    } else {
+        PrescanError::Limit(LimitExceeded::new(
+            LimitKind::MaxPdfStreamSize,
+            format!("{} (max_pdf_stream_size)", over(stream_cap).0),
+        ))
+    }
 }
 
 fn prescan_inner(
     bytes: &[u8],
     stream_cap: usize,
     total_cap: usize,
+    password: &str,
     render: bool,
 ) -> Result<(), PrescanError> {
-    if find_key(bytes, b"/Encrypt").is_some() {
-        return Err(PrescanError::Encrypted);
-    }
+    let enc = if find_key(bytes, b"/Encrypt").is_some() {
+        Some(encryption::scan(bytes, password.as_bytes())?)
+    } else {
+        None
+    };
+    // Decryption candidates multiply decode work; charge all of it.
+    let work_cap = total_cap.saturating_mul(4);
+    let mut work = 0usize;
     let mut total = 0usize;
     let mut from = 0;
     while let Some(rel) = find(&bytes[from..], b"stream") {
@@ -162,6 +192,19 @@ fn prescan_inner(
         let end = find(&bytes[data_start..], b"endstream")
             .map(|e| data_start + e)
             .unwrap_or(bytes.len());
+        let raw = &bytes[data_start..end];
+        // Plaintext candidates hayro may see: the raw bytes, or for encrypted
+        // files every candidate decryption. Raw bytes are always measured too
+        // (hayro's xref repair reads object streams without decrypting).
+        let decrypted = match &enc {
+            Some(enc) => enc.views(kw, dict, raw)?,
+            None => Vec::new(),
+        };
+        let plain: Vec<&[u8]> = if decrypted.is_empty() {
+            vec![raw]
+        } else {
+            decrypted.iter().map(Vec::as_slice).collect()
+        };
         let budget = stream_cap.min(total_cap.saturating_sub(total));
         if render && direct_name(dict, b"/Subtype").as_deref() == Some(b"Image".as_slice()) {
             // Reserve conservatively for color conversion, masks and 16-bit
@@ -192,10 +235,10 @@ fn prescan_inner(
                     // JPEG patches oversized SOF dimensions to the PDF bounds.
                     [n] if n == b"DCTDecode" || n == b"DCT" => {}
                     [n] if n == b"JPXDecode" => {
-                        let pixels = jpx_pixels(&bytes[data_start..end])
-                            .ok_or(PrescanError::Unverifiable)?;
-                        let working =
-                            pixels
+                        // Every candidate plaintext must bound the codestream.
+                        for data in &plain {
+                            let pixels = jpx_pixels(data).ok_or(PrescanError::Unverifiable)?;
+                            let working = pixels
                                 .checked_mul(16)
                                 .filter(|n| *n <= budget)
                                 .ok_or_else(|| {
@@ -208,7 +251,8 @@ fn prescan_inner(
                                         "JPEG2000 codestream exceeds OCR image working budget",
                                     ))
                                 })?;
-                        size = size.max(working);
+                            size = size.max(working);
+                        }
                     }
                     _ => return Err(PrescanError::RenderUnsupported),
                 }
@@ -223,29 +267,36 @@ fn prescan_inner(
             continue;
         }
 
-        let out = decode(&chain, &bytes[data_start..end], budget).map_err(|_| {
-            if budget < stream_cap {
-                PrescanError::Limit(LimitExceeded::new(
+        let mut largest = 0usize;
+        let measured =
+            std::iter::once(raw).chain(plain.iter().copied().filter(|_| !decrypted.is_empty()));
+        for (i, data) in measured.enumerate() {
+            let out = decode(&chain, data, budget)
+                .map_err(|_| size_limit(budget, stream_cap, total_cap))?;
+            work = work.saturating_add(out.len());
+            if work > work_cap {
+                return Err(PrescanError::Limit(LimitExceeded::new(
                     LimitKind::MaxPdfDecodedSize,
-                    format!("PDF streams decode to more than {total_cap} bytes in total (max_pdf_decoded_size)"),
-                ))
-            } else {
-                PrescanError::Limit(LimitExceeded::new(
-                    LimitKind::MaxPdfStreamSize,
-                    format!("{} (max_pdf_stream_size)", over(stream_cap).0),
-                ))
+                    "encrypted PDF candidate decryptions exceed max_pdf_decoded_size",
+                )));
             }
-        })?;
-        if render && direct_name(dict, b"/Subtype").as_deref() != Some(b"Image".as_slice()) {
-            let mut instructions = hayro_syntax::content::UntypedIter::new(&out);
-            while let Some(instruction) = instructions.next() {
-                let op: &[u8] = instruction.operator;
-                if op == b"BI" {
-                    return Err(PrescanError::RenderUnsupported);
+            // Inline images: checked on what hayro renders (decrypted if any).
+            let is_plain = decrypted.is_empty() || i > 0;
+            if render
+                && is_plain
+                && direct_name(dict, b"/Subtype").as_deref() != Some(b"Image".as_slice())
+            {
+                let mut instructions = hayro_syntax::content::UntypedIter::new(&out);
+                while let Some(instruction) = instructions.next() {
+                    let op: &[u8] = instruction.operator;
+                    if op == b"BI" {
+                        return Err(PrescanError::RenderUnsupported);
+                    }
                 }
             }
+            largest = largest.max(out.len());
         }
-        total = total.saturating_add(out.len());
+        total = total.saturating_add(largest);
         if total > total_cap {
             return Err(PrescanError::Limit(LimitExceeded::new(
                 LimitKind::MaxPdfDecodedSize,
@@ -256,9 +307,254 @@ fn prescan_inner(
     Ok(())
 }
 
+/// Encryption state for the prescan: candidate decryptors and the object
+/// ids of every stream, found with hayro-syntax's own parser.
+mod encryption {
+    use std::collections::{HashMap, HashSet};
+
+    use hayro_syntax::object::{Array, Dict, ObjectIdentifier, String as PdfString};
+    use hayro_syntax::reader::{Reader, ReaderExt};
+
+    use super::{
+        Cipher, CryptError, Decryptor, MAX_STREAM_VIEWS, PrescanError, direct_name, filter_names,
+        find, find_key, is_regular,
+    };
+
+    /// More distinct (key, cipher) setups than this is not a real file.
+    const MAX_DECRYPTORS: usize = 4;
+    /// `/Encrypt` keys examined (trailers of incremental updates).
+    const MAX_ENCRYPT_KEYS: usize = 64;
+    /// Header starts tried before one `obj` keyword.
+    const MAX_HEADER_STARTS: usize = 8;
+    /// Window around an `/Encrypt` key searched for its enclosing dictionary.
+    const TRAILER_WINDOW: usize = 8 * 1024;
+
+    pub(super) struct Encryption {
+        decryptors: Vec<Decryptor>,
+        /// `stream` keyword offset → ids of objects whose dictionary ends there.
+        streams: HashMap<usize, Vec<ObjectIdentifier>>,
+    }
+
+    /// Token positions of `word` (not part of a longer regular word).
+    fn tokens(bytes: &[u8], word: &[u8]) -> Vec<usize> {
+        let mut out = Vec::new();
+        let mut from = 0;
+        while let Some(rel) = find(&bytes[from..], word) {
+            let at = from + rel;
+            from = at + word.len();
+            let before = at > 0 && is_regular(bytes[at - 1]);
+            let after = bytes.get(at + word.len()).is_some_and(|b| is_regular(*b));
+            if !before && !after {
+                out.push(at);
+            }
+        }
+        out
+    }
+
+    fn next_after(sorted: &[usize], at: usize) -> Option<usize> {
+        let i = sorted.partition_point(|p| *p < at);
+        sorted.get(i).copied()
+    }
+
+    fn parse_dict(bytes: &[u8], start: usize, limit: usize) -> Option<(Dict<'_>, usize)> {
+        let mut r = Reader::new(&bytes[start..limit.min(bytes.len())]);
+        r.skip_white_spaces_and_comments();
+        let dict = r.read_without_context::<Dict<'_>>()?;
+        r.skip_white_spaces_and_comments();
+        Some((dict, start + r.offset()))
+    }
+
+    pub(super) fn scan(bytes: &[u8], password: &[u8]) -> Result<Encryption, PrescanError> {
+        let streams_kw = tokens(bytes, b"stream");
+        let endobj = tokens(bytes, b"endobj");
+        // Parse work is bounded: each header parses at most up to its own
+        // `stream` / `endobj`, and the sum is capped.
+        let parse_cap = bytes.len().saturating_mul(16).max(1 << 20);
+        let mut parsed = 0usize;
+        let mut streams: HashMap<usize, Vec<ObjectIdentifier>> = HashMap::new();
+        let mut objects: HashMap<(u32, i32), Vec<usize>> = HashMap::new();
+        for o in tokens(bytes, b"obj") {
+            let mut ids = Vec::new();
+            let mut starts = 0;
+            let mut i = o;
+            let lo = o.saturating_sub(256);
+            while i > lo && starts < MAX_HEADER_STARTS {
+                i -= 1;
+                if bytes[i].is_ascii_digit() && (i == 0 || !is_regular(bytes[i - 1])) {
+                    starts += 1;
+                    let mut r = Reader::new(&bytes[i..o + 3]);
+                    if let Some(id) = r.read_without_context::<ObjectIdentifier>()
+                        && r.at_end()
+                    {
+                        ids.push(id);
+                    }
+                }
+            }
+            if ids.is_empty() {
+                continue;
+            }
+            let body = o + 3;
+            let limit = [next_after(&streams_kw, body), next_after(&endobj, body)]
+                .into_iter()
+                .flatten()
+                .min()
+                .map_or(bytes.len(), |p| p + 6);
+            parsed = parsed.saturating_add(limit.saturating_sub(body));
+            if parsed > parse_cap {
+                return Err(PrescanError::Unverifiable);
+            }
+            let Some((_, after)) = parse_dict(bytes, body, limit) else {
+                continue;
+            };
+            let is_stream = bytes[after..].starts_with(b"stream");
+            for id in ids {
+                objects
+                    .entry((id.obj_number, id.gen_number))
+                    .or_default()
+                    .push(body);
+                if is_stream {
+                    streams.entry(after).or_default().push(id);
+                }
+            }
+        }
+
+        // Every dictionary holding an `/Encrypt` key may be the trailer hayro
+        // uses (classic trailer, xref stream, or a repaired file's /Root dict).
+        let mut keys = Vec::new();
+        let mut from = 0;
+        while let Some(range) = find_key(&bytes[from..], b"/Encrypt") {
+            keys.push(from + range.start);
+            from += range.end;
+            if keys.len() > MAX_ENCRYPT_KEYS {
+                return Err(PrescanError::Unverifiable);
+            }
+        }
+        let mut setups: Vec<(Dict<'_>, Vec<u8>)> = Vec::new();
+        let mut seen = HashSet::new();
+        for p in keys {
+            let lo = p.saturating_sub(TRAILER_WINDOW);
+            let opens: Vec<usize> = bytes[lo..p]
+                .windows(2)
+                .enumerate()
+                .filter(|(_, w)| *w == b"<<")
+                .map(|(i, _)| lo + i)
+                .rev()
+                .take(16)
+                .collect();
+            for open in opens {
+                let Some((trailer, end)) = parse_dict(bytes, open, p + TRAILER_WINDOW) else {
+                    continue;
+                };
+                if end <= p || !trailer.contains_key(b"Encrypt") {
+                    continue;
+                }
+                let id = trailer
+                    .get::<Array<'_>>(b"ID")
+                    .and_then(|a| a.flex_iter().next::<PdfString<'_>>())
+                    .map(|s| s.as_bytes().to_vec())
+                    .unwrap_or_default();
+                if let Some(dict) = trailer.get::<Dict<'_>>(b"Encrypt") {
+                    setups.push((dict, id));
+                } else if let Some(r) = trailer.get_ref(b"Encrypt") {
+                    let key = (r.obj_number, r.gen_number);
+                    for &body in objects.get(&key).into_iter().flatten() {
+                        if !seen.insert((body, id.clone())) {
+                            continue;
+                        }
+                        let limit = next_after(&endobj, body).map_or(bytes.len(), |e| e + 6);
+                        if let Some((dict, _)) = parse_dict(bytes, body, limit) {
+                            setups.push((dict, id.clone()));
+                        }
+                    }
+                }
+            }
+        }
+
+        let mut decryptors: Vec<Decryptor> = Vec::new();
+        let mut error = None;
+        for (dict, id) in &setups {
+            match Decryptor::new(dict, id, password) {
+                Ok(d) if !decryptors.contains(&d) => decryptors.push(d),
+                Ok(_) => {}
+                Err(e) => {
+                    error = Some(match (error, e) {
+                        (Some(CryptError::Password), _) | (_, CryptError::Password) => {
+                            CryptError::Password
+                        }
+                        _ => e,
+                    })
+                }
+            }
+            if decryptors.len() > MAX_DECRYPTORS {
+                return Err(PrescanError::Unverifiable);
+            }
+        }
+        if decryptors.is_empty() {
+            return Err(match error {
+                Some(CryptError::Password) => PrescanError::Password,
+                _ => PrescanError::Encrypted,
+            });
+        }
+        Ok(Encryption {
+            decryptors,
+            streams,
+        })
+    }
+
+    impl Encryption {
+        /// Candidate plaintexts of the stream whose keyword is at `kw`.
+        /// Empty when hayro reads the raw bytes (cross-reference streams).
+        pub(super) fn views(
+            &self,
+            kw: usize,
+            dict: &[u8],
+            raw: &[u8],
+        ) -> Result<Vec<Vec<u8>>, PrescanError> {
+            if direct_name(dict, b"/Type").as_deref() == Some(b"XRef".as_slice()) {
+                return Ok(Vec::new());
+            }
+            let Some(ids) = self.streams.get(&kw) else {
+                // A real stream object always parses; text that merely
+                // contains the word "stream" is measured raw.
+                return if dict.trim_ascii_end().ends_with(b">>") {
+                    Err(PrescanError::Unverifiable)
+                } else {
+                    Ok(Vec::new())
+                };
+            };
+            let crypt = filter_names(dict)
+                .map_err(|()| PrescanError::Unverifiable)?
+                .first()
+                .is_some_and(|n| n == b"Crypt");
+            let mut views = Vec::new();
+            for d in &self.decryptors {
+                let mut ciphers = vec![d.streams];
+                if crypt {
+                    ciphers.extend(d.named.iter().copied());
+                    ciphers.push(Cipher::Identity);
+                }
+                ciphers.sort_by_key(|c| *c as u8);
+                ciphers.dedup();
+                for cipher in ciphers {
+                    for id in ids {
+                        if views.len() >= MAX_STREAM_VIEWS {
+                            return Err(PrescanError::Unverifiable);
+                        }
+                        views.push(d.decrypt(cipher, id.obj_number, id.gen_number, raw));
+                    }
+                }
+            }
+            Ok(views)
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) enum PrescanError {
+    /// Encrypted with an unsupported handler or malformed dictionary.
     Encrypted,
+    /// Neither the empty nor the supplied password opens the file.
+    Password,
     Unverifiable,
     RenderUnsupported,
     Limit(LimitExceeded),
@@ -775,6 +1071,20 @@ fn ascii85(data: &[u8]) -> Vec<u8> {
 mod tests {
     use super::*;
 
+    /// Unencrypted inputs: the password is irrelevant.
+    fn prescan(bytes: &[u8], stream_cap: usize, total_cap: usize) -> Result<(), PrescanError> {
+        super::prescan(bytes, stream_cap, total_cap, "")
+    }
+
+    #[cfg(all(feature = "pdf-ocr", not(target_arch = "wasm32")))]
+    fn preflight_render(
+        bytes: &[u8],
+        stream_cap: usize,
+        total_cap: usize,
+    ) -> Result<(), PrescanError> {
+        super::preflight_render(bytes, stream_cap, total_cap, "")
+    }
+
     fn zlib(data: &[u8]) -> Vec<u8> {
         miniz_oxide::deflate::compress_to_vec_zlib(data, 9)
     }
@@ -1087,6 +1397,55 @@ mod tests {
         assert!(matches!(
             preflight_render(bytes, 10000, 20000),
             Err(PrescanError::Limit(_))
+        ));
+    }
+
+    /// Encrypted object-stream bomb from pypdf (2 MiB once decrypted).
+    const ENCRYPTED_BOMB: &[u8] =
+        include_bytes!("../../tests/fixtures/pdf-encrypted/rc4-128-bomb.pdf");
+
+    fn objstm_header(pdf: &[u8]) -> std::ops::Range<usize> {
+        let at = find(pdf, b"/ObjStm").unwrap();
+        let obj = pdf[..at].windows(3).rposition(|w| w == b"obj").unwrap();
+        let start = pdf[..obj - 1].iter().rposition(|b| *b == b'\n').unwrap() + 1;
+        start..obj + 3
+    }
+
+    #[test]
+    fn encrypted_bomb_needs_decryption_to_be_seen() {
+        assert!(matches!(
+            prescan(ENCRYPTED_BOMB, 1 << 20, 8 << 20),
+            Err(PrescanError::Limit(_))
+        ));
+        assert!(prescan(ENCRYPTED_BOMB, 4 << 20, 8 << 20).is_ok());
+        // Like hayro, a supplied password is not silently swapped for "".
+        assert!(matches!(
+            super::prescan(ENCRYPTED_BOMB, 4 << 20, 8 << 20, "wrong"),
+            Err(PrescanError::Password)
+        ));
+    }
+
+    #[test]
+    fn fake_object_header_cannot_hide_the_real_key() {
+        // A comment holding another header makes the object id ambiguous:
+        // both candidates are decrypted and the larger decode is charged.
+        let mut pdf = ENCRYPTED_BOMB.to_vec();
+        let header = objstm_header(&pdf);
+        pdf.splice(header.end..header.end, b"\n% 7 0 obj".iter().copied());
+        assert!(matches!(
+            prescan(&pdf, 1 << 20, 8 << 20),
+            Err(PrescanError::Limit(_))
+        ));
+    }
+
+    #[test]
+    fn encrypted_stream_without_a_parsable_header_is_refused() {
+        let mut pdf = ENCRYPTED_BOMB.to_vec();
+        let header = objstm_header(&pdf);
+        pdf[header.end - 3] = b'x';
+        assert!(matches!(
+            prescan(&pdf, 4 << 20, 8 << 20),
+            Err(PrescanError::Unverifiable)
         ));
     }
 }

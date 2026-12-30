@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Encrypted PDFs: files using the Standard security handler (RC4 40/128-bit,
+  AES-128, AES-256 R5/R6) are decrypted. Most "protected" PDFs have an empty
+  user password and now open with no configuration; others take the user or
+  owner password via `pdf_password` (Rust builder, Python), `--pdf-password`
+  (CLI) or `pdfPassword` (Node, WASM). The decompression-bomb pre-scan measures
+  decrypted object streams.
+- **Breaking:** a missing or wrong PDF password is the new `Error::PdfPassword`;
+  only non-Standard handlers (certificate/PubSec) remain `UnsupportedFormat`.
+
 - PDF link annotations become Markdown links: text under a `/URI` link
   (`http`, `https` or `mailto`) renders as `[text](url)`. Other schemes and
   actions (`javascript:`, `GoTo`, `Launch`, ...) keep the text plain and are

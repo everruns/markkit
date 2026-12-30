@@ -445,9 +445,22 @@ decompression or content amplification, crashing the parser, or hiding text.
   binary bcmap). Markkit's own CMap parser caps `cidrange`/`cidchar` entries at 65,536 and
   overflowing ranges yield CID 0. Tests: `pdf_cjk::hostile_embedded_encoding_cmaps_are_bounded`,
   CJK fixture in `pdf_security` truncation/mutation proptests, `pdf` fuzz target.
-- Refused instead of trusted: an indirect or repeated `/Filter` (`Error::PdfExtract`),
-  and encrypted files (`/Encrypt` key; the scan would only see ciphertext) →
-  `UnsupportedFormat`. Image filters end a chain. OCR-enabled builds enable Hayro image decoders;
+- Refused instead of trusted: an indirect or repeated `/Filter` (`Error::PdfExtract`).
+  Image filters end a chain.
+- Encrypted files (2026-12-29): hayro decrypts object streams before inflating them,
+  so the scan must measure plaintext. `pdf/crypt.rs` re-derives hayro's Standard
+  handler keys (R2–R6, RustCrypto `aes`/`md-5`/`sha2`, RC4 inline) from the raw file,
+  and every stream is decoded raw *and* under every candidate decryption; the largest
+  result is charged. Candidates over-approximate hayro's choice: every dictionary holding
+  an `/Encrypt` key (classic trailer, xref stream, repaired-file dict) within 8 KiB, every
+  copy of the referenced object, its own `/ID`; every `N G obj` header (comments allowed,
+  hayro's parser) whose dictionary ends at the `stream` keyword. Bounds: ≤ 4 distinct
+  decryptors, ≤ 32 views per stream, header parse work ≤ 16× file size, decode work ≤
+  4× `max_pdf_decoded_size`; past any bound → `Unverifiable` (`PdfExtract`). A stream
+  dictionary with no parsable object header, indirect encryption parameters, or
+  non-Standard handlers fail closed. XRef streams are measured raw (never encrypted).
+  Raw ciphertext is still decoded because hayro's xref repair reads object streams
+  without decrypting. OCR preflight checks JPEG2000 headers on every candidate plaintext. OCR-enabled builds enable Hayro image decoders;
   streams with image codecs must declare Image subtype and cannot declare structural
   object/xref stream metadata.
 
@@ -552,11 +565,14 @@ decompression or content amplification, crashing the parser, or hiding text.
 - `flate_bomb_content_stream_rejected`, `bomb_in_unreferenced_object_stream_rejected_before_parsing`,
   `chained_filters_are_measured_after_every_stage`, `escaped_filter_name_cannot_evade_scan`,
   `filter_spellings_hayro_decodes_are_measured`,
+  `pdf_encrypted::*` (pypdf-made RC4/AES fixtures, passwords, `bomb_in_encrypted_object_stream_is_measured_after_decryption`),
+  `pdf::guard::tests::encrypted_bomb_needs_decryption_to_be_seen`, `fake_object_header_cannot_hide_the_real_key`,
+  `encrypted_stream_without_a_parsable_header_is_refused`,
   `total_decoded_size_capped_across_streams`, `run_length_bomb_rejected`
 - `form_xobject_reuse_hits_interpretation_budget`, `repeated_contents_reference_is_charged_each_time`,
   `self_referencing_form_does_not_recurse_forever`, `deep_save_state_nesting_and_degenerate_matrices`,
   `huge_cmap_range_and_width_arrays_are_cheap`
-- `encrypted_pdf_is_explicitly_unsupported`, `indirect_filter_is_refused_not_trusted`,
+- `encrypted_pdf_that_does_not_open_fails_closed`, `indirect_filter_is_refused_not_trusted`,
   `not_a_pdf_is_an_error_not_a_panic`, `max_input_size_honoured_for_pdf`,
   `zero_timeout_rejects`, `output_cap_rejects`, `pdf_limits_settable_via_limits_struct`
 - `truncated_pdfs_never_panic`, `random_bytes_after_header_never_panic`,
@@ -678,7 +694,7 @@ shared renderer under `max_output_size` (`tests/registry.rs`).
 | S8 | Archive decompression is bounded by measured output, not headers | `document_security::*zip_bomb*`, `archive_entry_count_capped` |
 | S9 | Malformed office documents and PDFs produce errors, never panics | `document_security::truncated_fixtures_never_panic`, `pdf_security::*_never_panic`, `*_never_panic` proptests |
 | S10 | Spreadsheet parsing never allocates a grid beyond `max_spreadsheet_cells` | `document_security::xls_*_rejected`, `ods_repeated_rows_and_columns_rejected` |
-| S11 | Unsupported formats fail explicitly (no empty success) | `document_detection::*unsupported*`, `pdf_security::encrypted_pdf_is_explicitly_unsupported` |
+| S11 | Unsupported formats fail explicitly (no empty success) | `document_detection::*unsupported*`, `pdf_security::encrypted_pdf_that_does_not_open_fails_closed` |
 | S12 | Default `extract_url` never connects to a non-public address | `url_security::*_blocked*`, `fetch::tests::non_public_addresses_forbidden` |
 | S13 | Table spans never grow the render grid past `MAX_TABLE_GRID_CELLS`; footnote labels cannot leave `[^...]` | `html_security::hostile_colspan_rowspan_bounded`, `html_integration::footnote_label_cannot_break_out` |
 | S14 | Returned Markdown never exceeds `max_output_size` | `limits::*output_cap*` |
@@ -686,7 +702,7 @@ shared renderer under `max_output_size` (`tests/registry.rs`).
 | S16 | Extraction stops with `ResourceLimit` once `timeout` passes (checked at least after each non-interruptible third-party step) | `limits::*zero_timeout_rejects`, `limits::tests::*` |
 | S17 | Rendered markdown has no raw HTML, no non-allowlisted link/image scheme, and document text cannot create Markdown structure; footnote bodies are separated by a blank line so non-footnote readers cannot interpret them as reference destinations | `output_safety::*`, including `footnote_body_cannot_become_reference_link_destination` (both reader modes), `footnote_reference_cannot_open_reference_definition`, `carriage_return_in_*`, `leading_space_in_loose_item_text_keeps_later_blocks_inside`, `container_ending_in_bare_item_does_not_close_the_outer_item`, `code_with_bracket_in_link_text_cannot_define_or_hijack_a_label`, exact HTML/Markdown/IR fuzz regressions, pulldown-cmark oracle + proptests |
 | S18 | Text, Markdown, CSV/TSV, notebook and email output never contains C0 controls (except tab/newline); Markdown raw HTML (blocks, inline tags) is never copied | `text_integration::security_*`, `csv_integration::security_*`, `notebook_integration::security_*`, `email_integration::security_*` |
-| S19 | No PDF stream is decoded past `max_pdf_stream_size`, by markkit or hayro | `pdf_security::*bomb*`, `pdf_security::chained_filters_are_measured_after_every_stage` |
+| S19 | No PDF stream is decoded past `max_pdf_stream_size`, by markkit or hayro, encrypted or not | `pdf_security::*bomb*`, `pdf_security::chained_filters_are_measured_after_every_stage`, `pdf_encrypted::bomb_in_encrypted_object_stream_is_measured_after_decryption` |
 | S20 | Hidden content is not rendered by default (HTML, DOCX, ODT, EPUB) | `hidden_content::*`, `odt_integration::security_hidden_content_skipped_by_default`, `epub_integration::security_hidden_content_skipped_by_default` |
 | S21 | HTML parse time is linear in input whatever the nesting; flattened deep subtrees never emit non-content (script/style/template) text | `html_security::deep_*_is_linear`, `script_and_style_bodies_do_not_leak_past_max_depth` |
 

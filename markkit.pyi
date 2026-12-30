@@ -149,6 +149,7 @@ def extract_document_sync(
     pdf_ocr_backend: Literal["tesseract", "ocrs"] = "tesseract",
     pdf_ocr_detection_model: Optional[str] = None,
     pdf_ocr_recognition_model: Optional[str] = None,
+    pdf_password: Optional[str] = None,
     limits: Optional[Limits] = None,
 ) -> Extraction:
     """Convert document bytes of any supported format to Markdown plus
@@ -158,7 +159,9 @@ def extract_document_sync(
     ``file_name``, then magic bytes. ``pdf_layout`` adds PDF geometry,
     ``pdf_remove_repeated_headers`` drops repeated page headers/footers,
     ``pdf_ocr`` recognizes textless PDF pages (requires Tesseract and
-    language data, e.g. ``pdf_ocr_language="eng+deu"``).
+    language data, e.g. ``pdf_ocr_language="eng+deu"``). Encrypted PDFs
+    with an empty user password open as is; ``pdf_password`` supplies the
+    user or owner password for the others.
 
     >>> r = extract_document_sync(b"a,b\\n1,2\\n", file_name="t.csv")
     >>> r["format"], r["markdown"].splitlines()[0]

@@ -48,6 +48,9 @@ pub struct MarkkitOptions {
     pub pdf_ocr_detection_model: Option<String>,
     /// Local ONNX text-recognition model path for the `ocrs` backend.
     pub pdf_ocr_recognition_model: Option<String>,
+    /// User or owner password for an encrypted PDF. Files with an empty user
+    /// password open without it.
+    pub pdf_password: Option<String>,
     /// Keep link URLs as `[text](url)` (default true); false keeps the text only.
     pub preserve_links: Option<bool>,
     /// Keep images as `![alt](src)` (default true); false drops them.
@@ -294,6 +297,9 @@ fn markkit(options: Option<MarkkitOptions>) -> napi::Result<markkit::Markkit> {
     }
     if let Some(v) = o.pdf_ocr_recognition_model {
         b = b.pdf_ocr_recognition_model(v);
+    }
+    if let Some(v) = o.pdf_password {
+        b = b.pdf_password(v);
     }
     if let Some(v) = o.pdf_ocr_language {
         b = b.pdf_ocr_language(v);

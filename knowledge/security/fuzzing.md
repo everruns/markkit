@@ -66,7 +66,8 @@ long nightly runs that find what generators miss. See
 | `email_body` | Decoded text/HTML alternatives | `email::extract_body`: `clean` prefix of `full`, disjoint in-bounds spans on char boundaries, S17 for HTML (T7) |
 
 Seeds: `fuzz/seeds/<target>/` (committed, small) plus `tests/fixtures/html`
-for `html`. November 2026 regressions retain the HTML table-title, Markdown
+for `html`. `fuzz/seeds/pdf/` holds encrypted PDFs (RC4, AES) so mutations
+reach the decryption prescan. November 2026 regressions retain the HTML table-title, Markdown
 footnote-colon and direct-IR link/code crash seeds; `output_safety` also checks
 the minimized IR fixture deterministically. December 2026 `render_ir` seeds keep the leading-space
 list item, bare-item quote/footnote and code-bracket-in-link-label findings. `fuzz/corpus/` and `fuzz/artifacts/` are git-ignored.

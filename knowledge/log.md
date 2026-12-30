@@ -11,6 +11,7 @@
 
 - [Threat Model](security/threat-model.md) T1/S17: code (inline, math, flattened code blocks) holding a bracket inside link text renders as escaped text; block parsing and reference-label scans read link text raw, so `]` in a code span could form a definition and later re-pair backticks. [Fuzzing](security/fuzzing.md): `render_ir` seed `code-bracket-in-link-label.bin`.
 - [Format Support](formats/format-support.md): OCR spans are engine lines (words inside); analysis groups OCR words by span baseline, fixing skewed scans (OCR corpus skewed CER 0.55 → 0). [Evaluation Harness](operations/eval.md) baseline tightened.
+- [Format Support](formats/format-support.md) PDF: Standard-handler encrypted PDFs (R2–R6) decrypt with the empty or `pdf_password` password; `Error::PdfPassword`. [Threat Model](security/threat-model.md) T8a/S19: the pre-scan measures every candidate decryption. [Native Dependencies](security/native-dependencies.md): RustCrypto `aes`/`md-5`/`sha2`. Runtime docs list `pdf_password`/`pdfPassword`.
 
 ## 2026-12-27
 

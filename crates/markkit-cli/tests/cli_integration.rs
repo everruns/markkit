@@ -353,3 +353,32 @@ fn ocr_backend_flags_validate_names_and_require_ocr() {
         assert_eq!(output.status.code(), Some(2));
     }
 }
+
+#[test]
+fn encrypted_pdf_password_flag() {
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../markkit/tests/fixtures/pdf-encrypted/aes-256-user.pdf"
+    );
+    let locked = markkit_bin()
+        .args(["extract", "--file", file])
+        .output()
+        .expect("failed to run markkit");
+    assert!(!locked.status.success());
+    let stderr = String::from_utf8_lossy(&locked.stderr);
+    assert!(stderr.contains("PDF password"), "stderr: {stderr}");
+
+    let opened = markkit_bin()
+        .args(["extract", "--file", file, "--pdf-password", "secret"])
+        .output()
+        .expect("failed to run markkit");
+    assert!(
+        opened.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&opened.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&opened.stdout).trim(),
+        "Encrypted hello"
+    );
+}

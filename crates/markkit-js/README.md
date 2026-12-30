@@ -103,6 +103,7 @@ await extractUrl('https://docs.example.com/page', { allowedHosts: ['docs.example
 | `includeHiddenSheets` | `false` | Render hidden spreadsheet sheets |
 | `pdfLayout` | `false` | Add `layout` geometry for PDFs |
 | `pdfRemoveRepeatedHeaders` | `false` | Drop running PDF headers/footers |
+| `pdfPassword` | none | User or owner password for encrypted PDFs (empty-password files open without it) |
 | `pdfOcr`, `pdfOcrLanguage` | `false`, `"eng"` | OCR textless PDF pages with Tesseract |
 | `pdfOcrBackend`, `pdfOcrDetectionModel`, `pdfOcrRecognitionModel` | `"tesseract"` | Rust `ocrs` backend (source builds) |
 | `allowPrivateNetworks` | `false` | Let `extractUrl` reach internal hosts (trusted URLs only) |

@@ -1,5 +1,6 @@
 // Node binding tests (run after `napi build --platform`): options parity,
-// extractDocument, URL policy. All inputs inline; the URL test uses a local server.
+// extractDocument, URL policy. Inputs inline except the encrypted PDF fixtures;
+// the URL test uses a local server.
 const { test } = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
@@ -121,4 +122,16 @@ trailer << /Root 1 0 R >>
 test("OCR backend configuration validates names", () => {
   assert.throws(() => m.extractHtmlSync("<p>Hi</p>", { pdfOcrBackend: "unknown" }), /tesseract or ocrs/);
   assert.equal(m.extractHtmlSync("<p>Hi</p>", { pdfOcrBackend: "ocrs", pdfOcrDetectionModel: "unused.onnx", pdfOcrRecognitionModel: "unused.onnx" }), "Hi\n");
+});
+
+test("encrypted PDFs open with the empty or supplied password", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const dir = path.join(__dirname, "../../markkit/tests/fixtures/pdf-encrypted");
+  const hint = { fileName: "a.pdf" };
+  const open = fs.readFileSync(path.join(dir, "aes-128.pdf"));
+  assert.equal(m.extractDocumentSync(open, hint).markdown.trim(), "Encrypted hello");
+  const locked = fs.readFileSync(path.join(dir, "aes-256-user.pdf"));
+  assert.throws(() => m.extractDocumentSync(locked, hint), /PDF password/);
+  assert.equal(m.extractDocumentSync(locked, hint, { pdfPassword: "secret" }).markdown.trim(), "Encrypted hello");
 });

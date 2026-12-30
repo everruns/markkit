@@ -24,6 +24,8 @@ export interface MarkkitOptions {
   pdfLayout?: boolean;
   /** Drop margin headers/footers repeated across PDF pages (default false). */
   pdfRemoveRepeatedHeaders?: boolean;
+  /** User or owner password for an encrypted PDF (empty-password files open without it). */
+  pdfPassword?: string;
   /** PDF pages rendered; later pages are truncated with a warning (default 10 000). */
   maxPdfPages?: number;
   /** Decoded bytes per PDF stream (default 64 MiB). */

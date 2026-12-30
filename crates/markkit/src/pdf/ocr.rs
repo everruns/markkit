@@ -189,6 +189,7 @@ pub(super) fn recognize(
         bytes,
         cfg.limits.max_pdf_stream_size,
         cfg.limits.max_pdf_decoded_size,
+        cfg.pdf_password.as_ref().map_or("", |p| p.expose()),
     )
     .map_err(super::prescan_error)?;
     #[cfg(feature = "pdf-ocr-ocrs")]

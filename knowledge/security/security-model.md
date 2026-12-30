@@ -45,7 +45,7 @@ Markkit processes untrusted input from the internet. Key threats:
 - See [Threat Model](threat-model.md) T7
 
 ### TM-PDF: Malicious PDFs
-- **Mitigation**: Every stream decode-checked against size limits before parsing (object streams included); unverifiable filters and encrypted files refused
+- **Mitigation**: Every stream decode-checked against size limits before parsing (object streams included); unverifiable filters refused; encrypted files measured after decryption with every candidate key
 - **Mitigation**: Interpretation budget (form XObject reuse), form depth limit, page cap
 - **Mitigation**: Link annotations never executed; only `http`/`https`/`mailto` URIs become links; annotation/outline walks bounded and cycle-safe (T8e)
 - **Residual**: invisible text (OCR layers) is extracted; see [Threat Model](threat-model.md) T8

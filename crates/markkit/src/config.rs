@@ -22,6 +22,26 @@ impl std::str::FromStr for PdfOcrBackend {
     }
 }
 
+/// Password for encrypted PDFs. `Debug` never prints it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PdfPassword(String);
+
+impl PdfPassword {
+    pub fn new(password: impl Into<String>) -> Self {
+        Self(password.into())
+    }
+    /// The password text.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for PdfPassword {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PdfPassword(<redacted>)")
+    }
+}
+
 /// Builder for configuring a Markkit instance.
 #[derive(Debug, Clone)]
 pub struct MarkkitBuilder {
@@ -63,6 +83,10 @@ pub struct MarkkitBuilder {
     pub pdf_layout: bool,
     /// Remove text repeated in page margins. Default: false.
     pub pdf_remove_repeated_headers: bool,
+    /// Password for encrypted PDFs, tried as user then owner password.
+    /// Default: none (the empty user password, which opens most encrypted
+    /// PDFs, is always tried).
+    pub pdf_password: Option<PdfPassword>,
     /// OCR textless PDF pages with Hayro rendering and the selected OCR backend (`pdf-ocr` feature).
     pub pdf_ocr: bool,
     /// Installed Tesseract language(s), e.g. `eng` or `eng+deu`.
@@ -110,6 +134,7 @@ impl Default for MarkkitBuilder {
             track_sources: false,
             pdf_layout: false,
             pdf_remove_repeated_headers: false,
+            pdf_password: None,
             pdf_ocr: false,
             pdf_ocr_language: "eng".into(),
             pdf_ocr_backend: PdfOcrBackend::default(),
@@ -133,6 +158,13 @@ impl MarkkitBuilder {
 
     pub fn pdf_remove_repeated_headers(mut self, enabled: bool) -> Self {
         self.pdf_remove_repeated_headers = enabled;
+        self
+    }
+
+    /// Password for an encrypted PDF (user or owner password). Files encrypted
+    /// with an empty user password open without one.
+    pub fn pdf_password(mut self, password: impl Into<String>) -> Self {
+        self.pdf_password = Some(PdfPassword::new(password));
         self
     }
 

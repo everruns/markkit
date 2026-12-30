@@ -1,5 +1,7 @@
 """Structured byte extraction, including PDF tables and source geometry."""
 import unittest
+from pathlib import Path
+
 import markkit
 
 
@@ -12,7 +14,19 @@ def pdf(content):
             "trailer << /Root 1 0 R >>\n%%EOF").encode()
 
 
+ENCRYPTED = Path(__file__).resolve().parents[2] / "markkit/tests/fixtures/pdf-encrypted"
+
+
 class Documents(unittest.TestCase):
+    def test_encrypted_pdf_password(self):
+        data = (ENCRYPTED / "aes-256-user.pdf").read_bytes()
+        with self.assertRaisesRegex(RuntimeError, "PDF password"):
+            markkit.extract_document_sync(data, file_name="a.pdf")
+        e = markkit.extract_document_sync(data, file_name="a.pdf", pdf_password="secret")
+        self.assertEqual(e["markdown"].strip(), "Encrypted hello")
+        open_file = (ENCRYPTED / "rc4-128.pdf").read_bytes()
+        self.assertEqual(markkit.extract_document_sync(open_file, file_name="a.pdf")["markdown"].strip(), "Encrypted hello")
+
     def test_pdf_layout_and_limits(self):
         data = pdf("BT /F1 10 Tf 10 100 Td (Hi) Tj ET")
         plain = markkit.extract_document_sync(data, file_name="a.pdf")
