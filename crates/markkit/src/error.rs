@@ -19,6 +19,9 @@ pub enum Error {
     #[error("DocLang extraction error: {0}")]
     DoclangExtract(String),
 
+    #[error("RTF extraction error: {0}")]
+    RtfExtract(String),
+
     #[error("Spreadsheet extraction error: {0}")]
     SpreadsheetExtract(String),
 

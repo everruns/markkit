@@ -26,6 +26,8 @@ pub enum Format {
     Odt,
     /// DocLang XML (`.dclg`, `application/vnd.doclang.document+xml`).
     Doclang,
+    /// Rich Text Format (`.rtf`, `application/rtf`, `text/rtf`).
+    Rtf,
     /// Office Open XML spreadsheet (`.xlsx`, `.xlsm`, `.xltx`).
     Xlsx,
     /// Excel binary workbook (`.xlsb`).
@@ -101,6 +103,7 @@ impl Format {
             Format::Doc => "doc",
             Format::Odt => "odt",
             Format::Doclang => "doclang",
+            Format::Rtf => "rtf",
             Format::Epub => "epub",
             Format::Xlsx => "xlsx",
             Format::Xlsb => "xlsb",
@@ -140,6 +143,8 @@ impl Format {
             Format::Epub
         } else if ct.contains("vnd.doclang.document") {
             Format::Doclang
+        } else if ct == "application/rtf" || ct == "text/rtf" || ct == "application/x-rtf" {
+            Format::Rtf
         } else if ct.contains("opendocument.text") {
             Format::Odt
         } else if ct.contains("opendocument.spreadsheet") {
@@ -179,6 +184,7 @@ impl Format {
             "ods" => Format::Ods,
             "odt" | "ott" => Format::Odt,
             "dclg" => Format::Doclang,
+            "rtf" => Format::Rtf,
             "epub" => Format::Epub,
             "pptx" | "pptm" | "ppsx" | "ppsm" | "potx" | "potm" => Format::Pptx,
             "ppt" | "pps" | "pot" => Format::Ppt,
@@ -223,6 +229,9 @@ impl Format {
         }
         if looks_like_doclang(bytes) {
             return Format::Doclang;
+        }
+        if looks_like_rtf(bytes) {
+            return Format::Rtf;
         }
         Format::Unknown
     }
@@ -293,6 +302,16 @@ fn sniff_ole2(bytes: &[u8]) -> Format {
     }
 }
 
+/// `{\rtf` after optional BOM and whitespace.
+pub(crate) fn looks_like_rtf(bytes: &[u8]) -> bool {
+    let b = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(bytes);
+    let start = b
+        .iter()
+        .position(|c| !c.is_ascii_whitespace())
+        .unwrap_or(b.len());
+    b[start..].starts_with(b"{\\rtf")
+}
+
 /// Root element `<doclang` after an optional BOM, XML declaration, comments
 /// and whitespace, within the first 1 KiB.
 fn looks_like_doclang(bytes: &[u8]) -> bool {
@@ -356,6 +375,7 @@ mod tests {
             Format::Eml,
             Format::Odt,
             Format::Doclang,
+            Format::Rtf,
             Format::Epub,
             Format::PlainText,
             Format::Markdown,

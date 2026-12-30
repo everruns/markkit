@@ -53,6 +53,7 @@ html5ever = "0.40"
 # Document formats
 calamine = "0.41"       # Excel/spreadsheet (XLSX/XLS/ODS)
 zip = { version = "9", default-features = false, features = ["deflate"] }  # OOXML/ODF containers; matches calamine's zip
+encoding_rs = "0.8"     # RTF code pages
 quick-xml = "0.43"      # DOCX/ODS XML parsing
 cfb = "0.17"            # XLS (OLE2) container pre-scan
 hayro-syntax = { version = "0.10", default-features = false, features = ["std"] }  # PDF object/content parsing; OCR also enables image decoding
