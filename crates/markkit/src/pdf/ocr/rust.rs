@@ -3,7 +3,7 @@
 //! check deadlines around model operations and between bounded line batches.
 //! Models are trusted deployment assets; inference allocations need host quotas.
 
-use super::{read_bounded, word_span};
+use super::{line_span, ocr_word, read_bounded};
 use crate::layout::{PdfTextSpan, PdfWord};
 use crate::limits::{Budget, LimitExceeded, LimitKind};
 use crate::{Error, MarkkitBuilder};
@@ -72,6 +72,7 @@ impl Engine {
             let texts = self.0.recognize_text(&input, batch).map_err(error)?;
             clock.check_time()?;
             for text in texts.into_iter().flatten() {
+                let mut line = Vec::new();
                 for word in text.words() {
                     // Check before constructing and cloning the output string.
                     let len = word
@@ -113,8 +114,7 @@ impl Engine {
                         continue;
                     }
                     clock.add_nodes(2)?;
-                    spans.push(word_span(
-                        spans.len(),
+                    line.push(ocr_word(
                         clean,
                         [
                             bbox[0] * scale.0,
@@ -123,6 +123,9 @@ impl Engine {
                             bbox[3] * scale.1,
                         ],
                     ));
+                }
+                if !line.is_empty() {
+                    spans.push(line_span(spans.len(), line));
                 }
             }
         }

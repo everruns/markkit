@@ -265,15 +265,26 @@ Text and spatial structure (`crates/markkit/src/pdf/`); optional native OCR. Bas
 | Images, other annotations, form fields | Skipped |
 
 Code length comes from the font: one byte in simple fonts; in Type0 fonts the codespace
-of the `/Encoding` CMap (Identity: two bytes; embedded stream: its own ranges). Real files
-declare wrong `ToUnicode` codespaces, so that one only counts for any other encoding (other
-predefined names, `usecmap` without own ranges, missing); without any, two bytes. Invalid
+of the `/Encoding` CMap (Identity: two bytes; embedded stream: its own ranges; with
+`pdf-cjk`, a predefined Adobe CMap's ranges, or the `usecmap` base's when an embedded stream
+has none). Real files declare wrong `ToUnicode` codespaces, so that one only counts for any
+other encoding (unknown names, missing); without any, two bytes. Invalid
 codes take the length of the range matching most leading bytes, then of the shortest.
 
 Unicode per font, in order: `ToUnicode` CMap (`bfchar`, `bfrange` incl. arrays); simple fonts: `/Encoding` (WinAnsi, MacRoman, Standard)
 + `/Differences` glyph names (AGL subset, `uniXXXX`, `uXXXX`, `a_b` ligatures, `.suffix`
-stripped); otherwise WinAnsi. Type0 fonts without `ToUnicode` are skipped with
-`pdf_unmapped_font` (no CID guessing). Ligature presentation forms are expanded
+stripped); otherwise WinAnsi. Type0 fonts map codes to CIDs through their `/Encoding`
+(Identity; embedded `cidrange`/`cidchar`; with `pdf-cjk` any of the 65 predefined Adobe CMaps
+bundled by hayro-cmap, e.g. `90ms-RKSJ-H`, `GB-EUC-H`, `ETen-B5-H`, `KSC-EUC-H`,
+`UniGB-UCS2-H`, also as an embedded stream's `usecmap`). Codes `ToUnicode` lacks (or all, if
+it is absent) map CID → Unicode through `Adobe-{Japan1,GB1,CNS1,Korea1}-UCS2` (`pdf-cjk`): the
+predefined CMap's own collection, else the descendant's `/CIDSystemInfo`. Unknown CMap names,
+`Adobe-Identity` and other orderings are not mapped; CIDs absent from the table (later
+Supplements, .notdef) yield no text. Type0 fonts with neither are skipped with
+`pdf_unmapped_font` (no CID guessing). CID widths (`/W`) are keyed by CID, not code.
+Untrusted input only selects a bundled CMap by name; embedded CMap streams are parsed by
+markkit's own bounded parser (≤ 65,536 cid entries), never by hayro-cmap. `pdf-cjk` is in
+`all_formats` (CLI, Python, Node) but not in WASM (~250 KB of compressed tables). Ligature presentation forms are expanded
 (`ﬁ` → `fi`); control characters are dropped. Text render mode is ignored, so invisible
 OCR layers (mode 3) are extracted. A page set with no text emits `pdf_no_text`.
 
@@ -314,6 +325,10 @@ when layout is requested (independent of track_sources). Geometry remains source
 data if IR transforms rewrite nodes. Coordinates are display points from the
 intersected crop/media top-left, x right, y down after rotation/UserUnit. Font bounds
 use 0.8 em ascent / 0.2 em descent, not outlines; OCR uses recognized word bounds.
+OCR spans are the engine's text lines (Tesseract block/paragraph/line, ocrs
+lines), each holding its words; the span baseline follows the line's skew and
+analysis groups OCR words by their span, so a skewed scan keeps whole lines.
+Span size is the tallest word box, ignoring boxes over 1.5x the line median.
 Off-page text remains. Invalid/non-finite geometry fails explicitly. JSON remains
 optional; `--layout` requires `--json`. Node/WASM recursively expose camelCase keys;
 Python/Rust/CLI serialize snake_case keys.
@@ -351,7 +366,9 @@ expose the knobs; their optional Cargo feature must be enabled when building.
 Markkit WASM still exposes text-layer PDF extraction rather than OCR.
 
 OCR rendering conservatively supports JPEG, header-bounded JPEG2000 and
-generic-filter images without DecodeParms. Inline images, JBIG2 and CCITT are refused explicitly until their
+generic-filter (Flate/LZW) images, including PNG/TIFF predictors in DecodeParms,
+which Hayro undoes in place on the bounded output. Codec DecodeParms (DCT,
+JBIG2 globals, CCITT), inline images, JBIG2 and CCITT are refused explicitly until their
 internal allocations can be bounded. Per-image working storage is estimated at
 16 bytes per source pixel against the stream cap; cumulative RGBA storage is
 charged at four bytes per pixel against the decoded cap. Huge or indirect

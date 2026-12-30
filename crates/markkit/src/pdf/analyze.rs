@@ -367,7 +367,9 @@ pub(super) fn analyze(
                     text: w.text.clone(),
                     rect: coords.rect(w.bbox),
                     display: w.bbox,
-                    y: coords.point(w.baseline[0])[1],
+                    // OCR spans are engine lines: group their words by the
+                    // line's start so a skewed line stays one row.
+                    y: coords.point(if s.ocr { s.baseline[0] } else { w.baseline[0] })[1],
                     size: s.size.max(0.1),
                     span: s.id,
                     bold: s.bold,

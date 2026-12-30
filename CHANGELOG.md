@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - PDF outlines (bookmarks) feed headings: a line on the bookmark's destination
   page that matches its title becomes a heading at the bookmark's depth, even
   when it is set in body-size type.
+- PDF: text in older Chinese, Japanese and Korean PDFs whose composite fonts have no `ToUnicode` map is now extracted instead of dropped with `pdf_unmapped_font`. New `pdf-cjk` feature (in `all_formats`, so the CLI, Python and Node packages) decodes the predefined Adobe CMaps (`90ms-RKSJ-H`, `GB-EUC-H`, `ETen-B5-H`, `KSC-EUC-H`, `UniGB-UCS2-H`, ... 65 in all) and maps CIDs to Unicode through the Adobe-Japan1/GB1/CNS1/Korea1 orderings, also for `Identity-H` fonts with an Adobe `/CIDSystemInfo`. Not in the WASM package (adds ~250 KB of tables).
+
+### Fixed
+
+- PDF: glyph widths of composite fonts with a non-Identity encoding are looked up by CID, not by character code.
 
 ### Security
 
@@ -33,6 +38,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   leading `/Crypt` skipped. Previously an object stream declared as
   `/F /FlateDecode`, `[/Bogus /FlateDecode]` or `[/Crypt /FlateDecode]` escaped
   `max_pdf_stream_size` / `max_pdf_decoded_size` and could exhaust memory.
+- Inline code, math or a flattened code block that contains `[` or `]` inside
+  link text is now written as escaped text. As a code span, CommonMark readers
+  could read a link at the start of a paragraph as a link reference definition,
+  and a later `[x][label]` could then re-pair backticks and expose raw HTML.
+  Found by nightly fuzzing in IR built by callers, not in parsed documents.
+
+### Fixed
+
+- PDF OCR now reads scanned pages stored as Flate/LZW images with PNG or TIFF
+  predictors (`/DecodeParms << /Predictor 15 >>`), the encoding most scanners
+  and PDF writers use. Previously OCR refused the whole document with
+  "OCR rendering supports ... without DecodeParms".
+- PDF OCR of skewed scans: text is no longer split into fragments and
+  reordered. A page scanned 2.5° off read at 55% character error rate; it
+  now matches the ground truth, with paragraphs intact.
+
+### Changed
+
+- PDF OCR layout spans are now whole recognized lines (Tesseract and ocrs) with
+  their words inside, instead of one span per word. Word boxes are unchanged.
+
+### Testing
+
+- OCR verification pipeline (`just eval-ocr-verify`): a pinned 11-page corpus
+  with authored ground truth (clean, noisy, skewed, rotated, multi-column,
+  table, small font, low DPI, Ukrainian, Simplified Chinese) scored by
+  CER/WER and reading order. CI fails if Tesseract OCR regresses against the
+  committed baseline; any other OCR engine must match Tesseract on every slice
+  before adoption. First results: ocrs and pdfc-ocr do not pass yet.
 
 ## [0.3.5] - 2026-12-27
 

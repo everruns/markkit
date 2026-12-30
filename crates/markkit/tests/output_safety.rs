@@ -1538,3 +1538,82 @@ fn quote_keeps_content_that_resembles_an_empty_item() {
     }]);
     assert_eq!(md, "> 1.\n> 2. b\n");
 }
+
+#[test]
+fn code_with_bracket_in_link_text_cannot_define_or_hijack_a_label() {
+    // Fuzz (render_ir, 2026-12-29): link text starting with code `=Y]:` put
+    // `[`=Y]:` at a paragraph start, which block parsing reads raw as a link
+    // reference definition. A later `[^note][`=Y]...` then matched that label,
+    // the label scan ate a backtick, code spans re-paired and `<!t` became HTML.
+    let label_link = |code: &str| Node::Link {
+        url: "https://example.com/".into(),
+        title: None,
+        children: vec![Node::InlineCode(code.into())],
+    };
+    let doc = vec![
+        para(vec![label_link("=Y]:")]),
+        para(vec![
+            Node::FootnoteReference {
+                label: "note".into(),
+            },
+            Node::Link {
+                url: "https://example.com/".into(),
+                title: None,
+                children: vec![
+                    Node::InlineCode("=Y]ee,".into()),
+                    text(" "),
+                    Node::InlineCode("<!t".into()),
+                    text(" x "),
+                ],
+            },
+            Node::Image {
+                src: String::new(),
+                alt: String::new(),
+            },
+        ]),
+    ];
+    let md = render(doc);
+    assert_safe(&md);
+    let links = events(&md)
+        .iter()
+        .filter(|e| matches!(e, Event::Start(Tag::Link { .. })))
+        .count();
+    assert_eq!(links, 2, "both links survive as links: {md:?}");
+    let math_link = |tex: &str| Node::Link {
+        url: "https://example.com/".into(),
+        title: None,
+        children: vec![Node::Math { tex: tex.into() }],
+    };
+    for code in ["]", "]:", "a]b", "[x]"] {
+        // Code blocks flattened into link text take the same path.
+        let block_link = Node::Link {
+            url: "https://example.com/".into(),
+            title: None,
+            children: vec![Node::CodeBlock {
+                language: None,
+                code: code.into(),
+                source: None,
+            }],
+        };
+        let md = render(vec![para(vec![block_link])]);
+        assert_safe(&md);
+        assert!(visible_text(&md).contains(code), "block {code:?} -> {md:?}");
+        let md = render(vec![para(vec![math_link(code)])]);
+        assert_safe(&md);
+        assert!(
+            events(&md)
+                .iter()
+                .any(|e| matches!(e, Event::Start(Tag::Link { .. }))),
+            "math {code:?} -> {md:?}"
+        );
+        let md = render(vec![para(vec![label_link(code)])]);
+        assert_safe(&md);
+        assert!(
+            events(&md)
+                .iter()
+                .any(|e| matches!(e, Event::Start(Tag::Link { .. }))),
+            "{code:?} -> {md:?}"
+        );
+        assert!(visible_text(&md).contains(code), "{code:?} -> {md:?}");
+    }
+}

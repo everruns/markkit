@@ -4,6 +4,12 @@ mod common;
 use common::*;
 use markkit::{DocumentHint, Markkit};
 fn scanned_pdf() -> Vec<u8> {
+    scanned_pdf_encoded(false)
+}
+
+/// `png_predictor`: encode rows with the PNG Up filter and declare
+/// `/DecodeParms << /Predictor 15 >>`, as most scanners and PDF writers do.
+fn scanned_pdf_encoded(png_predictor: bool) -> Vec<u8> {
     // Generate a scanned page with the Rust renderer; no PDF executable needed.
     let source = pdf_pages(&["BT /F1 36 Tf 72 700 Td (MARKKIT OCR TEST) Tj ET"]);
     let pdf = hayro_syntax::Pdf::new(source).unwrap();
@@ -32,7 +38,19 @@ fn scanned_pdf() -> Vec<u8> {
         b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
         b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /XObject << /Im 5 0 R >> >> /Contents 4 0 R >>".to_vec(),
         pdf_stream("",b"q 612 0 0 792 0 0 cm /Im Do Q"),
-        pdf_stream(&format!("/Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode"),&zlib(&pixels)),
+        if png_predictor {
+            let mut rows = Vec::with_capacity(pixels.len() + height);
+            for (y, row) in pixels.chunks(width).enumerate() {
+                rows.push(2); // PNG Up
+                for (x, value) in row.iter().enumerate() {
+                    let up = if y == 0 { 0 } else { pixels[(y - 1) * width + x] };
+                    rows.push(value.wrapping_sub(up));
+                }
+            }
+            pdf_stream(&format!("/Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode /DecodeParms << /Predictor 15 /Colors 1 /BitsPerComponent 8 /Columns {width} >>"),&zlib(&rows))
+        } else {
+            pdf_stream(&format!("/Type /XObject /Subtype /Image /Width {width} /Height {height} /ColorSpace /DeviceGray /BitsPerComponent 8 /Filter /FlateDecode"),&zlib(&pixels))
+        },
     ])
 }
 
@@ -57,13 +75,29 @@ fn image_only_pdf_is_recognized_with_positioned_words() {
         "{}",
         e.markdown
     );
+    let layout = e.layout.unwrap();
+    let spans = &layout.pages[0].spans;
+    assert!(spans.iter().all(|s| s.ocr && !s.words.is_empty()));
+    // Tesseract's line structure is kept: one line span holding all words.
+    assert_eq!(spans.len(), 1, "{spans:?}");
+    assert_eq!(spans[0].text, "MARKKIT OCR TEST");
+}
+#[test]
+#[ignore = "requires local tesseract and eng language data; run explicitly for OCR changes"]
+fn png_predictor_scan_is_recognized() {
+    let e = Markkit::builder()
+        .pdf_ocr(true)
+        .max_processing_secs(180)
+        .build()
+        .extract_document_sync(&scanned_pdf_encoded(true), DocumentHint::default())
+        .unwrap();
     assert!(
-        e.layout.unwrap().pages[0]
-            .spans
-            .iter()
-            .all(|s| s.ocr && !s.words.is_empty())
+        e.markdown.contains("MARKKIT") && e.markdown.contains("TEST"),
+        "{}",
+        e.markdown
     );
 }
+
 #[test]
 fn invalid_ocr_language_is_rejected_without_spawning_helpers() {
     let bytes = pdf_pages(&[""]);
@@ -178,10 +212,15 @@ fn ocrs_recognizes_scanned_text_with_source_word_geometry() {
     );
     let layout = result.layout.unwrap();
     let spans = &layout.pages[0].spans;
-    assert!(spans.len() >= 3);
+    // One span per recognized line; the three words keep their own boxes.
+    assert_eq!(spans.len(), 1);
+    assert!(spans[0].words.len() >= 3);
     for (id, span) in spans.iter().enumerate() {
         assert_eq!(span.id, id);
         assert!(span.ocr && !span.words.is_empty());
+        for word in &span.words {
+            assert!(word.bbox[0] >= span.bbox[0] && word.bbox[2] <= span.bbox[2]);
+        }
         // Authored text is at x=72,y=700 (PDF bottom origin), in 36pt type.
         // Independent bounds enclose the known rasterized line after display transform.
         assert!(

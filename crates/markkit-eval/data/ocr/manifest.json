@@ -1,0 +1,144 @@
+{
+  "version": 1,
+  "description": "Synthetic OCR verification corpus rendered from authored ground truth.",
+  "license": "MIT (authored by the markkit project; same license as the repository)",
+  "generator": {
+    "script": "scripts/ocr_corpus.py",
+    "pillow": "13.0.0",
+    "fonts": "DejaVu (Bitstream Vera license), Liberation (OFL-1.1), WenQuanYi Zen Hei (GPL-2.0 with font embedding exception); only rendered glyph images are stored, no font files"
+  },
+  "cases": [
+    {
+      "id": "clean-serif",
+      "slice": "clean",
+      "language": "eng",
+      "image": "pages/clean-serif.png",
+      "image_sha256": "796d3df237669e5b83bf59425191ad542eb6e9334942e74abfb5f5b36d054da4",
+      "dpi": 150,
+      "rotate": 0,
+      "truth": "truth/clean-serif.txt",
+      "truth_sha256": "487f587a2f7b2a9ff5e1a9f48f6b26e5fb83ca819d0eb9e8ecdc27282e755785",
+      "font": "DejaVuSerif.ttf"
+    },
+    {
+      "id": "clean-sans",
+      "slice": "clean",
+      "language": "eng",
+      "image": "pages/clean-sans.png",
+      "image_sha256": "3f98a3045a2a20565f3c5490d09964bdb68f014f9e16ca2356ced94a3550de16",
+      "dpi": 150,
+      "rotate": 0,
+      "truth": "truth/clean-sans.txt",
+      "truth_sha256": "7349817fdc79e89d475697dcf6c2d1d18847a690dad784fa44f412bad7356a11",
+      "font": "LiberationSans-Regular.ttf"
+    },
+    {
+      "id": "noisy-scan",
+      "slice": "noisy",
+      "language": "eng",
+      "image": "pages/noisy-scan.png",
+      "image_sha256": "b6e4b7d5441f79a1213a75c01ef22b2dd7c818eb1b0b36cb831e4290b000ccad",
+      "dpi": 150,
+      "rotate": 0,
+      "truth": "truth/noisy-scan.txt",
+      "truth_sha256": "42fa70fe0cb1b199d69559931db84389591f0328f30df932da8b2be77a039fc0",
+      "font": "DejaVuSerif.ttf"
+    },
+    {
+      "id": "skewed-scan",
+      "slice": "skewed",
+      "language": "eng",
+      "image": "pages/skewed-scan.png",
+      "image_sha256": "53c71b0235989b4e4bada2c0be41f928b434282a4f8837c785e30930cb5b5008",
+      "dpi": 150,
+      "rotate": 0,
+      "truth": "truth/skewed-scan.txt",
+      "truth_sha256": "fb6d03b5bb562a4bd157f5435569cbb3a91f8cb21c9a49c18a6c8f2b446fce16",
+      "font": "DejaVuSerif.ttf"
+    },
+    {
+      "id": "rotated-page",
+      "slice": "rotated",
+      "language": "eng",
+      "image": "pages/rotated-page.png",
+      "image_sha256": "ea7562ac487055d6d9e3744c004e5daeb46c1489eea3782faf3115022317f698",
+      "dpi": 150,
+      "rotate": 90,
+      "truth": "truth/rotated-page.txt",
+      "truth_sha256": "6d3f1e25b2e98aaf16cba4a0649d305aa267f639c26f6d0105fdcf86065128e5",
+      "font": "LiberationSans-Regular.ttf"
+    },
+    {
+      "id": "two-column",
+      "slice": "multi-column",
+      "language": "eng",
+      "image": "pages/two-column.png",
+      "image_sha256": "31df5e05f97cf95a9de560b53ec262628124cff4742d516050c03918fe847d30",
+      "dpi": 150,
+      "rotate": 0,
+      "truth": "truth/two-column.txt",
+      "truth_sha256": "d63cf880d25a7f2da4f3f583f8d4b0797b49deae2f5f326d70023151db0bb595",
+      "font": "DejaVuSerif.ttf"
+    },
+    {
+      "id": "table",
+      "slice": "table",
+      "language": "eng",
+      "image": "pages/table.png",
+      "image_sha256": "b2457ed92c153dc5b48785a37267e601024188c654f34c7e7808a670f8b29fc6",
+      "dpi": 150,
+      "rotate": 0,
+      "truth": "truth/table.txt",
+      "truth_sha256": "f0ae773df3a15f746ce98039936dd871404b201005131c273b8bb46b728f6724",
+      "font": "LiberationSans-Regular.ttf"
+    },
+    {
+      "id": "small-font",
+      "slice": "small-font",
+      "language": "eng",
+      "image": "pages/small-font.png",
+      "image_sha256": "9174811f617a41c4a4604b187c373d025653ec106f256060e1f440c066c34b36",
+      "dpi": 200,
+      "rotate": 0,
+      "truth": "truth/small-font.txt",
+      "truth_sha256": "c53e75fde8bb5c6c412c1dfa13ebd43c6a9e8ea0caf200c5dfc994e4c8653541",
+      "font": "LiberationSans-Regular.ttf"
+    },
+    {
+      "id": "low-dpi",
+      "slice": "low-dpi",
+      "language": "eng",
+      "image": "pages/low-dpi.png",
+      "image_sha256": "aade512a72df6fcea0bc217c760094a71b066d64d048e67aa35b1ae367853c7e",
+      "dpi": 75,
+      "rotate": 0,
+      "truth": "truth/low-dpi.txt",
+      "truth_sha256": "9f93810699b47bc6e1faabf8ef25bf98345852ff2dcca5e67679e42135e35993",
+      "font": "DejaVuSerif.ttf"
+    },
+    {
+      "id": "cyrillic-ukr",
+      "slice": "cyrillic",
+      "language": "ukr",
+      "image": "pages/cyrillic-ukr.png",
+      "image_sha256": "0e0593d47157cf2b8b165ab87b96d332483a33de682f4660f29a73d5dcff4442",
+      "dpi": 150,
+      "rotate": 0,
+      "truth": "truth/cyrillic-ukr.txt",
+      "truth_sha256": "42b6a3f036ac98b2b25b7970cbca0cce3394dbf868bc1a4849dad8c22a608ffb",
+      "font": "DejaVuSans.ttf"
+    },
+    {
+      "id": "cjk-chi-sim",
+      "slice": "cjk",
+      "language": "chi_sim",
+      "image": "pages/cjk-chi-sim.png",
+      "image_sha256": "d823820f30d6f6fd7039df26216c2421667eedded73cd9f6495ef828c752d1e3",
+      "dpi": 150,
+      "rotate": 0,
+      "truth": "truth/cjk-chi-sim.txt",
+      "truth_sha256": "f67e35b74fa94067a8723d578f3391fc002054f59de8125af378e0fa2c994f82",
+      "font": "wqy-zenhei.ttc"
+    }
+  ]
+}

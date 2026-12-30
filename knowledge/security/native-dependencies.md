@@ -103,6 +103,18 @@ The setup script records license/attribution in NOTICE.json. The backend never
 uses Python, ONNX Runtime C++, Tesseract or Leptonica; ONNX is a model file format
 read by the Rust RTen runtime. Tesseract stays available/default when selected.
 
+## OCR candidate: pdfc-ocr (2026-12-29, not adopted)
+
+`pdfc-ocr` 0.1.0 (Apache-2.0, part of github.com/megabyte0x/pdf-common) reads
+Tesseract `.traineddata` LSTM models in Rust with no dependencies beyond its own
+`pdfc-flate`/`pdfc-jpeg`; `unsafe` is limited to AVX2 kernels. At review the
+repository was 2 days old with one author. It is evaluated only out of tree
+(`scripts/ocr_candidates/pdfc_probe`, not a workspace member) and is not in any
+Markkit dependency tree. It failed the [OCR verification pipeline](../operations/eval.md)
+on CJK and multi-column pages. Re-run `just eval-ocr-verify-pdfc` on new
+releases; adoption also needs a fuzz target, limit integration and a fresh
+provenance review here.
+
 ## Remaining native components
 
 | Component | Where / reason |
@@ -139,7 +151,8 @@ in `pyproject.toml` (wheel `dist-info/licenses/`, `License-Expression: MIT`).
 hayro's embedded assets; CI pack checks assert LICENSE/NOTICE in npm archives.
 
 `NOTICE` is required, not decorative: the CLI, Python and native Node packages
-enable `pdf-ocr` and so embed BSD-3-Clause data. Dependency crates are
+enable `pdf-ocr` and `pdf-cjk` (hayro-cmap, same maintainer and Adobe CMap bundle as
+`embed-cmaps`, MIT/Apache-2.0 code) and so embed BSD-3-Clause data. Dependency crates are
 permissive (`deny.toml` allowlist); MPL-2.0 crates (cssparser, selectors) are
 used unmodified, source on crates.io. OCR model weights (CC-BY-SA 4.0) and
 Tesseract are never bundled. When adding a dependency that embeds data or

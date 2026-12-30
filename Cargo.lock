@@ -1580,6 +1580,7 @@ dependencies = [
  "ego-tree",
  "futures-core",
  "hayro",
+ "hayro-cmap",
  "hayro-syntax",
  "html5ever",
  "mail-parser",
