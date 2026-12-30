@@ -2,7 +2,7 @@ use std::io::Write;
 use std::process::Command;
 
 fn markkit_bin() -> Command {
-    Command::new(env!("CARGO_BIN_EXE_markkit"))
+    Command::new(env!("CARGO_BIN_EXE_mk"))
 }
 
 #[test]
@@ -381,4 +381,39 @@ fn encrypted_pdf_password_flag() {
         String::from_utf8_lossy(&opened.stdout).trim(),
         "Encrypted hello"
     );
+}
+
+// The command ships as `mk` and as `markkit`: same program, usage follows argv[0],
+// `--version` keeps the product name (the Homebrew formula test matches it).
+#[test]
+fn mk_and_markkit_binaries_are_the_same_cli() {
+    for (exe, name) in [
+        (env!("CARGO_BIN_EXE_mk"), "mk"),
+        (env!("CARGO_BIN_EXE_markkit"), "markkit"),
+    ] {
+        let help = Command::new(exe).arg("--help").output().unwrap();
+        assert!(help.status.success(), "{name} --help failed");
+        let stdout = String::from_utf8_lossy(&help.stdout);
+        assert!(
+            stdout.contains("Extract clean markdown"),
+            "{name}: {stdout}"
+        );
+        assert!(
+            stdout.contains(&format!("Usage: {name} ")),
+            "{name} usage line: {stdout}"
+        );
+
+        let version = Command::new(exe).arg("--version").output().unwrap();
+        assert!(version.status.success());
+        assert_eq!(
+            String::from_utf8_lossy(&version.stdout).trim(),
+            format!("markkit {}", env!("CARGO_PKG_VERSION"))
+        );
+    }
+}
+
+#[test]
+fn mk_rejects_unknown_subcommand() {
+    let output = markkit_bin().arg("frobnicate").output().unwrap();
+    assert_eq!(output.status.code(), Some(2));
 }

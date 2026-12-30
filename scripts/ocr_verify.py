@@ -382,7 +382,7 @@ def baseline_failures(results, engine, baseline, tolerance):
 def build_cli(features):
     subprocess.run(['cargo', 'build', '--locked', '--release', '-p', 'markkit-cli', '--features', features], cwd=ROOT, check=True)
     metadata = json.loads(subprocess.check_output(['cargo', 'metadata', '--format-version', '1', '--no-deps'], cwd=ROOT))
-    return str(Path(metadata['target_directory']) / 'release/markkit')
+    return str(Path(metadata['target_directory']) / 'release/mk')
 
 
 def parse_args(argv=None):

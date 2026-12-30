@@ -22,7 +22,7 @@ One engine, every runtime:
 | Surface | Install | Docs |
 |---|---|---|
 | Rust library | `cargo add markkit` | [docs.rs/markkit](https://docs.rs/markkit) |
-| CLI + MCP server | `cargo install markkit-cli` | [CLI](#cli) |
+| CLI + MCP server (`mk`) | `brew install everruns/tap/markkit` or `cargo install markkit-cli` | [CLI](#cli) |
 | Python | `pip install markkit` | [Python README](crates/markkit-python/README.md) |
 | Node.js (native) | `npm install @everruns/markkit` | [Node.js README](crates/markkit-js/README.md) |
 | Browser / edge (WebAssembly) | `npm install @everruns/markkit-wasm` | [WASM README](crates/markkit-wasm/README.md) |
@@ -111,28 +111,34 @@ Extraction is CPU-bound. In async code, call the `_sync` methods from
 
 ### CLI
 
-```bash
-cargo install markkit-cli
+The command is `mk`. Install it from the Homebrew tap (macOS, Linux x86_64;
+prebuilt binaries) or build it with cargo:
 
-markkit extract https://example.com                    # URL
-markkit extract --file report.docx                     # any supported file
-markkit extract --file report.pdf --json               # JSON: markdown, format, title, warnings, stats, metadata
-markkit extract https://example.com/post --main-content  # article body only
-markkit extract https://example.com -i article -e .ads # CSS include / exclude
-markkit extract --file page.html --base-url https://example.com/blog/
-cat page.html | markkit extract -                      # stdin
-markkit extract --file scan.pdf --ocr --ocr-language eng --timeout 300
-markkit extract --file page.html --rules rules.json    # site-specific element rules
+```bash
+brew install everruns/tap/markkit   # or: cargo install markkit-cli
+
+mk extract https://example.com                       # URL
+mk extract --file report.docx                        # any supported file
+mk extract --file report.pdf --json                  # JSON: markdown, format, title, warnings, stats, metadata
+mk extract https://example.com/post --main-content   # article body only
+mk extract https://example.com -i article -e .ads    # CSS include / exclude
+mk extract --file page.html --base-url https://example.com/blog/
+cat page.html | mk extract -                         # stdin
+mk extract --file scan.pdf --ocr --ocr-language eng --timeout 300
+mk extract --file page.html --rules rules.json       # site-specific element rules
 ```
 
-Every resource limit has a flag (`--max-input-size`, `--timeout`,
-`--max-nodes`, ...); see `markkit extract --help`.
+Homebrew's core `mk` formula (an unrelated build runner) installs the same
+command name, so the two formulae conflict; install one or the other.
 
-**MCP server.** `markkit mcp` serves the `markkit` tool over stdio
+Every resource limit has a flag (`--max-input-size`, `--timeout`,
+`--max-nodes`, ...); see `mk extract --help`.
+
+**MCP server.** `mk mcp` serves the `markkit` tool over stdio
 (`--no-url` keeps it offline):
 
 ```json
-{ "mcpServers": { "markkit": { "command": "markkit", "args": ["mcp"] } } }
+{ "mcpServers": { "markkit": { "command": "mk", "args": ["mcp"] } } }
 ```
 
 ### Python
@@ -294,7 +300,7 @@ Details, coordinates, OCR setup and limits:
 With the `tool` feature, `markkit::tool::MarkkitTool` is an LLM tool with
 input/output JSON schemas, an OpenAI-style definition, a system prompt and a
 validated `execute` (also a `tower::Service`). The same tool is available as
-`MarkkitTool` in the WASM package and over MCP via `markkit mcp`. See
+`MarkkitTool` in the WASM package and over MCP via `mk mcp`. See
 [`examples/agent_tool.rs`](examples/agent_tool.rs) and the
 [tool contract](knowledge/integrations/tool-contract.md).
 

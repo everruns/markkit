@@ -1,4 +1,4 @@
-//! `markkit mcp`: Model Context Protocol server over stdio.
+//! `mk mcp`: Model Context Protocol server over stdio.
 //!
 //! Decisions (see `knowledge/integrations/mcp-server.md`):
 //! - Hand-rolled JSON-RPC 2.0, one message per line (MCP stdio transport).
@@ -216,7 +216,7 @@ async fn call_tool(tool: &MarkkitTool, params: Value) -> Result<Value, (i64, Str
         }),
         Err(ToolError::UserFacing(message)) => tool_error(&message),
         Err(ToolError::Internal(message)) => {
-            eprintln!("markkit mcp: internal error: {message}");
+            eprintln!("mk mcp: internal error: {message}");
             tool_error("internal error")
         }
     })

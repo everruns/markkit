@@ -1,6 +1,6 @@
 //! Markkit CLI as a library.
 //!
-//! The `markkit` binary is a thin wrapper around [`run`]. Embedders (e.g. the
+//! The `mk` binary is a thin wrapper around [`run`]. Embedders (e.g. the
 //! bashkit `markkit` builtin) call the same [`run`] with their own [`CliHost`],
 //! so flags, help, version, errors, output and exit codes are the same code
 //! everywhere.
@@ -99,7 +99,7 @@ pub trait CliHost: Send + Sync {
     }
 }
 
-/// [`CliHost`] for the standalone `markkit` binary: real stdio and filesystem.
+/// [`CliHost`] for the standalone `mk` binary: real stdio and filesystem.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct NativeHost;
 

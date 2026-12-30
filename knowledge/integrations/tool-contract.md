@@ -12,7 +12,7 @@ tags:
 # Tool Contract
 
 ## Status
-Implemented (Rust core, `tool` feature) and exposed in the [WASM Package](../runtimes/wasm-package.md) as `MarkkitTool` (no `url` source there). Served over MCP by `markkit mcp` ([MCP Server](mcp-server.md)). Python/Node bindings are not wired yet.
+Implemented (Rust core, `tool` feature) and exposed in the [WASM Package](../runtimes/wasm-package.md) as `MarkkitTool` (no `url` source there). Served over MCP by `mk mcp` ([MCP Server](mcp-server.md)). Python/Node bindings are not wired yet.
 
 ## Summary
 

@@ -17,9 +17,16 @@ readme = "../../README.md"
 name = "markkit_cli"
 path = "src/lib.rs"
 
+# Decision: the command is `mk` (short, primary); `markkit` is the same
+# program under the product name. Both run `markkit_cli::run`.
+[[bin]]
+name = "mk"
+path = "src/bin/mk.rs"
+doc = false
+
 [[bin]]
 name = "markkit"
-path = "src/main.rs"
+path = "src/bin/markkit.rs"
 doc = false
 
 [features]

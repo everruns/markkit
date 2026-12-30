@@ -30,7 +30,7 @@ Fix root cause. Unsure: read more code; if stuck, ask w/ short options. Unrecogn
 | formats/html-extraction | HTML element mapping, stripping, whitespace, depth limits |
 | formats/format-support | Formats, bytes-in API, detection order, DOCX + spreadsheet mapping |
 | integrations/tool-contract | `MarkkitTool` LLM tool (`tool` feature), Everruns toolkit contract |
-| integrations/mcp-server | `markkit mcp` stdio MCP server exposing the tool, limits, error mapping |
+| integrations/mcp-server | `mk mcp` stdio MCP server exposing the tool, limits, error mapping |
 | security/security-model | One-page threat/invariant summary |
 | security/native-dependencies | Hayro/ocrs provenance, model licensing, native library and host-runtime inventory |
 | security/fuzzing | cargo-fuzz targets, S17 oracle, nightly workflow, crash triage |
@@ -94,7 +94,7 @@ just pre-pr        # Pre-PR checks
 | Crate | Purpose |
 |-------|---------|
 | `markkit` | Core extraction library (HTML, DOCX, spreadsheets) |
-| `markkit-cli` | `markkit` CLI |
+| `markkit-cli` | CLI, installed command `mk` (Homebrew `everruns/tap/markkit`) |
 | `markkit-bench` | Benchmark harness: ops/s, throughput, allocations; results committed |
 | `markkit-eval` | Extraction-quality eval, mira study (`just eval`) |
 | `markkit-python` | Python bindings (PyO3), module `markkit` |

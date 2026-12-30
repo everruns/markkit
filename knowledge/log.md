@@ -3,6 +3,7 @@
 ## 2026-12-30
 
 - [Format Support](formats/format-support.md): DocLang input (`doclang` feature, in `all_formats`): `.dclg`/`.dclg.xml`, `application/vnd.doclang.document+xml`, root sniffing; mapped onto existing IR nodes. [Threat Model](security/threat-model.md) T10 and S18; [Fuzzing](security/fuzzing.md) `doclang` target (fuzz lockfile refreshed for the PDF decryption deps). [Testing](operations/testing.md) lists `doclang_integration.rs`.
+- [Release Process](operations/release-process.md): CLI command is `mk` (plus `markkit`, same program); `cli-binaries.yml` builds macOS/Linux binaries on each release and pushes the `markkit` formula to everruns/homebrew-tap (`conflicts_with "mk"` for homebrew-core's unrelated `mk`; tap PAT in the tag-gated `homebrew-tap` environment). [Testing](operations/testing.md) lists `test_homebrew_formula.py`; [Architecture](foundations/architecture.md) and [MCP Server](integrations/mcp-server.md) use `mk`.
 
 ## 2026-12-29
 

@@ -17,6 +17,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   footers, geometry and custom metadata are dropped, and fragments split
   across pages are joined.
 
+- CLI: the command is now `mk`, with `markkit` kept as the same program under the
+  product name (`cargo install markkit-cli` installs both). Release builds ship
+  prebuilt macOS (arm64, x86_64) and Linux x86_64 binaries, and
+  `brew install everruns/tap/markkit` installs them. The formula conflicts with
+  homebrew-core's unrelated `mk`.
+
 - Encrypted PDFs: files using the Standard security handler (RC4 40/128-bit,
   AES-128, AES-256 R5/R6) are decrypted. Most "protected" PDFs have an empty
   user password and now open with no configuration; others take the user or

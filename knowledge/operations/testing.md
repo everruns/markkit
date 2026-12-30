@@ -34,10 +34,11 @@ tags:
 | `crates/markkit/tests/pdf_security.rs` | PDF bombs, interpretation budget, encrypted/unverifiable input, malformed PDFs |
 | `crates/markkit/tests/common/` | In-memory DOCX/XLSX/XLSB/XLS/ODS/PDF fixture builders; `fixtures/xlsb/` holds two real XLSB files from calamine (MIT) |
 | `crates/markkit-cli/tests/cli_integration.rs` | CLI flags and output |
-| `crates/markkit-cli/tests/mcp_integration.rs` | `markkit mcp` stdio session end to end |
+| `crates/markkit-cli/tests/mcp_integration.rs` | `mk mcp` stdio session end to end |
 | `crates/markkit/benches/extraction.rs` | Criterion micro-benchmarks |
 | `crates/markkit-bench/` | Benchmark harness; `cargo test` runs every case once |
 | `crates/markkit-eval/src/**` `#[cfg(test)]` | Eval dataset validity, check semantics, scorers, subject |
+| `scripts/tests/test_homebrew_formula.py` | Homebrew formula rendering, input validation, `mk`/`markkit` binaries, tap-token scoping in `cli-binaries.yml` |
 | `scripts/tests/test_public_benchmarks.py` | Pinned public corpus integrity, split leakage, canonical scores and regression gate |
 
 Office fixtures are generated in code (`tests/common`), not committed binaries, so

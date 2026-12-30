@@ -1,4 +1,4 @@
-//! End-to-end `markkit mcp` session over real stdio.
+//! End-to-end `mk mcp` session over real stdio.
 
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -6,14 +6,14 @@ use std::process::{Command, Stdio};
 use serde_json::Value;
 
 fn session(args: &[&str], input: &str) -> Vec<Value> {
-    let mut child = Command::new(env!("CARGO_BIN_EXE_markkit"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_mk"))
         .arg("mcp")
         .args(args)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
-        .expect("failed to spawn markkit mcp");
+        .expect("failed to spawn mk mcp");
     child
         .stdin
         .take()
