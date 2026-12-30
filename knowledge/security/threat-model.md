@@ -1,7 +1,7 @@
 ---
 type: Threat Model
 title: Threat Model
-description: Attack surface, threats T1-T11 with mitigations and test coverage, resource limits, and security invariants.
+description: Attack surface, threats T1-T12 with mitigations and test coverage, resource limits, and security invariants.
 tags:
   - markkit
   - security
@@ -458,6 +458,23 @@ skip counts, giant numeric parameters, endless table rows, terminal escapes in
 **Tests**: `rtf_integration::hostile_input_is_bounded`, `skipped_destinations_and_hidden_text`;
 nightly `rtf` fuzz target.
 
+### T12: Malicious PPT Documents
+
+**Description**: Hand-crafted PowerPoint 97-2003 files whose record lengths run
+past the stream, whose `UserEditAtom` chain loops, whose persist directory points
+anywhere, whose containers nest without end, or that carry huge slide lists.
+
+**Mitigations**:
+- Every record header and body is bounds-checked; a lying length ends the walk (no `unsafe`)
+- Edit chain cycle-checked and capped at 4096 edits; persist offsets validated by record type
+- Container nesting capped by `max_nesting_depth` (`ResourceLimit`); at most 2^20 records per file
+- Streams read through `max_archive_entry_size`; slides and paragraphs tick `max_nodes`; deadline checked
+- Controls dropped from text (S18); hidden slides skipped (T9); encrypted files rejected; macros,
+  pictures and OLE objects never read
+
+**Tests**: `ppt_integration::hostile_ppt_is_bounded`, `encrypted_presentations_are_rejected`;
+nightly `ppt_bin` fuzz target.
+
 ### T8: Malicious PDFs
 
 **Description**: Crafted PDFs aimed at exhausting memory/CPU through stream
@@ -742,7 +759,7 @@ shared renderer under `max_output_size` (`tests/registry.rs`).
 | S15 | No configuration of `max_nesting_depth` can overflow the stack | `limits::*hard_ceiling_survives_small_stack` |
 | S16 | Extraction stops with `ResourceLimit` once `timeout` passes (checked at least after each non-interruptible third-party step) | `limits::*zero_timeout_rejects`, `limits::tests::*` |
 | S17 | Rendered markdown has no raw HTML, no non-allowlisted link/image scheme, and document text cannot create Markdown structure; footnote bodies are separated by a blank line so non-footnote readers cannot interpret them as reference destinations | `output_safety::*`, including `footnote_body_cannot_become_reference_link_destination` (both reader modes), `footnote_reference_cannot_open_reference_definition`, `carriage_return_in_*`, `leading_space_in_loose_item_text_keeps_later_blocks_inside`, `container_ending_in_bare_item_does_not_close_the_outer_item`, `code_with_bracket_in_link_text_cannot_define_or_hijack_a_label`, exact HTML/Markdown/IR fuzz regressions, pulldown-cmark oracle + proptests |
-| S18 | Text, Markdown, CSV/TSV, notebook, email, DocLang and RTF output never contains C0 controls (except tab/newline); Markdown raw HTML (blocks, inline tags) is never copied | `text_integration::security_*`, `csv_integration::security_*`, `notebook_integration::security_*`, `email_integration::security_*`, `doclang_integration::security_unsafe_urls_and_markup_neutralized` |
+| S18 | Text, Markdown, CSV/TSV, notebook, email, DocLang, RTF and PPT output never contains C0 controls (except tab/newline); Markdown raw HTML (blocks, inline tags) is never copied | `text_integration::security_*`, `csv_integration::security_*`, `notebook_integration::security_*`, `email_integration::security_*`, `doclang_integration::security_unsafe_urls_and_markup_neutralized` |
 | S19 | No PDF stream is decoded past `max_pdf_stream_size`, by markkit or hayro, encrypted or not | `pdf_security::*bomb*`, `pdf_security::chained_filters_are_measured_after_every_stage`, `pdf_encrypted::bomb_in_encrypted_object_stream_is_measured_after_decryption` |
 | S20 | Hidden content is not rendered by default (HTML, DOCX, ODT, EPUB) | `hidden_content::*`, `odt_integration::security_hidden_content_skipped_by_default`, `epub_integration::security_hidden_content_skipped_by_default` |
 | S21 | HTML parse time is linear in input whatever the nesting; flattened deep subtrees never emit non-content (script/style/template) text | `html_security::deep_*_is_linear`, `script_and_style_bodies_do_not_leak_past_max_depth` |

@@ -198,13 +198,25 @@ fn extract_document_unknown_is_unsupported() {
 }
 
 #[test]
-fn extract_document_legacy_doc_and_ppt_unsupported() {
+fn extract_document_legacy_doc_unsupported_and_bad_ppt_rejected() {
     let m = Markkit::builder().build();
-    for ct in ["application/msword", "application/vnd.ms-powerpoint"] {
-        let err = m
-            .extract_document_sync(b"whatever", DocumentHint::content_type(ct))
-            .unwrap_err();
-        assert!(matches!(err, Error::UnsupportedFormat(_)), "{ct}: {err:?}");
+    let err = m
+        .extract_document_sync(
+            b"whatever",
+            DocumentHint::content_type("application/msword"),
+        )
+        .unwrap_err();
+    assert!(matches!(err, Error::UnsupportedFormat(_)), "{err:?}");
+    let err = m
+        .extract_document_sync(
+            b"whatever",
+            DocumentHint::content_type("application/vnd.ms-powerpoint"),
+        )
+        .unwrap_err();
+    if cfg!(feature = "ppt") {
+        assert!(matches!(err, Error::PptExtract(_)), "{err:?}");
+    } else {
+        assert!(matches!(err, Error::UnsupportedFormat(_)), "{err:?}");
     }
 }
 

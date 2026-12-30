@@ -36,6 +36,7 @@ tags:
 - **EPUB** (`epub`, implies `html`): EPUB 2/3 chapters through the HTML parser
 - **ODT** (`odt`): OpenDocument text via the same bounded `zip` + `quick-xml` reader as DOCX
 - **DocLang** (`doclang`): DocLang XML (`.dclg`, `.dclg.xml`, `application/vnd.doclang.document+xml`) via the bounded `quick-xml` tree
+- **PPT** (`ppt`): PowerPoint 97-2003 binary via markkit's own bounds-checked record reader on `cfb`; text first
 - **RTF** (`rtf`): Rich Text Format (`.rtf`, `application/rtf`, `text/rtf`) via markkit's own tokenizer; code pages through `encoding_rs`
 - **XLSX/XLSM, XLS, ODS** (`spreadsheet`): Workbooks to Markdown tables via calamine
 - **XLSB** (`spreadsheet`): Excel binary workbooks via markkit's own bounds-checked BIFF12
@@ -44,10 +45,10 @@ tags:
 - **PDF** (`pdf`): Text/layout, reading order and tables via hayro-syntax (pure Rust); Standard-handler encryption (RC4, AES-128/256) decrypted with the empty or `pdf_password` password. Native OCR is opt-in with `pdf-ocr` and installed helpers
 
 ### Detected, not supported
-- **DOC** (Word 97-2003 binary), **PPT** (PowerPoint 97-2003 binary): explicit `UnsupportedFormat` errors
+- **DOC** (Word 97-2003 binary): explicit `UnsupportedFormat` error (reader designed, not yet built)
 
 ### Tier 3 (Planned)
-- **RTF**: Rich text format
+- **DOC**: Word 97-2003 binary, own piece-table reader on `cfb` (design approved 2026-12-30)
 
 ## Bytes-in API
 
@@ -81,6 +82,7 @@ concatenate cleanly); an empty document renders `""`. This is intended and stabl
 | XLSX, XLSB | `docProps/core.xml` `dc:title` |
 | ODS | `meta.xml` `dc:title` |
 | PPTX | `docProps/core.xml` `dc:title`, else the first slide title |
+| PPT | `\u{5}SummaryInformation` `PIDSI_TITLE`, else the first slide title |
 | XLS | `\u{5}SummaryInformation` property set, `PIDSI_TITLE` (code page aware: 1200 UTF-16, UTF-8, else Latin-1) |
 | PDF | `/Info /Title` (UTF-16BE with BOM, else PDFDocEncoding) |
 
@@ -244,6 +246,24 @@ after furniture and page breaks are skipped. `version` outside 0.x warns
 `track_sources`, top-level blocks carry `Source::index` (body element) and
 `Source::page`. Native DocLang output and a DocLang-preserving IR (the closed
 draft PR #92) were not adopted: IR stays format-neutral.
+
+## PPT Mapping
+
+`src/ppt.rs`, records per [MS-PPT] read from the `PowerPoint Document` stream; no PPT crate.
+
+| PPT | IR / Markdown |
+|---|---|
+| `Current User` → `UserEditAtom` chain → `PersistDirectoryAtom`s (newest wins) → `DocumentContainer` | Slide lookup; broken chain → first top-level `DocumentContainer`, slide-list text only |
+| `SlideListWithTextContainer` (instance 0) order | One `## Slide N: <title>` section per slide |
+| Text type Title / CenterTitle (first one) | Slide title (paragraphs joined with spaces) |
+| Text type Body / CenterBody / HalfBody / QuarterBody | Bulleted list, one item per paragraph (`\r`); level 0 (`StyleTextPropAtom` not read) |
+| Other text (slide list or text boxes in the slide drawing) | Paragraphs |
+| `SlideAtom.notesIdRef` → notes list → `NotesContainer` Notes text | `### Notes` paragraphs |
+| `TextCharsAtom` / `TextBytesAtom` | UTF-16LE / Latin-1; `\x0b` → hard break; controls dropped |
+| `SlideShowSlideInfoAtom.fHidden` | Skipped with `hidden_slide_skipped` unless `include_hidden_content(true)` |
+| `\u{5}SummaryInformation` title | Extraction title |
+| Encrypted (`EncryptedSummary` stream or encrypted `CurrentUserAtom` token) | `PptExtract` error |
+| Pictures, charts, tables (grouped shapes), OLE objects, macros, masters | Skipped |
 
 ## RTF Mapping
 

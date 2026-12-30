@@ -95,7 +95,7 @@ fn wide_str(d: &[u8], at: usize) -> Option<(String, usize)> {
     }
     let start = at + 4;
     let end = start.checked_add(usize::try_from(n).ok()?.checked_mul(2)?)?;
-    Some((super::utf16le(d.get(start..end)?), end))
+    Some((crate::ole::utf16le(d.get(start..end)?), end))
 }
 
 // ─── Workbook ───────────────────────────────────────────────────────

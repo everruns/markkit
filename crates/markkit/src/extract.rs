@@ -423,9 +423,7 @@ impl Markkit {
                 "legacy Word 97-2003 (.doc) documents are not supported".into(),
             )),
             Format::Pptx => self.parse_pptx(bytes, budget),
-            Format::Ppt => Err(Error::UnsupportedFormat(
-                "legacy PowerPoint 97-2003 (.ppt) presentations are not supported".into(),
-            )),
+            Format::Ppt => self.parse_ppt(bytes, budget),
             other => Err(Error::UnsupportedFormat(match hint.content_type {
                 Some(ct) => format!("{ct} ({other})"),
                 None => other.to_string(),
@@ -680,6 +678,27 @@ impl Markkit {
     fn parse_pptx(&self, _bytes: &[u8], _budget: &Budget) -> crate::Result<ParsedDocument> {
         Err(Error::UnsupportedFormat(
             "PPTX support requires the 'pptx' feature".to_string(),
+        ))
+    }
+
+    #[cfg(feature = "ppt")]
+    fn parse_ppt(&self, bytes: &[u8], budget: &Budget) -> crate::Result<ParsedDocument> {
+        let out = guarded("PPT", Error::PptExtract, || {
+            crate::ppt::parse(bytes, &self.config, budget)
+        })?;
+        let mut doc = out.doc;
+        self.config.transforms.apply(&mut doc)?;
+        let mut p = ParsedDocument::new(doc, Format::Ppt);
+        p.title = out.title;
+        p.warnings = out.warnings;
+        p.stats.pages = Some(out.slides);
+        Ok(p)
+    }
+
+    #[cfg(not(feature = "ppt"))]
+    fn parse_ppt(&self, _bytes: &[u8], _budget: &Budget) -> crate::Result<ParsedDocument> {
+        Err(Error::UnsupportedFormat(
+            "legacy PowerPoint (.ppt) support requires the 'ppt' feature".to_string(),
         ))
     }
 

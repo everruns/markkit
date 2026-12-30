@@ -34,7 +34,7 @@ Fix root cause. Unsure: read more code; if stuck, ask w/ short options. Unrecogn
 | security/security-model | One-page threat/invariant summary |
 | security/native-dependencies | Hayro/ocrs provenance, model licensing, native library and host-runtime inventory |
 | security/fuzzing | cargo-fuzz targets, S17 oracle, nightly workflow, crash triage |
-| security/threat-model | Threats T1-T11, mitigations, test map, resource limits, invariants S1-S21 |
+| security/threat-model | Threats T1-T12, mitigations, test map, resource limits, invariants S1-S21 |
 | runtimes/python-package | PyO3 `markkit` module, maturin, PyPI |
 | runtimes/wasm-package | wasm-bindgen `@everruns/markkit-wasm`, browser/edge, build + tests |
 | runtimes/node-package | NAPI-RS `@everruns/markkit`, npm, binding parity table |

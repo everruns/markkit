@@ -149,7 +149,7 @@ pub struct Extraction {
     pub markdown: String,
     /// Document title when the source declares one (HTML `<title>`, document properties).
     pub title: Option<String>,
-    /// Detected format (`html`, `pdf`, `docx`, `pptx`, `xlsx`, `xlsb`, `xls`, `ods`, `text`, `markdown`, `csv`, `tsv`, `ipynb`, `eml`, `odt`, `epub`, `doclang`, `rtf`).
+    /// Detected format (`html`, `pdf`, `docx`, `pptx`, `xlsx`, `xlsb`, `xls`, `ods`, `text`, `markdown`, `csv`, `tsv`, `ipynb`, `eml`, `odt`, `epub`, `doclang`, `rtf`, `ppt`).
     pub format: String,
     /// Non-fatal issues: truncation, skipped hidden content, encoding problems.
     pub warnings: Vec<Warning>,
