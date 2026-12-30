@@ -35,6 +35,7 @@ tags:
 - **PPTX/PPTM/PPSX/POTX** (`pptx`): presentations via the same direct reader
 - **EPUB** (`epub`, implies `html`): EPUB 2/3 chapters through the HTML parser
 - **ODT** (`odt`): OpenDocument text via the same bounded `zip` + `quick-xml` reader as DOCX
+- **ODP/OTP** (`odt`): OpenDocument presentations through the ODT reader (same styles, paragraphs, lists, tables)
 - **DocLang** (`doclang`): DocLang XML (`.dclg`, `.dclg.xml`, `application/vnd.doclang.document+xml`) via the bounded `quick-xml` tree
 - **DOC** (`doc`): Word 97-2003 binary via markkit's own piece-table reader on `cfb`; text first, windows-1252 pieces via `encoding_rs`
 - **PPT** (`ppt`): PowerPoint 97-2003 binary via markkit's own bounds-checked record reader on `cfb`; text first
@@ -108,7 +109,7 @@ Priority order (`Format::detect`):
    `application/octet-stream` map to `Unknown` and fall through.
 2. File extension (`DocumentHint::file_name`; URL query/fragment ignored).
 3. Magic bytes (`Format::sniff`):
-   - `PK\x03\x04` ZIP: ODF/EPUB `mimetype` entry → ODS, ODT or EPUB; `word/document*` → DOCX;
+   - `PK\x03\x04` ZIP: ODF/EPUB `mimetype` entry → ODS, ODT, ODP or EPUB; `word/document*` → DOCX;
      `xl/workbook.bin` → XLSB; `xl/workbook.*` → XLSX; `ppt/presentation.*` → PPTX (part names are stored
      uncompressed, so no archive parsing is needed for detection).
    - OLE2 (`D0 CF 11 E0`): UTF-16 `WordDocument` stream → DOC; `PowerPoint Document` →
@@ -197,7 +198,7 @@ other slides still render. `stats.pages` counts rendered slides, `stats.tables` 
 | `text:p` | Paragraph (empty dropped) |
 | `text:span` style: `font-weight` bold/≥600, `font-style` italic/oblique, `text-line-through-style` ≠ none | `**`, `*`, `~~`; adjacent equal runs merged, edge whitespace outside |
 | `text:a xlink:href` | `[text](url)`, spaces → `%20` |
-| `text:list` + `list-level-style-number` / `-bullet` | `1.` / `-`, nested by level |
+| `text:list` + `list-level-style-number` / `-bullet` | `1.` / `-`, nested by level; a directly following bullet list (or numbered list with `continue-numbering` / `continue-list`) continues the previous one, and an item holding only a nested list nests under the previous item |
 | `table:table` (incl. header rows, row groups) | GFM table, first row header, covered cells empty, nested tables flattened, pipes escaped |
 | `text:s c=N` (≤ 64), `text:tab`, `text:line-break` | Spaces, space, hard break |
 | `text:section`, fields | Unwrapped |
@@ -299,6 +300,25 @@ draft PR #92) were not adopted: IR stays format-neutral.
 | `{\info{\title …}}` | Extraction title |
 | `\v` hidden text | Skipped with `hidden_content_skipped` unless `include_hidden_content(true)` |
 | Font/colour/style/list tables, `\pict`, `\object`, headers/footers, footnotes, annotations, bookmarks, unknown `\*` destinations | Skipped |
+
+## ODP Mapping
+
+Presentations go through the ODT reader (`odt.rs`, `OdfKind::Presentation`), so styles,
+paragraphs, lists, tables, links, hidden text and limits behave as in ODT.
+
+| OpenDocument presentation | Markdown |
+|---|---|
+| `draw:page` (document order) | One `## Slide N: <title>` section per page (`## Slide N` without a title), like PPTX |
+| `draw:frame presentation:class="title"` | Slide heading text (paragraphs joined with spaces); first title is the document title fallback after `dc:title` |
+| Other `draw:frame` > `draw:text-box` (outline, subtitle, free text) | Blocks as in ODT: `text:list` → lists (ordered by list style), `text:p` → paragraphs |
+| `draw:frame` > `table:table` | GFM table, as in ODT |
+| `draw:custom-shape`, `draw:rect`, `draw:ellipse`, ... with text | Paragraphs |
+| `draw:g` | Walked in order (depth bounded by the XML cap) |
+| `presentation:notes` > `notes` frame | `### Notes` section after the slide |
+| Page style with `presentation:visibility="hidden"` | Skipped with `hidden_slide_skipped` unless `include_hidden_content(true)` |
+| Header/footer/date/page-number placeholders, images, charts, media, master pages | Skipped |
+
+`stats.pages` counts rendered slides, `stats.tables` tables. Errors are `Error::OdpExtract`.
 
 ## EPUB Mapping
 

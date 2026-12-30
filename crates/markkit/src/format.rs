@@ -24,6 +24,8 @@ pub enum Format {
     Epub,
     /// OpenDocument text (`.odt`, `.ott`).
     Odt,
+    /// OpenDocument presentation (`.odp`, `.otp`).
+    Odp,
     /// DocLang XML (`.dclg`, `application/vnd.doclang.document+xml`).
     Doclang,
     /// Rich Text Format (`.rtf`, `application/rtf`, `text/rtf`).
@@ -91,6 +93,7 @@ impl<'a> DocumentHint<'a> {
 const OLE2_MAGIC: &[u8] = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1";
 const ODS_MIMETYPE: &[u8] = b"mimetypeapplication/vnd.oasis.opendocument.spreadsheet";
 const ODT_MIMETYPE: &[u8] = b"mimetypeapplication/vnd.oasis.opendocument.text";
+const ODP_MIMETYPE: &[u8] = b"mimetypeapplication/vnd.oasis.opendocument.presentation";
 const EPUB_MIMETYPE: &[u8] = b"mimetypeapplication/epub+zip";
 
 impl Format {
@@ -102,6 +105,7 @@ impl Format {
             Format::Docx => "docx",
             Format::Doc => "doc",
             Format::Odt => "odt",
+            Format::Odp => "odp",
             Format::Doclang => "doclang",
             Format::Rtf => "rtf",
             Format::Epub => "epub",
@@ -147,6 +151,8 @@ impl Format {
             Format::Rtf
         } else if ct.contains("opendocument.text") {
             Format::Odt
+        } else if ct.contains("opendocument.presentation") {
+            Format::Odp
         } else if ct.contains("opendocument.spreadsheet") {
             Format::Ods
         } else if ct.contains("presentationml") || ct.contains("ms-powerpoint.") {
@@ -183,6 +189,7 @@ impl Format {
             "xls" | "xlt" => Format::Xls,
             "ods" => Format::Ods,
             "odt" | "ott" => Format::Odt,
+            "odp" | "otp" => Format::Odp,
             "dclg" => Format::Doclang,
             "rtf" => Format::Rtf,
             "epub" => Format::Epub,
@@ -272,6 +279,8 @@ fn sniff_zip(bytes: &[u8]) -> Format {
         Format::Ods
     } else if contains(head, ODT_MIMETYPE) {
         Format::Odt
+    } else if contains(head, ODP_MIMETYPE) {
+        Format::Odp
     } else if contains(head, EPUB_MIMETYPE) {
         Format::Epub
     } else if contains(bytes, b"word/document") {
@@ -374,6 +383,7 @@ mod tests {
             Format::Notebook,
             Format::Eml,
             Format::Odt,
+            Format::Odp,
             Format::Doclang,
             Format::Rtf,
             Format::Epub,

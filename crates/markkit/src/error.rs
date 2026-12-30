@@ -19,6 +19,8 @@ pub enum Error {
     PptExtract(String),
     #[error("ODT extraction error: {0}")]
     OdtExtract(String),
+    #[error("ODP extraction error: {0}")]
+    OdpExtract(String),
 
     #[error("DocLang extraction error: {0}")]
     DoclangExtract(String),

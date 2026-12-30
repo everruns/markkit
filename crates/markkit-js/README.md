@@ -70,7 +70,7 @@ sync variants are CPU-bound and block the event loop while they run.
 |---|---|---|
 | `markdown` | `string` | The Markdown |
 | `title` | `string \| undefined` | Title when the source declares one |
-| `format` | `string` | `html`, `pdf`, `docx`, `pptx`, `xlsx`, `xlsb`, `xls`, `ods`, `odt`, `epub`, `doclang`, `rtf`, `ppt`, `doc`, `eml`, `ipynb`, `csv`, `tsv`, `markdown`, `text` |
+| `format` | `string` | `html`, `pdf`, `docx`, `pptx`, `xlsx`, `xlsb`, `xls`, `ods`, `odt`, `odp`, `epub`, `doclang`, `rtf`, `ppt`, `doc`, `eml`, `ipynb`, `csv`, `tsv`, `markdown`, `text` |
 | `warnings` | `{ code, detail }[]` | e.g. `{ code: 'truncated_sheet', detail: '...' }`; match on `code` |
 | `stats` | `ExtractionStats` | `pages`, `sheets`, `rows`, `paragraphs`, `tables` |
 | `metadata` | `Metadata` | HTML `description`, `author`, `published`, `language`, `canonicalUrl`, `siteName`, `image` |

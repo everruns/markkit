@@ -1,4 +1,4 @@
-//! OpenDocument text (`.odt`) → IR.
+//! OpenDocument text (`.odt`) and presentations (`.odp`) → IR.
 //!
 //! Decisions:
 //! - Behind the `odt` feature; reuses the bounded ZIP reader (`archive`) and the
@@ -30,6 +30,13 @@
 //!   with `text:display="none"`, hidden sections, `text:hidden-text` and
 //!   `text:hidden-paragraph` fields; a `hidden_content_skipped` warning counts
 //!   them.
+//! - Presentations (`.odp`) reuse the same paragraph, list and table code:
+//!   one `## Slide N: Title` section per `draw:page` (title from the
+//!   `presentation:class="title"` frame), text boxes, custom shapes, groups
+//!   and table frames in document order, speaker notes under `### Notes`, like
+//!   PPTX. Pages whose style sets `presentation:visibility="hidden"` are
+//!   skipped with `hidden_slide_skipped` unless `include_hidden_content`.
+//!   Master-page placeholders (date, footer, page number) are not read.
 //! - Shares the call's `Budget`: XML parts are bounded by depth/node count and
 //!   each block ticks the deadline.
 //! - Whitespace follows ODF: runs collapse to one space; `text:s c=N` (capped
@@ -56,6 +63,31 @@ pub(crate) struct OdtOutput {
     pub warnings: Vec<Warning>,
     pub paragraphs: usize,
     pub tables: usize,
+    /// Rendered slides (presentations only).
+    pub slides: usize,
+}
+
+/// Which OpenDocument body to read.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OdfKind {
+    Text,
+    Presentation,
+}
+
+impl OdfKind {
+    fn mime(self) -> &'static str {
+        match self {
+            OdfKind::Text => "application/vnd.oasis.opendocument.text",
+            OdfKind::Presentation => "application/vnd.oasis.opendocument.presentation",
+        }
+    }
+
+    fn error(self, msg: String) -> Error {
+        match self {
+            OdfKind::Text => Error::OdtExtract(msg),
+            OdfKind::Presentation => Error::OdpExtract(msg),
+        }
+    }
 }
 
 fn archive_err(e: ArchiveError) -> Error {
@@ -166,6 +198,8 @@ struct Style {
     display_name: Option<String>,
     /// `text:display="none"` on the style's text properties.
     hidden: Option<bool>,
+    /// `presentation:visibility="hidden"` on a drawing-page style.
+    slide_hidden: bool,
 }
 
 #[derive(Default)]
@@ -255,6 +289,11 @@ impl Styles {
         false
     }
 
+    fn slide_hidden(&self, name: Option<&str>) -> bool {
+        name.and_then(|n| self.styles.get(n))
+            .is_some_and(|s| s.slide_hidden)
+    }
+
     fn list_ordered(&self, style: Option<&str>, level: usize) -> bool {
         style
             .and_then(|s| self.lists.get(s))
@@ -287,6 +326,10 @@ fn parse_style(e: &Element) -> Style {
             .map(|l| l.min(6)),
         display_name: e.attr("display-name").map(str::to_string),
         hidden: props.and_then(|p| p.attr("display")).map(|d| d == "none"),
+        slide_hidden: e
+            .child("drawing-page-properties")
+            .and_then(|p| p.attr("visibility"))
+            == Some("hidden"),
     }
 }
 
@@ -585,6 +628,56 @@ fn display_formulas(nodes: &[Node]) -> Option<Vec<Node>> {
     (!blocks.is_empty()).then_some(blocks)
 }
 
+/// Append a list. Producers split one visual list into consecutive
+/// `text:list`s (LibreOffice writes one per outline paragraph in ODP) and put
+/// a deeper level in an item holding only the nested list; so a directly
+/// preceding list of the same kind is continued (bullets always, numbers only
+/// with `continue-numbering` / `continue-list`), and a nested-list-only item
+/// folds into the previous item.
+fn push_list(out: &mut Vec<Node>, ordered: bool, continues: bool, items: Vec<ListItem>) {
+    if continues
+        && let Some(Node::List {
+            ordered: o,
+            items: prev,
+            ..
+        }) = out.last_mut()
+        && *o == ordered
+    {
+        for item in items {
+            push_item(prev, item);
+        }
+        return;
+    }
+    let mut merged = Vec::with_capacity(items.len());
+    for item in items {
+        push_item(&mut merged, item);
+    }
+    out.push(Node::List {
+        ordered,
+        start: None,
+        items: merged,
+        source: None,
+    });
+}
+
+fn push_item(items: &mut Vec<ListItem>, item: ListItem) {
+    if let [Node::List { .. }] = item.children.as_slice()
+        && let Some(prev) = items.last_mut()
+    {
+        if let Some(Node::List {
+            ordered,
+            items: nested,
+            ..
+        }) = item.children.into_iter().next()
+        {
+            // Nested levels are bullets or continue their own numbering.
+            push_list(&mut prev.children, ordered, true, nested);
+        }
+        return;
+    }
+    items.push(item);
+}
+
 fn plain(nodes: &[Node]) -> String {
     let mut out = String::new();
     let mut stack: Vec<&Node> = nodes.iter().rev().collect();
@@ -675,12 +768,10 @@ impl Ctx<'_> {
                         }
                     }
                     if !items.is_empty() {
-                        out.push(Node::List {
-                            ordered,
-                            start: None,
-                            items,
-                            source: None,
-                        });
+                        let continues = !ordered
+                            || child.attr("continue-numbering") == Some("true")
+                            || child.attr("continue-list").is_some();
+                        push_list(out, ordered, continues, items);
                     }
                 }
                 "table" => self.table(child, out),
@@ -868,20 +959,27 @@ pub(crate) fn parse(
     bytes: &[u8],
     config: &MarkkitBuilder,
     budget: &Budget,
+    kind: OdfKind,
 ) -> Result<OdtOutput, Error> {
+    // Low-level archive/XML errors are `OdtExtract`; the ODP entry point
+    // re-labels them.
     let mut zip = ZipGuard::open(bytes, config).map_err(archive_err)?;
     let depth = config.limits.nesting_depth();
     if let Some(mime) = zip.read("mimetype").map_err(archive_err)? {
         let mime = String::from_utf8_lossy(&mime);
         let mime = mime.trim();
-        if !mime.starts_with("application/vnd.oasis.opendocument.text") {
-            return Err(Error::OdtExtract(format!(
-                "not an OpenDocument text document ({mime})"
+        if !mime.starts_with(kind.mime()) {
+            return Err(kind.error(format!(
+                "not an OpenDocument {} ({mime})",
+                match kind {
+                    OdfKind::Text => "text document",
+                    OdfKind::Presentation => "presentation",
+                }
             )));
         }
     }
     let content = read_xml(&mut zip, "content.xml", depth, budget)?
-        .ok_or_else(|| Error::OdtExtract("missing content.xml".into()))?;
+        .ok_or_else(|| kind.error("missing content.xml".into()))?;
     let styles_xml = read_xml(&mut zip, "styles.xml", depth, budget)?;
     let meta_title = read_xml(&mut zip, "meta.xml", depth, budget)?
         .and_then(|m| {
@@ -894,12 +992,16 @@ pub(crate) fn parse(
     styles.add(styles_xml.as_ref());
     styles.add(Some(&content));
 
-    let text = content
+    let body_name = match kind {
+        OdfKind::Text => "text",
+        OdfKind::Presentation => "presentation",
+    };
+    let body = content
         .find("body")
-        .and_then(|b| b.child("text"))
-        .ok_or_else(|| Error::OdtExtract("content.xml has no office:text body".into()))?;
+        .and_then(|b| b.child(body_name))
+        .ok_or_else(|| kind.error(format!("content.xml has no office:{body_name} body")))?;
 
-    let formulas = formula_objects(&mut zip, text, depth, budget)?;
+    let formulas = formula_objects(&mut zip, body, depth, budget)?;
     let mut ctx = Ctx {
         styles: &styles,
         formulas: &formulas,
@@ -912,7 +1014,11 @@ pub(crate) fn parse(
         tables: 0,
     };
     let mut nodes = Vec::new();
-    ctx.blocks(text, (None, 0), &mut nodes)?;
+    let mut slides = 0;
+    match kind {
+        OdfKind::Text => ctx.blocks(body, (None, 0), &mut nodes)?,
+        OdfKind::Presentation => slides = ctx.slides(body, &mut nodes)?,
+    }
     budget.check_time()?;
     if ctx.hidden > 0 {
         ctx.warnings.push(Warning::new(
@@ -926,7 +1032,123 @@ pub(crate) fn parse(
         warnings: ctx.warnings,
         paragraphs: ctx.paragraphs,
         tables: ctx.tables,
+        slides,
     })
+}
+
+// ─── Presentations ──────────────────────────────────────────────────
+
+impl Ctx<'_> {
+    /// Render every `draw:page`; returns the number rendered.
+    fn slides(&mut self, body: &Element, out: &mut Vec<Node>) -> Result<usize, Error> {
+        let mut rendered = 0;
+        for (i, page) in body.elements().filter(|e| e.name == "page").enumerate() {
+            let n = i + 1;
+            if self.budget.expired() {
+                return Err(self.budget.timeout_error());
+            }
+            if !self.config.include_hidden_content
+                && self.styles.slide_hidden(page.attr("style-name"))
+            {
+                self.warnings.push(Warning::new(
+                    WarningCode::HiddenSlideSkipped,
+                    format!("slide {n} is hidden"),
+                ));
+                continue;
+            }
+            let mut title: Option<Vec<Node>> = None;
+            let mut blocks = Vec::new();
+            self.shapes(page, &mut title, &mut blocks)?;
+            let mut notes = Vec::new();
+            if let Some(n) = page.child("notes") {
+                for frame in n.elements().filter(|e| e.name == "frame") {
+                    if frame.attr("class") == Some("notes")
+                        && let Some(tb) = frame.child("text-box")
+                    {
+                        self.blocks(tb, (None, 0), &mut notes)?;
+                    }
+                }
+            }
+            if self.title.is_none()
+                && let Some(t) = &title
+            {
+                let t = plain(t).split_whitespace().collect::<Vec<_>>().join(" ");
+                if !t.is_empty() {
+                    self.title = Some(t);
+                }
+            }
+            let mut heading = vec![Node::Text(format!("Slide {n}"))];
+            if let Some(t) = title.filter(|t| !is_blank(t)) {
+                heading.push(Node::Text(": ".into()));
+                heading.extend(t);
+            }
+            let start = out.len();
+            out.push(Node::heading(2, heading));
+            out.extend(blocks);
+            if !notes.is_empty() {
+                out.push(Node::heading(3, vec![Node::Text("Notes".into())]));
+                out.extend(notes);
+            }
+            if self.config.track_sources {
+                let page_no = u32::try_from(n).unwrap_or(u32::MAX);
+                for node in &mut out[start..] {
+                    node.set_source(crate::ir::Source::default().with_page(page_no));
+                }
+            }
+            rendered += 1;
+        }
+        Ok(rendered)
+    }
+
+    /// Shapes of a page or group, in document order. Groups recurse only as
+    /// deep as the (depth-capped) XML tree.
+    fn shapes(
+        &mut self,
+        container: &Element,
+        title: &mut Option<Vec<Node>>,
+        out: &mut Vec<Node>,
+    ) -> Result<(), Error> {
+        for shape in container.elements() {
+            match shape.name.as_str() {
+                "frame" => {
+                    let class = shape.attr("class");
+                    if matches!(
+                        class,
+                        Some("notes" | "page-number" | "date-time" | "footer" | "header")
+                    ) {
+                        continue;
+                    }
+                    if let Some(tb) = shape.child("text-box") {
+                        if matches!(class, Some("title")) && title.is_none() {
+                            let mut parts: Vec<Node> = Vec::new();
+                            for p in tb.elements().filter(|e| e.name == "p" || e.name == "h") {
+                                let inline = self.inline(p, Fmt::default());
+                                if is_blank(&inline) {
+                                    continue;
+                                }
+                                if !parts.is_empty() {
+                                    parts.push(Node::Text(" ".into()));
+                                }
+                                parts.extend(inline);
+                            }
+                            *title = Some(parts);
+                        } else {
+                            self.blocks(tb, (None, 0), out)?;
+                        }
+                    } else if let Some(t) = shape.child("table") {
+                        self.table(t, out);
+                    }
+                }
+                // Text inside drawn shapes (`draw:custom-shape`, `draw:rect`, ...).
+                "custom-shape" | "rect" | "ellipse" | "polygon" | "path" => {
+                    self.blocks(shape, (None, 0), out)?
+                }
+                "g" => self.shapes(shape, title, out)?,
+                _ => {}
+            }
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]

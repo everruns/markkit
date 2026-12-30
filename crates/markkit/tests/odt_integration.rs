@@ -380,3 +380,11 @@ fn security_formula_hrefs_stay_inside_the_package() {
     .markdown;
     assert_eq!(out, "ABCDE\n");
 }
+
+#[test]
+fn split_lists_continue_but_restarted_numbering_does_not() {
+    let auto = r#"<text:list-style style:name="LB"><text:list-level-style-bullet text:level="1"/><text:list-level-style-bullet text:level="2"/></text:list-style><text:list-style style:name="LN"><text:list-level-style-number text:level="1"/></text:list-style>"#;
+    let body = r#"<text:list text:style-name="LB"><text:list-item><text:p>a</text:p></text:list-item></text:list><text:list text:style-name="LB"><text:list-item><text:list><text:list-item><text:p>a1</text:p></text:list-item></text:list></text:list-item><text:list-item><text:p>b</text:p></text:list-item></text:list><text:list text:style-name="LN"><text:list-item><text:p>one</text:p></text:list-item></text:list><text:list text:style-name="LN"><text:list-item><text:p>again</text:p></text:list-item></text:list><text:list text:style-name="LN" text:continue-numbering="true"><text:list-item><text:p>two</text:p></text:list-item></text:list>"#;
+    let out = extract(&odt_with(auto, body, None, None)).markdown;
+    assert_eq!(out, "- a\n  - a1\n- b\n\n1. one\n\n1. again\n2. two\n");
+}

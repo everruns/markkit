@@ -258,7 +258,7 @@ the proxy, or use `allow_host`.
 - `html_security::very_long_text_node` (100KB text node)
 - `html_proptest::no_panic_on_arbitrary_input`
 
-### T6: Malicious Office Documents and E-books (DOCX / ODT / EPUB / PPTX / XLSX / XLSB / XLS / ODS)
+### T6: Malicious Office Documents and E-books (DOCX / ODT / ODP / EPUB / PPTX / XLSX / XLSB / XLS / ODS)
 
 **Description**: Crafted containers aimed at exhausting memory/CPU, crashing the
 process, or smuggling content past a human reviewer.
@@ -301,7 +301,9 @@ process, or smuggling content past a human reviewer.
   past embedded chart substreams. Formula token streams are neutralised (`cce = 0`;
   only cached values render). calamine reads a container rebuilt from the exact
   stream scanned, so its own CFB reader cannot see different bytes.
-- Found and kept fixed by nightly fuzzing ([Fuzzing](fuzzing.md), `xls_biff` target). ODT,
+- ODP reuses the ODT stack (one `content.xml` through `ZipGuard`, depth-capped tree); group
+  shapes recurse only as deep as the XML tree. Tests: `odp_integration.rs::security_*`.
+- Found and kept fixed by nightly fuzzing ([Fuzzing](fuzzing.md), `xls_biff` target). ODT, ODP (`odp_xml`),
   PPTX and EPUB have structure-aware targets (`odt_xml`, `pptx_xml`, `epub_xhtml`).
 - XML: depth capped at 256, tree built iteratively, unclosed elements tolerated.
 - Parsers run under `catch_unwind` (defence in depth; only effective with

@@ -357,6 +357,30 @@ pub fn odt_with(automatic: &str, body: &str, styles: Option<&str>, title: Option
     zip_bytes(&entries)
 }
 
+/// ODP with `automatic` styles + presentation `body` (`draw:page`s) in content.xml.
+pub fn odp_with(automatic: &str, body: &str, title: Option<&str>) -> Vec<u8> {
+    let content = format!(
+        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content {ODF_NS} xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:presentation="urn:oasis:names:tc:opendocument:xmlns:presentation:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.3"><office:automatic-styles>{automatic}</office:automatic-styles><office:body><office:presentation>{body}</office:presentation></office:body></office:document-content>"#
+    );
+    let meta = title.map(|t| {
+        format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><office:document-meta {ODF_NS} office:version="1.3"><office:meta><dc:title>{}</dc:title></office:meta></office:document-meta>"#,
+            xml_escape(t)
+        )
+    });
+    let mut entries: Vec<(&str, &[u8])> = vec![
+        (
+            "mimetype",
+            b"application/vnd.oasis.opendocument.presentation",
+        ),
+        ("content.xml", content.as_bytes()),
+    ];
+    if let Some(m) = &meta {
+        entries.push(("meta.xml", m.as_bytes()));
+    }
+    zip_bytes(&entries)
+}
+
 pub fn odt(body: &str) -> Vec<u8> {
     odt_with("", body, None, None)
 }
