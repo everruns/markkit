@@ -10,6 +10,7 @@
 - [Release Process](operations/release-process.md): CLI command is `mk` (plus `markkit`, same program); `cli-binaries.yml` builds macOS/Linux binaries on each release and pushes the `markkit` formula to everruns/homebrew-tap (`conflicts_with "mk"` for homebrew-core's unrelated `mk`; tap PAT in the tag-gated `homebrew-tap` environment). [Testing](operations/testing.md) lists `test_homebrew_formula.py`; [Architecture](foundations/architecture.md) and [MCP Server](integrations/mcp-server.md) use `mk`.
 - [Format Support](formats/format-support.md): ODT formula objects (embedded or inline MathML) → TeX `Math`/`MathBlock` (`mathml.rs`, shares `omml.rs` character tables). [Threat Model](security/threat-model.md) T6f: package-relative object hrefs, 1024-object cap, 64-level recursion cap.
 - [Format Support](formats/format-support.md): ODP/OTP input through the ODT reader (`odt` feature): slides, titles, lists, text boxes, shapes, groups, tables, notes, hidden slides; `Format::Odp`, `Error::OdpExtract`. [Threat Model](security/threat-model.md) T6; [Fuzzing](security/fuzzing.md) `odp_xml` target; [Testing](operations/testing.md) lists `odp_integration.rs`.
+- [Format Support](formats/format-support.md): PPTX, ODP and ODT drop zero-width spaces (U+200B) and U+FEFF from text; PowerPoint leaves them at paragraph ends and they broke table-cell matching.
 
 ## 2026-12-29
 

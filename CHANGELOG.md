@@ -76,6 +76,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- PPTX, ODP and ODT drop the invisible zero-width spaces (U+200B) and
+  U+FEFF that PowerPoint leaves at paragraph ends; they stuck to table cells
+  and words (`**Process Step\u200B**`). AgentDocBench slide table cells
+  0.70 → 1.00.
+
 - ODT: a list that the producer split into consecutive `text:list`
   elements, or whose deeper level sits in an item with no text, renders as
   one nested list instead of `- - item`.

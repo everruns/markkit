@@ -197,3 +197,17 @@ fn real_deck_converted_by_libreoffice() {
         vec![WarningCode::HiddenSlideSkipped]
     );
 }
+
+#[test]
+fn zero_width_spaces_are_dropped() {
+    let body = page(
+        "page1",
+        &format!(
+            "{}{}",
+            title("Plan\u{200B}"),
+            outline(&["Step\u{200B}", "\u{FEFF}Done \u{200B}"])
+        ),
+    );
+    let e = extract(&odp_with(AUTO, &body, None));
+    assert_eq!(e.markdown, "## Slide 1: Plan\n\n- Step\n- Done\n");
+}
