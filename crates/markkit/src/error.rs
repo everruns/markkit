@@ -16,6 +16,9 @@ pub enum Error {
     #[error("ODT extraction error: {0}")]
     OdtExtract(String),
 
+    #[error("DocLang extraction error: {0}")]
+    DoclangExtract(String),
+
     #[error("Spreadsheet extraction error: {0}")]
     SpreadsheetExtract(String),
 

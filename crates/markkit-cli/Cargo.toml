@@ -38,6 +38,7 @@ markdown = ["markkit/markdown"]
 email = ["markkit/email"]
 odt = ["markkit/odt"]
 epub = ["markkit/epub"]
+doclang = ["markkit/doclang"]
 
 [dependencies]
 markkit = { path = "../markkit", version = "0.3.5", features = ["tool"] }

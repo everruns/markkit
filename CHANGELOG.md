@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- DocLang input (`doclang` feature, included in `all_formats`, so the CLI,
+  Python and Node packages read it): `.dclg` / `.dclg.xml` files,
+  `application/vnd.doclang.document+xml`, or bytes whose root is `<doclang>`.
+  Headings, text, lists, OTSL tables with spans, code, formulas, pictures,
+  form fields and transcript tracks map to normal Markdown; page headers and
+  footers, geometry and custom metadata are dropped, and fragments split
+  across pages are joined.
+
 - Encrypted PDFs: files using the Standard security handler (RC4 40/128-bit,
   AES-128, AES-256 R5/R6) are decrypted. Most "protected" PDFs have an empty
   user password and now open with no configuration; others take the user or

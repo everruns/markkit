@@ -1,5 +1,9 @@
 # Markkit Knowledge Update Log
 
+## 2026-12-30
+
+- [Format Support](formats/format-support.md): DocLang input (`doclang` feature, in `all_formats`): `.dclg`/`.dclg.xml`, `application/vnd.doclang.document+xml`, root sniffing; mapped onto existing IR nodes. [Threat Model](security/threat-model.md) T10 and S18; [Fuzzing](security/fuzzing.md) `doclang` target (fuzz lockfile refreshed for the PDF decryption deps). [Testing](operations/testing.md) lists `doclang_integration.rs`.
+
 ## 2026-12-29
 
 - [Format Support](formats/format-support.md): PDF `/URI` link annotations become Markdown links (`http`/`https`/`mailto`), and outline (bookmark) titles mark matching lines on their destination page as headings at outline depth. [Threat Model](security/threat-model.md) T8e and [Security Model](security/security-model.md): actions never executed, scheme allowlist, bounded cycle-safe outline/name-tree walks.
