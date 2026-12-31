@@ -27,7 +27,7 @@ by, or derived from any of the above projects.
 Markkit relies on permissively licensed crates, including:
 
 * scraper (ISC), html5ever (MIT/Apache-2.0) – HTML parsing
-* zip (MIT), quick-xml (MIT), calamine (MIT), cfb (MIT) – Office document containers and XML
+* quick-xml (MIT) – Office document XML
 * hayro-syntax / hayro (MIT/Apache-2.0) – PDF parsing and page rendering
 * hayro-cmap (MIT/Apache-2.0) – predefined CJK CMaps for PDF text
 * ocrs, rten (MIT/Apache-2.0) – optional Rust OCR backend

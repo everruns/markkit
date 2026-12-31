@@ -54,7 +54,7 @@ html5ever = "0.40"
 zip = { version = "9", default-features = false, features = ["deflate"] }  # Test/bench fixture writer only (runtime uses archive.rs)
 encoding_rs = "0.8"     # RTF, DOC and BIFF5 XLS code pages
 quick-xml = "0.43"      # DOCX/ODS XML parsing
-cfb = "0.17"            # OLE2 containers (XLS, DOC, PPT)
+cfb = "0.17"            # Test fixture writer + oracle only (runtime uses ole.rs)
 hayro-syntax = { version = "0.10", default-features = false, features = ["std"] }  # PDF object/content parsing; OCR also enables image decoding
 hayro-cmap = "0.1.2"      # Predefined CJK CMaps + Adobe CID→Unicode (UCS2) tables, trusted embedded data
 # Encrypted PDF prescan (pdf/crypt.rs): decrypt streams before bounded decoding.

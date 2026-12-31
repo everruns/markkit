@@ -34,7 +34,7 @@ pdf-ocr = ["pdf", "dep:tempfile", "dep:hayro"]
 pdf-ocr-ocrs = ["pdf-ocr", "dep:ocrs", "dep:rten"]
 docx = ["dep:miniz_oxide", "dep:quick-xml"]
 pptx = ["dep:miniz_oxide", "dep:quick-xml"]
-spreadsheet = ["dep:miniz_oxide", "dep:quick-xml", "dep:cfb", "dep:encoding_rs"]
+spreadsheet = ["dep:miniz_oxide", "dep:quick-xml", "dep:encoding_rs"]
 markdown = ["dep:pulldown-cmark"]
 # Decoded provider bodies need neither MIME parsing nor its toolchain requirements.
 email-body = []
@@ -45,9 +45,9 @@ doclang = ["dep:quick-xml"]
 # Rich Text Format (`.rtf`).
 rtf = ["dep:encoding_rs"]
 # Legacy PowerPoint 97-2003 (`.ppt`), text first.
-ppt = ["dep:cfb"]
+ppt = []
 # Legacy Word 97-2003 (`.doc`), text first.
-doc = ["dep:cfb", "dep:encoding_rs"]
+doc = ["dep:encoding_rs"]
 epub = ["html", "dep:miniz_oxide", "dep:quick-xml"]
 # Opt-in: the default build has no network stack (no reqwest/hyper/TLS).
 http_client = ["dep:reqwest", "dep:tokio", "tokio/net"]
@@ -88,7 +88,6 @@ quick-xml = { workspace = true, optional = true }
 encoding_rs = { workspace = true, optional = true }
 
 # Spreadsheet (optional)
-cfb = { workspace = true, optional = true }
 
 # PDF (optional); miniz_oxide also inflates ZIP entries
 hayro-syntax = { workspace = true, optional = true }

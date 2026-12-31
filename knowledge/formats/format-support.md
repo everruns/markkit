@@ -37,11 +37,11 @@ tags:
 - **ODT** (`odt`): OpenDocument text via the same bounded ZIP + `quick-xml` reader as DOCX
 - **ODP/OTP** (`odt`): OpenDocument presentations through the ODT reader (same styles, paragraphs, lists, tables)
 - **DocLang** (`doclang`): DocLang XML (`.dclg`, `.dclg.xml`, `application/vnd.doclang.document+xml`) via the bounded `quick-xml` tree
-- **DOC** (`doc`): Word 97-2003 binary via markkit's own piece-table reader on `cfb`; text first, windows-1252 pieces via `encoding_rs`
-- **PPT** (`ppt`): PowerPoint 97-2003 binary via markkit's own bounds-checked record reader on `cfb`; text first
+- **DOC** (`doc`): Word 97-2003 binary via markkit's own piece-table reader on the in-crate OLE2 reader (`ole.rs`); text first, windows-1252 pieces via `encoding_rs`
+- **PPT** (`ppt`): PowerPoint 97-2003 binary via markkit's own bounds-checked record reader on the in-crate OLE2 reader; text first
 - **RTF** (`rtf`): Rich Text Format (`.rtf`, `application/rtf`, `text/rtf`) via markkit's own tokenizer; code pages through `encoding_rs`
 - **XLSX/XLSM, XLSB, XLS, ODS** (`spreadsheet`): Workbooks to Markdown tables via markkit's
-  own readers (streamed SpreadsheetML, BIFF12, BIFF8/BIFF5 on `cfb`, streamed ODS
+  own readers (streamed SpreadsheetML, BIFF12, BIFF8/BIFF5 on the in-crate OLE2 reader, streamed ODS
   `content.xml`); no third-party spreadsheet crate
 - **Markdown** (`markdown`): Re-parsed with pulldown-cmark into the IR and rendered back (`text/markdown`, `text/x-markdown`, `.md`, `.markdown`, `.mdown`, `.mkd`, `.mkdn`)
 - **PDF** (`pdf`): Text/layout, reading order and tables via hayro-syntax (pure Rust); Standard-handler encryption (RC4, AES-128/256) decrypted with the empty or `pdf_password` password. Native OCR is opt-in with `pdf-ocr` and installed helpers

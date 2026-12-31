@@ -23,7 +23,6 @@
 //!   rest of the workbook still renders; resource limits abort the workbook.
 
 use std::collections::BTreeMap;
-use std::io::{Cursor, Read};
 
 use crate::archive::{ArchiveError, ZipGuard};
 use crate::config::MarkkitBuilder;
@@ -196,10 +195,10 @@ pub(crate) fn parse(
         return Err(err("ZIP container is not an XLSX, XLSB or ODS workbook"));
     }
     if bytes.starts_with(OLE2_MAGIC) {
-        let mut comp = cfb::CompoundFile::open(Cursor::new(bytes))
+        let comp = crate::ole::CompoundFile::open(bytes)
             .map_err(|e| err(format!("invalid XLS container: {e}")))?;
-        let stream = workbook_stream(&mut comp, config)?;
-        let title = crate::ole::title(&mut comp);
+        let stream = workbook_stream(&comp, config)?;
+        let title = crate::ole::title(&comp);
         budget.check_time()?;
         xls::read(&stream, budget, &mut Sink::new(&mut out, false))?;
         return out.finish(Format::Xls, title);
@@ -208,29 +207,26 @@ pub(crate) fn parse(
 }
 
 /// The `Workbook` (BIFF8) or `Book` (BIFF5) stream, size-capped.
-fn workbook_stream<F: Read + std::io::Seek>(
-    comp: &mut cfb::CompoundFile<F>,
+fn workbook_stream(
+    comp: &crate::ole::CompoundFile<'_>,
     config: &MarkkitBuilder,
 ) -> Result<Vec<u8>, Error> {
-    let name = ["/Workbook", "/Book", "/WORKBOOK", "/BOOK"]
+    use crate::ole::CfbError;
+    let name = ["/Workbook", "/Book"]
         .into_iter()
         .find(|n| comp.is_stream(n))
         .ok_or_else(|| err("XLS has no Workbook stream"))?;
-    let mut stream = Vec::new();
     let cap = config.limits.max_archive_entry_size;
-    comp.open_stream(name)
-        .map_err(|e| err(format!("cannot open Workbook stream: {e}")))?
-        .take(cap.saturating_add(1))
-        .read_to_end(&mut stream)
-        .map_err(|e| err(format!("cannot read Workbook stream: {e}")))?;
-    if stream.len() as u64 > cap {
-        return Err(LimitExceeded::new(
+    match comp.read_stream(name, cap) {
+        Ok(Some(stream)) => Ok(stream),
+        Ok(None) => Err(err("XLS has no Workbook stream")),
+        Err(CfbError::TooLarge { .. }) => Err(LimitExceeded::new(
             LimitKind::MaxArchiveEntrySize,
             format!("XLS Workbook stream exceeds {cap} bytes"),
         )
-        .into());
+        .into()),
+        Err(CfbError::Invalid(what)) => Err(err(format!("cannot read Workbook stream: {what}"))),
     }
-    Ok(stream)
 }
 
 fn parse_xlsb(
