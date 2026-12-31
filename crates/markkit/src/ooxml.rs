@@ -44,6 +44,7 @@ pub(crate) struct Relationship {
     pub external: bool,
 }
 
+#[cfg_attr(not(feature = "pptx"), allow(dead_code))]
 pub(crate) fn parse_rels(root: Option<Element>) -> HashMap<String, Relationship> {
     let mut map = HashMap::new();
     let Some(root) = root else { return map };
@@ -65,6 +66,50 @@ pub(crate) fn parse_rels(root: Option<Element>) -> HashMap<String, Relationship>
         }
     }
     map
+}
+
+/// [`parse_rels`] over a [`Pull`] stream: first top-level `Relationships`,
+/// its `Relationship` children; later duplicates of an id win.
+#[cfg_attr(not(feature = "docx"), allow(dead_code))]
+pub(crate) fn parse_rels_stream(
+    p: &mut crate::xml::Pull<'_, '_>,
+) -> Result<HashMap<String, Relationship>, crate::xml::XmlError> {
+    use crate::xml::Ev;
+    let mut map = HashMap::new();
+    let mut seen = false;
+    loop {
+        match p.next()? {
+            Ev::Start(t) if !seen && t.local() == "Relationships" => {
+                seen = true;
+                loop {
+                    match p.next()? {
+                        Ev::Start(r) => {
+                            if r.local() == "Relationship"
+                                && let (Some(id), Some(target)) = (r.attr("Id"), r.attr("Target"))
+                            {
+                                map.insert(
+                                    id.into_owned(),
+                                    Relationship {
+                                        rel_type: r.attr("Type").unwrap_or_default().into_owned(),
+                                        target: target.into_owned(),
+                                        external: r
+                                            .attr("TargetMode")
+                                            .is_some_and(|m| m.eq_ignore_ascii_case("External")),
+                                    },
+                                );
+                            }
+                            p.skip()?;
+                        }
+                        Ev::End | Ev::Eof => break,
+                        Ev::Text(_) => {}
+                    }
+                }
+            }
+            Ev::Start(_) => p.skip()?,
+            Ev::Eof => return Ok(map),
+            _ => {}
+        }
+    }
 }
 
 pub(crate) fn rel_target_by_type<'a>(

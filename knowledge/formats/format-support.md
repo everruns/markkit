@@ -163,9 +163,11 @@ is public for them.
 
 The main part is located through `_rels/.rels` (fallback `word/document.xml`); styles and
 numbering through the main part's relationships. Body blocks (`w:p`, `w:tbl`, ...) are
-converted while the main part is parsed and each block's XML subtree is freed right after
-(`xml::parse_split`), so peak memory follows the largest block, not the document. XML
-trees intern element names and attribute values per part.
+converted while the main part streams by (`xml::Pull`): no XML tree is built for any DOCX
+part, so memory follows the IR being produced, not the markup. Only Office Math elements
+are collected as small trees for the TeX converter. Limits are the same as the tree
+builder's (nesting depth, `max_nodes` per start tag/text, deadline), and a differential
+test checks that `Pull` and `xml::parse` agree on random input.
 
 ## PPTX Mapping
 

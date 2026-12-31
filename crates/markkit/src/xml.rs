@@ -11,9 +11,10 @@
 //!
 //! Decision: memory. Names are interned per parse, attribute and child lists are
 //! exact-size boxed slices, and single-text elements hand out borrowed text.
-//! [`parse_split`] streams the children of one element path (a DOCX body's
-//! paragraphs and tables) to a callback and frees each one, so peak memory follows
-//! the largest block, not the whole part.
+//!
+//! Decision: streaming. [`Pull`] gives the same limits as an event stream, so a
+//! format parser can map a part without allocating a tree for it (DOCX does;
+//! the tree remains for parts that need random access).
 
 use std::borrow::Cow;
 use std::rc::Rc;
@@ -193,7 +194,7 @@ fn slot(s: &str) -> usize {
 /// Builder state: interned names plus scratch stacks for attributes and
 /// children, so every finished list is collected once at its exact size.
 #[derive(Default)]
-struct Builder<'s> {
+struct Builder {
     /// Qualified name → local name.
     names: Intern<Box<str>>,
     /// Attribute values repeat heavily in OOXML (style ids, `val="0"`), so they
@@ -203,12 +204,9 @@ struct Builder<'s> {
     open: Vec<(Name, Attrs, usize)>,
     nodes: Vec<XNode>,
     attrs: Vec<(Name, Name)>,
-    /// Elements whose open ancestors match `split` go to `sink` instead of the tree.
-    split: &'s [&'s str],
-    sink: Option<&'s mut dyn FnMut(Element)>,
 }
 
-impl Builder<'_> {
+impl Builder {
     fn name(&mut self, qname: &str) -> Name {
         let entry = &mut self.names.slots[slot(qname)];
         if let Some((q, n)) = entry
@@ -281,14 +279,7 @@ impl Builder<'_> {
     }
 
     fn finish(&mut self, el: Element) {
-        if let Some(sink) = self.sink.as_mut()
-            && self.open.len() == self.split.len()
-            && self.open.iter().zip(self.split).all(|(o, s)| o.0 == *s)
-        {
-            sink(el);
-        } else {
-            self.nodes.push(XNode::Element(el));
-        }
+        self.nodes.push(XNode::Element(el));
     }
 }
 
@@ -305,29 +296,11 @@ pub(crate) fn parse(bytes: &[u8], max_depth: usize, budget: &Budget) -> Result<E
     build(bytes, max_depth, budget, Builder::default())
 }
 
-/// Like [`parse`], but every element whose ancestors' local names are exactly
-/// `split` (outermost first) is passed to `sink` in document order and left out
-/// of the returned tree.
-pub(crate) fn parse_split(
-    bytes: &[u8],
-    max_depth: usize,
-    budget: &Budget,
-    split: &[&str],
-    sink: &mut dyn FnMut(Element),
-) -> Result<Element, XmlError> {
-    let b = Builder {
-        split,
-        sink: Some(sink),
-        ..Builder::default()
-    };
-    build(bytes, max_depth, budget, b)
-}
-
 fn build(
     bytes: &[u8],
     max_depth: usize,
     budget: &Budget,
-    mut b: Builder<'_>,
+    mut b: Builder,
 ) -> Result<Element, XmlError> {
     let mut reader = Reader::from_reader(bytes);
     reader.config_mut().check_end_names = false;
@@ -403,6 +376,223 @@ fn build(
     })
 }
 
+/// Pull event from [`Pull`]. Empty elements arrive as `Start` then `End`.
+pub(crate) enum Ev<'a> {
+    Start(Tag<'a>),
+    End,
+    Text(Cow<'a, str>),
+    Eof,
+}
+
+/// Start tag borrowed from the input.
+pub(crate) struct Tag<'a>(BytesStart<'a>);
+
+impl<'a> Tag<'a> {
+    /// Local name (prefix dropped).
+    pub fn local(&self) -> &str {
+        local_of(self.0.name().0)
+    }
+
+    fn attr_where(&self, local_name: &str, prefixed: bool) -> Option<Cow<'_, str>> {
+        self.0
+            .attributes()
+            .with_checks(false)
+            .flatten()
+            .find(|a| (!prefixed || a.key.0.contains(':')) && local_of(a.key.0) == local_name)
+            .map(|a| match a.normalized_value(XmlVersion::Implicit1_0) {
+                Ok(v) => v,
+                Err(_) => a.value,
+            })
+    }
+
+    /// First attribute with this local name (any or no prefix); like
+    /// [`Element::attr`].
+    pub fn attr(&self, local_name: &str) -> Option<Cow<'_, str>> {
+        self.attr_where(local_name, false)
+    }
+
+    /// Prefixed attributes only; like [`Element::attr_prefixed`].
+    pub fn attr_prefixed(&self, local_name: &str) -> Option<Cow<'_, str>> {
+        self.attr_where(local_name, true)
+    }
+}
+
+/// Streaming reader with the same guarantees as [`parse`]: nesting depth,
+/// node count (same events counted) and deadline, DTD entities never
+/// expanded, unterminated elements closed leniently. Text borrows from the
+/// input where it needs no decoding.
+///
+/// Decision: format parsers walk this event stream instead of building an
+/// [`Element`] tree per part; allocating the tree dominated small documents.
+/// Rare sub-structures that need random access (Office Math) are collected
+/// with [`Pull::subtree`].
+pub(crate) struct Pull<'a, 'b> {
+    reader: Reader<&'a [u8]>,
+    budget: &'b Budget,
+    max_depth: usize,
+    depth: usize,
+    pending_end: bool,
+}
+
+impl<'a, 'b> Pull<'a, 'b> {
+    pub fn new(bytes: &'a [u8], max_depth: usize, budget: &'b Budget) -> Self {
+        let mut reader = Reader::from_reader(bytes);
+        reader.config_mut().check_end_names = false;
+        Pull {
+            reader,
+            budget,
+            max_depth,
+            depth: 0,
+            pending_end: false,
+        }
+    }
+
+    /// Open elements, including one just started.
+    pub fn depth(&self) -> usize {
+        self.depth
+    }
+
+    pub fn next(&mut self) -> Result<Ev<'a>, XmlError> {
+        if self.pending_end {
+            self.pending_end = false;
+            self.depth -= 1;
+            return Ok(Ev::End);
+        }
+        loop {
+            let event = self
+                .reader
+                .read_event()
+                .map_err(|e| XmlError::Invalid(format!("malformed XML: {e}")))?;
+            if matches!(
+                event,
+                Event::Start(_) | Event::Empty(_) | Event::Text(_) | Event::CData(_)
+            ) {
+                self.budget.add_nodes(1).map_err(limit)?;
+                if self.budget.expired() {
+                    return Err(limit(self.budget.timeout_error()));
+                }
+            }
+            match event {
+                Event::Start(s) => {
+                    if self.depth >= self.max_depth {
+                        return Err(XmlError::Limit(LimitExceeded::new(
+                            LimitKind::MaxNestingDepth,
+                            format!(
+                                "XML nesting deeper than max_nesting_depth {}",
+                                self.max_depth
+                            ),
+                        )));
+                    }
+                    self.depth += 1;
+                    return Ok(Ev::Start(Tag(s)));
+                }
+                Event::Empty(s) => {
+                    self.depth += 1;
+                    self.pending_end = true;
+                    return Ok(Ev::Start(Tag(s)));
+                }
+                Event::End(_) => {
+                    // A stray end tag closes nothing (as in `parse`).
+                    if self.depth > 0 {
+                        self.depth -= 1;
+                        return Ok(Ev::End);
+                    }
+                }
+                Event::Text(t) => {
+                    let text = t.xml_content(XmlVersion::Implicit1_0);
+                    if !text.is_empty() {
+                        return Ok(Ev::Text(text));
+                    }
+                }
+                Event::CData(t) => {
+                    let text = t.into_inner();
+                    if !text.is_empty() {
+                        return Ok(Ev::Text(text));
+                    }
+                }
+                Event::GeneralRef(r) => {
+                    let resolved = match r.resolve_char_ref() {
+                        Ok(Some(c)) => Some(Cow::Owned(c.to_string())),
+                        Ok(None) => {
+                            quick_xml::escape::resolve_predefined_entity(&r).map(Cow::Borrowed)
+                        }
+                        Err(_) => None,
+                    };
+                    // Unknown (DTD-declared / external) entities are dropped.
+                    if let Some(text) = resolved {
+                        return Ok(Ev::Text(text));
+                    }
+                }
+                Event::Eof => {
+                    // Leniently close unterminated elements.
+                    if self.depth > 0 {
+                        self.depth -= 1;
+                        return Ok(Ev::End);
+                    }
+                    return Ok(Ev::Eof);
+                }
+                Event::Decl(_) | Event::PI(_) | Event::Comment(_) | Event::DocType(_) => {}
+            }
+        }
+    }
+
+    /// Consume the rest of the element just started.
+    pub fn skip(&mut self) -> Result<(), XmlError> {
+        let target = self.depth - 1;
+        while self.depth > target {
+            if let Ev::Eof = self.next()? {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    /// Text of the element just started and all its descendants, consuming it
+    /// (like [`Element::text`]).
+    pub fn text(&mut self) -> Result<Cow<'a, str>, XmlError> {
+        let target = self.depth - 1;
+        let mut out: Option<Cow<'a, str>> = None;
+        while self.depth > target {
+            match self.next()? {
+                Ev::Text(t) => match &mut out {
+                    None => out = Some(t),
+                    Some(o) => o.to_mut().push_str(&t),
+                },
+                Ev::Eof => break,
+                _ => {}
+            }
+        }
+        Ok(out.unwrap_or(Cow::Borrowed("")))
+    }
+
+    /// Collect the element just started (`tag`) and its content as a tree.
+    pub fn subtree(&mut self, tag: &Tag<'_>) -> Result<Element, XmlError> {
+        let mut b = Builder::default();
+        let target = self.depth - 1;
+        let (name, attrs) = b.start(&tag.0);
+        b.open.push((name, attrs, 0));
+        while self.depth > target {
+            match self.next()? {
+                Ev::Start(t) => {
+                    let (name, attrs) = b.start(&t.0);
+                    let base = b.nodes.len();
+                    b.open.push((name, attrs, base));
+                }
+                Ev::End => b.close(),
+                Ev::Text(t) => b.text(&t),
+                Ev::Eof => break,
+            }
+        }
+        while !b.open.is_empty() {
+            b.close();
+        }
+        match b.nodes.pop() {
+            Some(XNode::Element(e)) => Ok(e),
+            _ => Ok(Element::default()),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -423,23 +613,104 @@ mod tests {
         assert_eq!(root.find("c").map(|e| e.name.as_str()), Some("c"));
     }
 
+    /// Rebuild a tree from [`Pull`] events, the way `parse` builds one.
+    fn pull_tree(bytes: &[u8], depth: usize, budget: &Budget) -> Result<Element, XmlError> {
+        let mut p = Pull::new(bytes, depth, budget);
+        let mut b = Builder::default();
+        loop {
+            match p.next()? {
+                Ev::Start(t) => {
+                    let (name, attrs) = b.start(&t.0);
+                    let base = b.nodes.len();
+                    b.open.push((name, attrs, base));
+                }
+                Ev::End => b.close(),
+                Ev::Text(t) => b.text(&t),
+                Ev::Eof => break,
+            }
+        }
+        Ok(Element {
+            children: b.nodes.into_boxed_slice(),
+            ..Element::default()
+        })
+    }
+
+    fn outcome(r: Result<Element, XmlError>) -> String {
+        match r {
+            Ok(e) => format!("{e:?}"),
+            Err(XmlError::Limit(l)) => format!("limit {:?}", l.kind),
+            Err(XmlError::Invalid(_)) => "invalid".into(),
+        }
+    }
+
     #[test]
-    fn split_streams_matching_children_in_order() {
-        let xml = br#"<w:document><w:body><w:p>a</w:p><w:tbl><w:p>in</w:p></w:tbl><w:p/>t<w:sectPr/></w:body><w:p>out</w:p></w:document>"#;
-        let mut seen = Vec::new();
-        let rest = parse_split(
-            xml,
-            256,
-            &Budget::new(&Limits::default()),
-            &["document", "body"],
-            &mut |el| seen.push(format!("{}:{}", el.name.as_str(), el.text())),
-        )
-        .unwrap();
-        assert_eq!(seen, ["p:a", "tbl:in", "p:", "sectPr:"]);
-        let doc = rest.child("document").unwrap();
-        // Streamed elements are gone; text and non-matching paths stay.
-        assert_eq!(doc.child("body").unwrap().text(), "t");
-        assert_eq!(doc.child("p").unwrap().text(), "out");
+    fn pull_matches_tree_builder_on_random_xml() {
+        // Same tree, same errors and the same node-budget verdicts as `parse`,
+        // including unterminated, stray-end, entity and CDATA cases.
+        const PIECES: &[&str] = &[
+            "<a>",
+            "</a>",
+            "<w:b k=\"v&amp;x\">",
+            "</w:b>",
+            "<c/>",
+            "<d x='1' r:id='2'/>",
+            "text",
+            " ",
+            "&lt;",
+            "&#x41;",
+            "&bogus;",
+            "<![CDATA[<z>]]>",
+            "<!-- c -->",
+            "<?pi x?>",
+            "</nope>",
+            "<e>",
+            "&#xD800;",
+            "é",
+        ];
+        let mut seed: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut rnd = |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        for case in 0..3000 {
+            let mut xml = String::new();
+            for _ in 0..rnd(24) {
+                xml.push_str(PIECES[rnd(PIECES.len())]);
+            }
+            let (depth, nodes) = (1 + rnd(6), 1 + rnd(30));
+            let limits = || Limits::default().max_nodes(nodes);
+            let (b1, b2) = (Budget::new(&limits()), Budget::new(&limits()));
+            let tree = outcome(super::parse(xml.as_bytes(), depth, &b1));
+            let pulled = outcome(pull_tree(xml.as_bytes(), depth, &b2));
+            assert_eq!(tree, pulled, "case {case}: {xml}");
+        }
+    }
+
+    #[test]
+    fn pull_helpers_consume_exactly_one_element() {
+        let xml = br#"<r><a>x<b>y</b>z</a><s><t/>q</s><m k="1"><n>v</n></m>tail</r>"#;
+        let budget = Budget::new(&Limits::default());
+        let mut p = Pull::new(xml, 256, &budget);
+        assert!(matches!(p.next().unwrap(), Ev::Start(t) if t.local() == "r"));
+        assert!(matches!(p.next().unwrap(), Ev::Start(t) if t.local() == "a"));
+        assert_eq!(p.text().unwrap(), "xyz");
+        assert!(matches!(p.next().unwrap(), Ev::Start(t) if t.local() == "s"));
+        p.skip().unwrap();
+        let Ev::Start(m) = p.next().unwrap() else {
+            panic!()
+        };
+        assert_eq!(m.attr("k").as_deref(), Some("1"));
+        let tree = p.subtree(&m).unwrap();
+        assert_eq!((tree.name.as_str(), &*tree.text()), ("m", "v"));
+        assert!(matches!(p.next().unwrap(), Ev::Text(t) if t == "tail"));
+        assert!(matches!(p.next().unwrap(), Ev::End));
+        assert!(matches!(p.next().unwrap(), Ev::Eof));
+        // Text without escapes borrows from the input.
+        let mut p = Pull::new(b"<t>plain</t>", 256, &budget);
+        p.next().unwrap();
+        assert!(matches!(p.text().unwrap(), Cow::Borrowed("plain")));
     }
 
     #[test]
