@@ -22,6 +22,155 @@ impl std::str::FromStr for PdfOcrBackend {
     }
 }
 
+/// How PDF text is grouped into reading order, tables and paragraphs.
+///
+/// Decision: `Auto` is the full analyzer. The other modes switch off or
+/// loosen individual passes; they never add work, so limits hold for all.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PdfLayoutMode {
+    /// Columns from vertical gutters, ruled tables, and borderless tables
+    /// backed by numeric data or header styling.
+    #[default]
+    Auto,
+    /// One line per baseline, top to bottom: no column or table inference.
+    /// Use for rotated content, ragged tables or doubtful column order.
+    Raw,
+    /// Prose first: column reading order and ruled (drawn) tables only.
+    Columns,
+    /// Table first: aligned rows of three or more become tables without
+    /// numeric or header evidence.
+    Tables,
+}
+impl std::str::FromStr for PdfLayoutMode {
+    type Err = String;
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "auto" => Ok(Self::Auto),
+            "raw" => Ok(Self::Raw),
+            "columns" => Ok(Self::Columns),
+            "tables" => Ok(Self::Tables),
+            _ => Err("PDF layout mode must be auto, raw, columns or tables".into()),
+        }
+    }
+}
+
+/// One-based PDF page ranges in request order, e.g. `1,3-5`, `2-` (to the
+/// last page) or `3,1` (reordered). Selecting a page twice is an error.
+///
+/// Decision: ranges are stored, never expanded, so `1-4000000000` costs no
+/// memory; expansion stops at `max_pdf_pages`. The text form is capped at
+/// [`PageSelection::MAX_LEN`] bytes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PageSelection(Vec<(u32, Option<u32>)>);
+
+impl PageSelection {
+    /// Longest accepted selection string, in bytes.
+    pub const MAX_LEN: usize = 4096;
+
+    /// Pages from `first` to `last` inclusive (`None` = the last page).
+    pub fn range(first: u32, last: Option<u32>) -> Result<Self, String> {
+        let mut s = Self(Vec::new());
+        s.push(first, last)?;
+        Ok(s)
+    }
+
+    fn push(&mut self, first: u32, last: Option<u32>) -> Result<(), String> {
+        if first == 0 || last == Some(0) {
+            return Err("PDF pages are numbered from 1".into());
+        }
+        if last.is_some_and(|l| l < first) {
+            return Err(format!("reversed page range {first}-{}", last.unwrap()));
+        }
+        self.0.push((first, last));
+        Ok(())
+    }
+
+    /// Zero-based page indexes for a document of `total` pages, at most
+    /// `cap` of them. The flag is true when the selection had more.
+    /// Errors when a page is past the end of the document.
+    #[cfg_attr(not(feature = "pdf"), allow(dead_code))]
+    pub(crate) fn resolve(&self, total: usize, cap: usize) -> Result<(Vec<usize>, bool), String> {
+        let mut out = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for &(first, last) in &self.0 {
+            let end = last.map_or(total, |l| l as usize);
+            if first as usize > total || end > total {
+                return Err(format!(
+                    "page {} is out of range: the document has {total} page{}",
+                    if first as usize > total {
+                        first as usize
+                    } else {
+                        end
+                    },
+                    if total == 1 { "" } else { "s" }
+                ));
+            }
+            for p in first as usize..=end {
+                if out.len() == cap {
+                    return Ok((out, true));
+                }
+                if !seen.insert(p) {
+                    return Err(format!("page {p} is selected more than once"));
+                }
+                out.push(p - 1);
+            }
+        }
+        Ok((out, false))
+    }
+}
+
+impl std::str::FromStr for PageSelection {
+    type Err = String;
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        if value.len() > Self::MAX_LEN {
+            return Err(format!(
+                "page selection is longer than {} bytes",
+                Self::MAX_LEN
+            ));
+        }
+        let num = |t: &str| -> Result<u32, String> {
+            let t = t.trim();
+            if t.is_empty() || !t.bytes().all(|b| b.is_ascii_digit()) {
+                return Err(format!("invalid page number {t:?}"));
+            }
+            t.parse::<u32>()
+                .map_err(|_| format!("page number {t} is too large"))
+        };
+        let mut sel = Self(Vec::new());
+        for item in value.split(',') {
+            let item = item.trim();
+            if item.is_empty() {
+                return Err("empty item in page selection".into());
+            }
+            match item.split_once('-') {
+                Some((a, b)) if b.trim().is_empty() => sel.push(num(a)?, None)?,
+                Some((a, b)) => sel.push(num(a)?, Some(num(b)?))?,
+                None => {
+                    let n = num(item)?;
+                    sel.push(n, Some(n))?;
+                }
+            }
+        }
+        Ok(sel)
+    }
+}
+
+impl std::fmt::Display for PageSelection {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for (i, (a, b)) in self.0.iter().enumerate() {
+            if i > 0 {
+                f.write_str(",")?;
+            }
+            match b {
+                Some(b) if b == a => write!(f, "{a}")?,
+                Some(b) => write!(f, "{a}-{b}")?,
+                None => write!(f, "{a}-")?,
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Password for encrypted PDFs. `Debug` never prints it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct PdfPassword(String);
@@ -83,6 +232,17 @@ pub struct MarkkitBuilder {
     pub pdf_layout: bool,
     /// Remove text repeated in page margins. Default: false.
     pub pdf_remove_repeated_headers: bool,
+    /// PDF pages to extract, in this order. Default: none (every page, up
+    /// to `max_pdf_pages`).
+    pub pdf_pages: Option<PageSelection>,
+    /// PDF reading-order and table strategy. Default: [`PdfLayoutMode::Auto`].
+    pub pdf_layout_mode: PdfLayoutMode,
+    /// Also return Markdown per page in `Extraction::pages` (PDF only).
+    /// Default: false.
+    pub split_pages: bool,
+    /// Render presentation speaker notes (PPTX, PPT, ODP) under `### Notes`.
+    /// Default: false: notes are presenter-only text an audience never sees.
+    pub include_slide_notes: bool,
     /// Password for encrypted PDFs, tried as user then owner password.
     /// Default: none (the empty user password, which opens most encrypted
     /// PDFs, is always tried).
@@ -134,6 +294,10 @@ impl Default for MarkkitBuilder {
             track_sources: false,
             pdf_layout: false,
             pdf_remove_repeated_headers: false,
+            pdf_pages: None,
+            pdf_layout_mode: PdfLayoutMode::Auto,
+            split_pages: false,
+            include_slide_notes: false,
             pdf_password: None,
             pdf_ocr: false,
             pdf_ocr_language: "eng".into(),
@@ -153,6 +317,33 @@ impl MarkkitBuilder {
     /// `Extraction::layout`. Has no effect on other formats or Markdown.
     pub fn pdf_layout(mut self, enabled: bool) -> Self {
         self.pdf_layout = enabled;
+        self
+    }
+
+    /// Extract only these PDF pages, in the given order. A page past the end
+    /// of the document fails the extraction.
+    pub fn pdf_pages(mut self, pages: PageSelection) -> Self {
+        self.pdf_pages = Some(pages);
+        self
+    }
+
+    /// PDF reading-order and table strategy (see [`PdfLayoutMode`]).
+    pub fn pdf_layout_mode(mut self, mode: PdfLayoutMode) -> Self {
+        self.pdf_layout_mode = mode;
+        self
+    }
+
+    /// Return per-page Markdown, size and text flag in `Extraction::pages`
+    /// (PDF only). Page Markdown counts against `max_output_size` together
+    /// with the whole-document Markdown.
+    pub fn split_pages(mut self, enabled: bool) -> Self {
+        self.split_pages = enabled;
+        self
+    }
+
+    /// Render speaker notes of PPTX, PPT and ODP slides. Default: false.
+    pub fn include_slide_notes(mut self, yes: bool) -> Self {
+        self.include_slide_notes = yes;
         self
     }
 

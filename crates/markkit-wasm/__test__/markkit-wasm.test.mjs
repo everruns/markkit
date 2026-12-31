@@ -212,6 +212,12 @@ trailer << /Root 1 0 R >>
   assert.deepEqual(result.layout.pages[0].spans[0].baseline, [[10, 300], [20, 300]]);
   assert.throws(() => new Markkit({ pdfLayout: true, maxNodes: 1 }).extractDocument(data, hint), /max_nodes/);
   assert.throws(() => new Markkit({ pdfLayout: true, maxOutputSize: 50 }).extractDocument(data, hint), /max_output_size/);
+  const split = new Markkit({ pdfPages: "1", splitPages: true, pdfLayoutMode: "raw" }).extractDocument(data, hint);
+  assert.deepEqual(split.pages, [{ page: 1, width: 300, height: 400, markdown: "Hi\n", hasText: true }]);
+  assert.ok(plain.pages == null);
+  assert.throws(() => new Markkit({ pdfPages: "2" }).extractDocument(data, hint), /out of range/);
+  assert.throws(() => new Markkit({ pdfPages: "0" }), /numbered from 1/);
+  assert.throws(() => new Markkit({ pdfLayoutMode: "grid" }), /auto, raw/);
 });
 
 test("encrypted PDFs open with the empty or supplied password", () => {
