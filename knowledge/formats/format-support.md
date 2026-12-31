@@ -248,7 +248,7 @@ draft PR #92) were not adopted: IR stays format-neutral.
 
 ## DOC Mapping
 
-`src/doc.rs`, per [MS-DOC]: FIB → table stream (`0Table`/`1Table` by `fWhichTblStm`) → CLX piece table; PAPX/CHPX FKPs for properties. No DOC crate. Rich-text helpers shared with RTF live in `richtext.rs`.
+`src/doc.rs`, per [MS-DOC]: FIB → table stream (`0Table`/`1Table` by `fWhichTblStm`) → CLX piece table; PAPX/CHPX FKPs for properties. A FIB with no CLX entry (bare `FibBase`, written by some generators) is read as the `fcMin..fcMac` byte range in the code page of `FibBase.lid` (Shift_JIS when only `fFarEast` is set), as plain paragraphs. No DOC crate. Rich-text helpers shared with RTF live in `richtext.rs`.
 
 | DOC | IR / Markdown |
 |---|---|
@@ -361,7 +361,8 @@ paragraphs, lists, tables, links, hidden text and limits behave as in ODT.
   `xl/_rels/workbook.bin.rels`; shared strings from `xl/sharedStrings.bin`; dates and
   durations from the cell XF's number format in `xl/styles.bin` (built-in date ids or custom
   codes with date/time tokens; `[h]`-style elapsed codes are durations). A missing or
-  truncated sheet part emits `sheet_error` and the other sheets still render.
+  truncated sheet part emits `sheet_error` and the other sheets still render. Sheet data
+  starts at `BrtBeginSheetData` or, when a writer omits it, at the first `BrtRowHdr`.
 - Only cached cell values are read: formulas are not evaluated, VBA/XLM macros are never
   executed or rendered.
 

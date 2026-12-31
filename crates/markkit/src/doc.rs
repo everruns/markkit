@@ -3,9 +3,14 @@
 //! Decisions:
 //! - Own reader on `cfb` (no third-party DOC crate), bounds-checked like the
 //!   PPT and XLS readers: every FIB field, offset and length is untrusted.
-//! - Text comes from the piece table (CLX) only, which covers fast-saved
+//! - Text comes from the piece table (CLX), which covers fast-saved
 //!   (`fComplex`) files too; only the main document (`ccpText`) is read, so
 //!   footnotes, headers, comments and text boxes are skipped.
+//! - Files whose FIB has no CLX entry at all (a bare `FibBase`, as some
+//!   generators write) fall back to the single byte range
+//!   `fcMin..fcMac` of `WordDocument`, decoded in the code page of
+//!   `FibBase.lid` (Shift_JIS when only `fFarEast` is set). Such files carry no
+//!   readable formatting, so they come out as plain paragraphs.
 //! - Structure comes from special characters (`\r` paragraph, `\x07` cell /
 //!   row end, `\x13..\x14..\x15` fields) plus paragraph properties from the
 //!   PAPX FKPs (style, outline level, list, in-table, row end) and character
@@ -617,14 +622,27 @@ pub(crate) fn parse(
         ))
     };
 
-    let tbl = read_stream(&comp, table_name, cap)?
-        .ok_or_else(|| err(format!("missing {} stream", &table_name[1..])))?;
+    // No CLX entry in the FIB: a FibBase-only file whose text is fcMin..fcMac.
+    let plain = if cb_fclcb <= FC_CLX {
+        Some(fib_base_text(&word, flags)?)
+    } else {
+        None
+    };
+    let tbl = match read_stream(&comp, table_name, cap)? {
+        Some(t) => t,
+        None if plain.is_some() => Vec::new(),
+        None => return Err(err(format!("missing {} stream", &table_name[1..]))),
+    };
     let slice = |i: usize| -> &[u8] {
         fc_lcb(i)
             .and_then(|(fc, lcb)| tbl.get(fc..fc.checked_add(lcb)?))
             .unwrap_or(&[])
     };
-    let pieces = pieces(slice(FC_CLX))?;
+    let pieces = if plain.is_some() {
+        Vec::new()
+    } else {
+        pieces(slice(FC_CLX))?
+    };
     let title = crate::ole::title(&comp);
     budget.check_time()?;
 
@@ -652,6 +670,11 @@ pub(crate) fn parse(
         chars: 0,
     };
 
+    if let Some(text) = &plain {
+        for c in text.chars() {
+            b.ch(c, 0)?;
+        }
+    }
     let mut left = ccp_text;
     'pieces: for p in &pieces {
         let n = p.chars.min(left);
@@ -707,6 +730,43 @@ pub(crate) fn parse(
     })
 }
 
+/// Text of a file without a piece table: `WordDocument[fcMin..fcMac]`.
+fn fib_base_text(word: &[u8], flags: u16) -> Result<String, Error> {
+    let range = read_u32(word, 24)
+        .zip(read_u32(word, 28))
+        .map(|(a, b)| a as usize..b as usize)
+        .filter(|r| r.start <= r.end)
+        .ok_or_else(|| err("no piece table and no text range"))?;
+    let raw = word
+        .get(range)
+        .ok_or_else(|| err("no piece table and text range outside WordDocument"))?;
+    let enc = lid_encoding(read_u16(word, 6).unwrap_or(0), flags & 0x4000 != 0);
+    Ok(enc.decode_without_bom_handling(raw).0.into_owned())
+}
+
+/// ANSI code page of a Windows language id (`FibBase.lid`).
+fn lid_encoding(lid: u16, far_east: bool) -> &'static encoding_rs::Encoding {
+    use encoding_rs::*;
+    match lid & 0x03FF {
+        0x11 => SHIFT_JIS,
+        0x04 if matches!(lid, 0x0404 | 0x0C04 | 0x1404) => BIG5,
+        0x04 => GBK,
+        0x12 => EUC_KR,
+        0x19 | 0x22 | 0x23 | 0x02 | 0x2F | 0x3F | 0x40 | 0x44 | 0x50 => WINDOWS_1251,
+        0x1A if lid == 0x0C1A || lid == 0x1C1A => WINDOWS_1251,
+        0x05 | 0x0E | 0x15 | 0x18 | 0x1A | 0x1B | 0x1C | 0x24 => WINDOWS_1250,
+        0x08 => WINDOWS_1253,
+        0x1F | 0x2C | 0x43 => WINDOWS_1254,
+        0x0D => WINDOWS_1255,
+        0x01 | 0x20 | 0x29 => WINDOWS_1256,
+        0x25..=0x27 => WINDOWS_1257,
+        0x2A => WINDOWS_1258,
+        0x1E => WINDOWS_874,
+        _ if far_east => SHIFT_JIS,
+        _ => WINDOWS_1252,
+    }
+}
+
 /// Windows-1252 byte → char (compressed pieces).
 fn cp1252(b: u8) -> char {
     let buf = [b];
@@ -733,6 +793,21 @@ mod tests {
             (r.at(0), r.at(15), r.at(25), r.at(39), r.at(40)),
             (1, 2, 0, 3, 0)
         );
+    }
+
+    #[test]
+    fn lid_code_pages() {
+        let name = |lid, fe| lid_encoding(lid, fe).name();
+        assert_eq!(name(0x0419, false), "windows-1251");
+        assert_eq!(name(0x0422, false), "windows-1251");
+        assert_eq!(name(0x0411, false), "Shift_JIS");
+        assert_eq!(name(0x0804, false), "GBK");
+        assert_eq!(name(0x0404, false), "Big5");
+        assert_eq!(name(0x0415, false), "windows-1250");
+        assert_eq!(name(0x081A, false), "windows-1250");
+        assert_eq!(name(0x0C1A, false), "windows-1251");
+        assert_eq!(name(0x0409, false), "windows-1252");
+        assert_eq!(name(0, true), "Shift_JIS");
     }
 
     #[test]

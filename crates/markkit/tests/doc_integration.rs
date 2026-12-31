@@ -284,6 +284,67 @@ fn compressed_pieces_are_windows_1252() {
     assert_eq!(e.markdown, "Café “quoted”\n");
 }
 
+/// A `WordDocument` with only a `FibBase` (no CLX entry) and text at fcMin..fcMac.
+fn fib_base_only(lid: u16, flags: u16, text: &[u8], table: bool) -> Vec<u8> {
+    let mut word = vec![0u8; TEXT_BASE];
+    word[0..2].copy_from_slice(&0xA5ECu16.to_le_bytes());
+    word[2..4].copy_from_slice(&0x00C1u16.to_le_bytes());
+    word[6..8].copy_from_slice(&lid.to_le_bytes());
+    word[10..12].copy_from_slice(&flags.to_le_bytes());
+    word[24..28].copy_from_slice(&(TEXT_BASE as u32).to_le_bytes());
+    word[28..32].copy_from_slice(&((TEXT_BASE + text.len()) as u32).to_le_bytes());
+    word.extend(text);
+    word.resize(word.len().max(4096), 0);
+    let mut comp = cfb::CompoundFile::create(Cursor::new(Vec::new())).unwrap();
+    comp.create_stream("/WordDocument")
+        .unwrap()
+        .write_all(&word)
+        .unwrap();
+    if table {
+        comp.create_stream("/0Table").unwrap();
+    }
+    comp.flush().unwrap();
+    comp.into_inner().into_inner()
+}
+
+#[test]
+fn fib_base_only_files_read_fc_range_in_lid_code_page() {
+    let m = Markkit::builder().build();
+    // Russian (lid 0x0419): Windows-1251, no table stream.
+    let ru = b"\xcf\xf0\xe8\xe2\xe5\xf2, \xec\xe8\xf0!\r\xc2\xf2\xee\xf0\xee\xe9.\r";
+    let e = extract_with(&m, &fib_base_only(0x0419, 0, ru, false)).unwrap();
+    assert_eq!(e.markdown, "Привет, мир\\!\n\nВторой.\n");
+    // No lid, fFarEast: Shift_JIS.
+    let ja = b"\x82\xb1\x82\xf1\x82\xc9\x82\xbf\x82\xcd\r";
+    let e = extract_with(&m, &fib_base_only(0, 0x4000, ja, false)).unwrap();
+    assert_eq!(e.markdown, "こんにちは\n");
+    // English with an (empty) table stream: Windows-1252.
+    let e = extract_with(&m, &fib_base_only(0x0409, 0, b"Caf\xe9\rEnd\r", true)).unwrap();
+    assert_eq!(e.markdown, "Café\n\nEnd\n");
+}
+
+#[test]
+fn fib_base_only_bad_range_is_rejected() {
+    let m = Markkit::builder().build();
+    let mut bytes = fib_base_only(0x0409, 0, b"x\r", false);
+    // fcMac before fcMin / past the stream end: rejected, no panic.
+    for (min, mac) in [(2000u32, 1000u32), (1024, 1_000_000)] {
+        let word_at = bytes
+            .windows(4)
+            .position(|w| w == (TEXT_BASE as u32).to_le_bytes())
+            .unwrap()
+            - 24;
+        bytes[word_at + 24..word_at + 28].copy_from_slice(&min.to_le_bytes());
+        bytes[word_at + 28..word_at + 32].copy_from_slice(&mac.to_le_bytes());
+        let err = extract_with(&m, &bytes).unwrap_err();
+        assert!(
+            matches!(err, Error::DocExtract(ref s) if s.contains("text range")),
+            "{err:?}"
+        );
+        bytes = fib_base_only(0x0409, 0, b"x\r", false);
+    }
+}
+
 #[test]
 fn detected_by_name_content_type_and_bytes() {
     let bytes = Doc::new(sample()).build();

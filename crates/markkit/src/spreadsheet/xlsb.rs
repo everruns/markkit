@@ -9,6 +9,9 @@
 //!   whole archive is validated, so no part can exceed archive limits.
 //! - Like the XLSX path, cells stream into the capped [`Grid`](super) — no dense
 //!   grid, whatever `BrtWsDim` claims.
+//! - Sheet data starts at `BrtBeginSheetData` or, for writers that omit it, at
+//!   the first `BrtRowHdr` (row headers occur only inside sheet data), so a
+//!   cell before either is still ignored.
 //! - Only cached cell values are read: formulas are never evaluated, VBA
 //!   (`vbaProject.bin`) is never read.
 //! - Dates: a numeric cell is a date when its XF's number format is a built-in
@@ -271,7 +274,7 @@ fn read_styles(data: &[u8]) -> Vec<NumKind> {
 
 impl Workbook {
     /// Stream a worksheet's cells as `(row, col, value)`. Records outside
-    /// `BrtBeginSheetData`…`BrtEndSheetData` are ignored; malformed cell records
+    /// `BrtBeginSheetData` (or the first `BrtRowHdr`)…`BrtEndSheetData` are ignored; malformed cell records
     /// are skipped; a truncated part ends the stream with an error.
     pub(crate) fn cells<'d>(
         &'d self,
@@ -289,7 +292,10 @@ impl Workbook {
                 match typ {
                     0x0091 => in_data = true,
                     0x0092 => return None,
-                    0x0000 if in_data => row = u32_at(d, 0).unwrap_or(row),
+                    0x0000 => {
+                        in_data = true;
+                        row = u32_at(d, 0).unwrap_or(row);
+                    }
                     0x0002..=0x000B if in_data => {
                         if let Some(cell) = self.cell(typ, d) {
                             return Some(Ok((row, cell.0, cell.1)));
@@ -425,6 +431,19 @@ mod tests {
         d.extend_from_slice(&style.to_le_bytes());
         d.extend_from_slice(value);
         d
+    }
+
+    #[test]
+    fn sheet_data_without_begin_record_starts_at_first_row_header() {
+        let wb = Workbook::default();
+        let mut s = Vec::new();
+        rec(&mut s, 0x0005, &cell_rec(0, 0, &1.0f64.to_le_bytes())); // before any row: ignored
+        rec(&mut s, 0x0000, &2u32.to_le_bytes());
+        rec(&mut s, 0x0005, &cell_rec(1, 0, &7.0f64.to_le_bytes()));
+        rec(&mut s, 0x0092, &[]);
+        rec(&mut s, 0x0005, &cell_rec(0, 0, &2.0f64.to_le_bytes())); // after: ignored
+        let got: Vec<_> = wb.cells(&s).map(|c| c.unwrap()).collect();
+        assert_eq!(got, vec![(2, 1, Value::Number(7.0))]);
     }
 
     #[test]
