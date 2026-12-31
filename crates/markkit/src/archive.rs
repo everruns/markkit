@@ -341,8 +341,7 @@ enum Inflate {
 /// bytes per input byte up front. Honest entries (XML compresses well under
 /// 16:1) inflate in one pass with no regrowth; others double up to `lim`.
 fn inflate(data: &[u8], lim: usize, declared: u64) -> Result<Vec<u8>, Inflate> {
-    use miniz_oxide::inflate::TINFLStatus;
-    use miniz_oxide::inflate::core::{DecompressorOxide, decompress, inflate_flags};
+    use miniz_oxide::inflate::core::DecompressorOxide;
     let ratio_cap = data.len().saturating_mul(16).saturating_add(4096);
     let declared = usize::try_from(declared).unwrap_or(usize::MAX);
     let first = declared
@@ -351,17 +350,37 @@ fn inflate(data: &[u8], lim: usize, declared: u64) -> Result<Vec<u8>, Inflate> {
         .min(lim)
         .max(1);
     let mut out = vec![0u8; first];
-    let mut decomp = Box::<DecompressorOxide>::default();
+    // The ~11 KB decompressor state is reused per thread: `init` resets it
+    // without re-zeroing the tables, which dominated small entries.
+    thread_local! {
+        static DECOMP: std::cell::RefCell<Option<Box<DecompressorOxide>>> =
+            const { std::cell::RefCell::new(None) };
+    }
+    let mut decomp = DECOMP.with(|d| d.borrow_mut().take()).unwrap_or_default();
+    decomp.init();
+    let result = inflate_into(&mut decomp, data, lim, &mut out);
+    DECOMP.with(|d| *d.borrow_mut() = Some(decomp));
+    result.map(|n| {
+        out.truncate(n);
+        out
+    })
+}
+
+fn inflate_into(
+    decomp: &mut miniz_oxide::inflate::core::DecompressorOxide,
+    data: &[u8],
+    lim: usize,
+    out: &mut Vec<u8>,
+) -> Result<usize, Inflate> {
+    use miniz_oxide::inflate::TINFLStatus;
+    use miniz_oxide::inflate::core::{decompress, inflate_flags};
     let flags = inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
     let (mut input, mut pos) = (data, 0usize);
     loop {
-        let (status, used, written) = decompress(&mut decomp, input, &mut out, pos, flags);
+        let (status, used, written) = decompress(decomp, input, out, pos, flags);
         pos += written;
         match status {
-            TINFLStatus::Done => {
-                out.truncate(pos);
-                return Ok(out);
-            }
+            TINFLStatus::Done => return Ok(pos),
             TINFLStatus::HasMoreOutput => {
                 input = input.get(used..).ok_or(Inflate::Corrupt)?;
                 if out.len() >= lim {
@@ -468,6 +487,23 @@ mod tests {
         };
         for (s, e) in [(0, 0), (0, 7), (1, 9), (3, 64), (5, 1000), (0, 1000)] {
             assert_eq!(crc32(&data[s..e]), bytewise(&data[s..e]), "{s}..{e}");
+        }
+    }
+
+    #[test]
+    fn inflate_state_reuse_survives_errors() {
+        // The decompressor is reused per thread; a corrupt or truncated entry
+        // must not leak state into the next one.
+        let raw: Vec<u8> = (0..20_000u32).map(|i| (i * 7 % 251) as u8).collect();
+        let packed = miniz_oxide::deflate::compress_to_vec(&raw, 6);
+        for _ in 0..3 {
+            assert!(matches!(
+                inflate(&[0xFF, 0xFF, 0xFF], 100, 3),
+                Err(Inflate::Corrupt)
+            ));
+            assert!(inflate(&packed[..packed.len() / 2], 1 << 20, 0).is_err());
+            assert!(matches!(inflate(&packed, 100, 0), Err(Inflate::TooLarge)));
+            assert_eq!(inflate(&packed, 1 << 20, 0).ok().unwrap(), raw);
         }
     }
 
