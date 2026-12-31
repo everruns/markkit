@@ -90,7 +90,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - `<noscript>` holding at least 50 words is now content (Discourse serves whole
   threads there), and HTML is parsed with scripting disabled, as no JavaScript
   runs. Smaller `<noscript>` blocks are still dropped.
-  **Breaking:** `noscript` is no longer in the default `exclude_selectors`.
+  A `<noscript>` that repeats text already on the page (Next.js renders the
+  article and repeats it there) is dropped, so content is not printed twice.
+  **Breaking:** `noscript` is no longer in the default `exclude_selectors`;
+  `aside` is, next to `nav`, `header` and `footer`: sidebars rendered once
+  wrappers stopped hiding them.
 - PDF tables: borderless tables with wrapped multi-line headers or empty cells
   are now found (columns from the vertical gutters, header lines merged into
   one row); ruled tables that draw a rule only every few rows split into their

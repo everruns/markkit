@@ -122,6 +122,7 @@ impl Default for MarkkitBuilder {
                 "nav".into(),
                 "footer".into(),
                 "header".into(),
+                "aside".into(),
                 "script".into(),
                 "style".into(),
             ],

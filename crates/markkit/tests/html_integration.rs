@@ -421,6 +421,15 @@ fn sibling_divs_are_separate_paragraphs() {
 }
 
 #[test]
+fn noscript_repeating_the_page_is_dropped() {
+    // Next.js-style fallback: the rendered article again inside <noscript>.
+    let md = convert(&format!(
+        r#"<article><h1>Post</h1><p>{WORDS}</p></article><noscript><div><p>{WORDS}</p></div></noscript>"#
+    ));
+    assert_eq!(md.matches("Real pages wrap").count(), 1, "{md}");
+}
+
+#[test]
 fn small_noscript_is_dropped() {
     // Tracking pixels and "enable JavaScript" banners stay out.
     let md = convert(
@@ -1188,7 +1197,7 @@ fn rules_load_from_json() {
     b.html_rules = rules;
     let md = b
         .build()
-        .extract_html_sync(r#"<aside class="warn">Hot</aside>"#)
+        .extract_html_sync(r#"<div class="warn">Hot</div>"#)
         .unwrap();
     assert_eq!(md, "> **Warning**\n>\n> Hot\n");
 }

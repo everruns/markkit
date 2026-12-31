@@ -23,8 +23,9 @@
 //!   otherwise it stays a transparent container as before.
 //! - No JavaScript runs, so html5ever parses with scripting disabled and the page
 //!   is what a no-JS reader gets. `<noscript>` is markup then: one holding at
-//!   least [`NOSCRIPT_MIN_WORDS`] words is content (Discourse serves whole threads
-//!   there); a smaller one (tracking pixel, "enable JavaScript") is dropped.
+//!   least [`NOSCRIPT_MIN_WORDS`] words whose opening is not already in the page is
+//!   content (Discourse serves whole threads there); a smaller one (tracking pixel,
+//!   "enable JavaScript") or a repeat of the rendered page (Next.js) is dropped.
 //! - Wrappers real pages put around whole articles are transparent in block
 //!   context: `form` (ASP.NET wraps the body), `span` (HubSpot), sectioning
 //!   elements and custom elements (`<app-root>`). Their form controls still go.
@@ -149,6 +150,8 @@ pub struct HtmlParser<'a> {
     rules: Vec<(Selector, ElementAction)>,
     /// First invalid rule selector, reported by `parse`.
     rule_error: Option<String>,
+    /// Normalized document text outside `<noscript>`, built on first use.
+    text_outside_noscript: std::cell::OnceCell<String>,
 }
 
 /// Compile rule selectors; keep the first invalid one for `parse` to report.
@@ -181,6 +184,7 @@ impl<'a> HtmlParser<'a> {
             drop_unlikely: Cell::new(false),
             rules,
             rule_error,
+            text_outside_noscript: std::cell::OnceCell::new(),
         }
     }
 
@@ -196,6 +200,7 @@ impl<'a> HtmlParser<'a> {
             drop_unlikely: Cell::new(false),
             rules,
             rule_error,
+            text_outside_noscript: std::cell::OnceCell::new(),
         }
     }
 
@@ -253,6 +258,7 @@ impl<'a> HtmlParser<'a> {
             drop_unlikely: Cell::new(false),
             rules: self.rules.clone(),
             rule_error: None,
+            text_outside_noscript: std::cell::OnceCell::new(),
         }
     }
 
@@ -354,6 +360,21 @@ impl<'a> HtmlParser<'a> {
         cache.get(&node.id()).copied().unwrap_or(1)
     }
 
+    /// A `<noscript>` is content when it holds a real page (Discourse) and that page
+    /// is not already in the document: Next.js-style sites repeat the rendered
+    /// article inside `<noscript>`, which would print it twice.
+    fn noscript_is_content(&self, el: ElementRef<'_>) -> bool {
+        let text = normalized_words(&flat_text(el, !self.config.include_hidden_content));
+        if text.split(' ').nth(NOSCRIPT_MIN_WORDS - 1).is_none() {
+            return false;
+        }
+        let probe: String = text.split(' ').take(12).collect::<Vec<_>>().join(" ");
+        let outside = self
+            .text_outside_noscript
+            .get_or_init(|| normalized_words(&text_outside_noscript(el.tree().root())));
+        !outside.contains(&probe)
+    }
+
     fn is_excluded(&self, el: &ElementRef<'_>, exclude: &[Selector]) -> bool {
         exclude.iter().any(|sel| sel.matches(el))
             || (self.drop_unlikely.get() && readability::is_unlikely(*el))
@@ -433,7 +454,7 @@ impl<'a> HtmlParser<'a> {
                             continue;
                         }
                         if name == "noscript" {
-                            if is_substantial_noscript(el) {
+                            if self.noscript_is_content(el) {
                                 self.convert_children(el, exclude, out, depth + 1);
                             }
                             continue;
@@ -522,7 +543,9 @@ impl<'a> HtmlParser<'a> {
                 .convert_figure(el, exclude, depth)
                 .or_else(|| self.convert_container(el, exclude, depth)),
 
-            "noscript" if is_substantial_noscript(el) => self.convert_container(el, exclude, depth),
+            "noscript" if self.noscript_is_content(el) => {
+                self.convert_container(el, exclude, depth)
+            }
             "noscript" => None,
 
             name if is_transparent_container(name) => self.convert_container(el, exclude, depth),
@@ -1543,11 +1566,42 @@ fn is_custom_element(tag: &str) -> bool {
 /// Words a `<noscript>` needs to count as content (see the module decisions).
 const NOSCRIPT_MIN_WORDS: usize = 50;
 
-fn is_substantial_noscript(el: ElementRef<'_>) -> bool {
-    flat_text(el, true)
-        .split_whitespace()
-        .nth(NOSCRIPT_MIN_WORDS - 1)
-        .is_some()
+/// Lowercased words joined by single spaces.
+fn normalized_words(text: &str) -> String {
+    text.split_whitespace()
+        .map(str::to_lowercase)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Text of the whole document except `<noscript>` and non-content elements.
+fn text_outside_noscript(root: NodeRef<'_>) -> String {
+    let mut out = String::new();
+    let mut skipping = 0usize;
+    for edge in root.traverse() {
+        match edge {
+            Edge::Open(n) => match n.value() {
+                HtmlNode::Element(e)
+                    if skipping > 0
+                        || e.name() == "noscript"
+                        || NON_CONTENT.contains(&e.name()) =>
+                {
+                    skipping += 1;
+                }
+                HtmlNode::Text(t) if skipping == 0 => {
+                    out.push_str(t);
+                    out.push(' ');
+                }
+                _ => {}
+            },
+            Edge::Close(n) => {
+                if skipping > 0 && n.value().is_element() {
+                    skipping -= 1;
+                }
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]

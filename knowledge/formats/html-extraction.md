@@ -91,9 +91,9 @@ as if the container were not present.
 | `<main>` | Same as div. |
 | `<span>` | Same as div. |
 | `<form>`, `<fieldset>`, `<center>`, `<hgroup>`, `<search>`, `<address>` | Same as div (ASP.NET wraps the whole body in `<form>`; its controls stay non-content). |
-| `<header>`, `<footer>`, `<nav>`, `<aside>` | Same as div when not excluded (the default excludes drop the first three). |
+| `<header>`, `<footer>`, `<nav>`, `<aside>` | Same as div when not excluded (the default excludes drop all four). |
 | custom elements (name with `-`, e.g. `<app-root>`) | Same as div. |
-| `<noscript>` | Same as div when it holds at least 50 words (Discourse serves whole threads there); smaller ones (tracking pixels, "enable JavaScript") dropped. |
+| `<noscript>` | Same as div when it holds at least 50 words (Discourse serves whole threads there) and its first 12 words are not already in the page outside noscript (Next.js repeats the rendered article there); otherwise dropped (tracking pixels, "enable JavaScript", duplicates). |
 
 In block context these containers are transparent: their children are converted in
 place, and a block-level one (all but `span` and custom elements) keeps its inline text
@@ -185,7 +185,7 @@ whitespace-only text nodes allocate nothing. Bench pages peak at 16-20x input (w
 Default `exclude_selectors` in `MarkkitBuilder::default()`:
 
 ```
-nav, footer, header, script, style
+nav, footer, header, aside, script, style
 ```
 
 These are CSS selectors matched by markkit's own matcher (`html/select.rs`). Elements
