@@ -267,6 +267,13 @@ impl Tree {
         self.slot_mut(parent).last = Some(child);
     }
 
+    /// Move every child of `node` to the end of `new_parent`.
+    pub(super) fn reparent_children(&mut self, node: NodeId, new_parent: NodeId) {
+        while let Some(child) = self.slot(node).first {
+            self.append(new_parent, child);
+        }
+    }
+
     fn insert_before(&mut self, sibling: NodeId, new: NodeId) {
         self.detach(new);
         let Slot { parent, prev, .. } = *self.slot(sibling);
@@ -654,10 +661,7 @@ impl TreeSink for Sink {
     }
 
     fn reparent_children(&self, node: &NodeId, new_parent: &NodeId) {
-        let mut tree = self.0.borrow_mut();
-        while let Some(child) = tree.slot(*node).first {
-            tree.append(*new_parent, child);
-        }
+        self.0.borrow_mut().reparent_children(*node, *new_parent);
     }
 
     fn mark_script_already_started(&self, _node: &NodeId) {}

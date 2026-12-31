@@ -56,6 +56,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `html_renderer` `auto`/`streaming` now stream misnested formatting
+  (`<a>` inside `<a>`, `<b>x<p>y</b>`, an `<em>` closed by its block): the
+  streaming builder models html5ever's active formatting elements and
+  adoption agency, with identical output. WCXB dev set: 1,291 of 1,361 pages
+  stream (was 1,220), 2.6x faster than `tree` overall.
 - `html_renderer` `auto`/`streaming` now stream raw pages with common
   tokenizer parse errors (quotes or `<` in tag and attribute names, a stray
   `/` in a tag, `</ x>`, character references without `;`, out-of-range
@@ -107,6 +112,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- `html_renderer` `auto`/`streaming`: `</body>` inside an open `select`,
+  `</head>` after the head, and `</body>` inside SVG no longer differ from
+  `tree` (found by a longer random-soup run).
 - HTML: `<noembed>` and `<noframes>` content (raw text a browser never
   shows) no longer leaks into the Markdown as escaped tags.
 

@@ -51,9 +51,14 @@ hidden inputs, quirks-mode `p` handling for no doctype and `<!DOCTYPE html>`),
 as a scope boundary, form pointer left alone inside it), and SVG foreign content (tag/attribute case fixes, xlink/xml/xmlns
 namespaces, self-closing tags, end tags).
 
-It declines (and `auto` re-parses with html5ever) on: misnested formatting
-(an implicit pop of `a`/`b`/`i`/..., an end tag for one that is not the
-current node, `<a>` inside `<a>`, a fourth same-name one), table parts
+It models the list of active formatting elements as html5ever does
+(markers at cells and templates, Noah's ark, reconstruction before text and
+the same start tags, the adoption agency algorithm for formatting end tags,
+`<a>` inside `<a>` and nested `nobr`). Bounds keep it linear: more than 64
+list entries, a reconstruction past twice the nesting cap, or an adoption
+across SVG is declined.
+
+It declines (and `auto` re-parses with html5ever) on: table parts
 directly inside `template` and a `template` left open at the end,
 framesets, `plaintext`, `applet`/`marquee`/`object`, ruby, MathML, HTML tags
 inside SVG and tags inside SVG `title`/`desc`/`foreignObject`, foster-parented
@@ -79,6 +84,11 @@ before an alphanumeric or `=`). On the 1,361-page WCXB dev set this took
 streaming from 1,125 to 1,220 pages. `HtmlPage::html()` never re-serializes
 an element or attribute name outside `[A-Za-z0-9-_:.]` (the element is
 unwrapped, the attribute dropped).
+
+With the formatting list: 1,291 of 1,361 dev pages stream (2.6x faster than
+`tree` in total), same Markdown on every page. Remaining fallbacks: `caption`
+(21), `object` (8), unusual comments, script double-escape, `script`/`style`
+after `</head>`.
 
 ## Parsed Pages (`parse_html_page`)
 
