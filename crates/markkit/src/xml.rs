@@ -593,6 +593,53 @@ impl<'a, 'b> Pull<'a, 'b> {
     }
 }
 
+/// Visit each child element of the element just started, until its end. `f`
+/// must consume the child it is given (read it through, or [`Pull::skip`]).
+/// At the top level (nothing open) this visits the document's root elements.
+pub(crate) fn each_child<'a>(
+    p: &mut Pull<'a, '_>,
+    mut f: impl FnMut(&mut Pull<'a, '_>, Tag<'a>) -> Result<(), XmlError>,
+) -> Result<(), XmlError> {
+    loop {
+        match p.next()? {
+            Ev::Start(t) => f(p, t)?,
+            Ev::End | Ev::Eof => return Ok(()),
+            Ev::Text(_) => {}
+        }
+    }
+}
+
+/// Keep the first occurrence only (tree lookups took the first child of a name).
+pub(crate) fn first<T>(slot: &mut Option<T>, v: T) {
+    if slot.is_none() {
+        *slot = Some(v);
+    }
+}
+
+/// Depth-first (document order) search for the first element named `name`
+/// inside the element just started, or in the whole document when nothing is
+/// open; `f` consumes it and the rest is skipped. Returns whether it was found.
+pub(crate) fn find_first<'a>(
+    p: &mut Pull<'a, '_>,
+    name: &str,
+    f: &mut dyn FnMut(&mut Pull<'a, '_>, Tag<'a>) -> Result<(), XmlError>,
+) -> Result<bool, XmlError> {
+    let floor = p.depth().saturating_sub(1);
+    let top = p.depth() == 0;
+    let mut found = false;
+    loop {
+        match p.next()? {
+            Ev::Start(t) if !found && t.local() == name => {
+                found = true;
+                f(p, t)?;
+            }
+            Ev::End if !top && p.depth() == floor => return Ok(found),
+            Ev::Eof => return Ok(found),
+            _ => {}
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
