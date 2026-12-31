@@ -44,7 +44,7 @@ text), mirroring html5ever 0.40's insertion modes for: implied
 off), in-body rules (block elements closing `p`, `li`/`dd`/`dt`, headings,
 `pre`/`listing`/`textarea` LF, void elements, forms and the form pointer,
 `select`/`option`, raw-text and RCDATA elements, `</p>`/`</br>` quirks, generic
-end tags stopping at special elements), tables (`table`, sections, rows,
+end tags stopping at special elements), tables (`table`, `caption`, sections, rows,
 cells, `colgroup`/`col`, implied `tbody`/`tr`, whitespace-only table text,
 hidden inputs, quirks-mode `p` handling for no doctype and `<!DOCTYPE html>`),
 `template` (contents in their fragment, "in template" mode, template
@@ -62,7 +62,7 @@ It declines (and `auto` re-parses with html5ever) on: table parts
 directly inside `template` and a `template` left open at the end,
 framesets, `plaintext`, `applet`/`marquee`/`object`, ruby, MathML, HTML tags
 inside SVG and tags inside SVG `title`/`desc`/`foreignObject`, foster-parented
-table content, `caption`, `<!--` then `<script` inside a script, `\0`,
+table content, `<!--` then `<script` inside a script, `\0`,
 a tag cut off by the end of input, other doctypes when a table opens inside `p`, and input whose
 nesting `cap_nesting` would cut. The cap is replayed on a shadow stack, so
 streaming never needs the pre-pass.
@@ -85,10 +85,11 @@ streaming from 1,125 to 1,220 pages. `HtmlPage::html()` never re-serializes
 an element or attribute name outside `[A-Za-z0-9-_:.]` (the element is
 unwrapped, the attribute dropped).
 
-With the formatting list: 1,291 of 1,361 dev pages stream (2.6x faster than
-`tree` in total), same Markdown on every page. Remaining fallbacks: `caption`
-(21), `object` (8), unusual comments, script double-escape, `script`/`style`
-after `</head>`.
+With the formatting list: 1,291 of 1,361 dev pages stream; with `caption`
+("in caption" mode, a formatting marker): 1,312 (96%), 2.7x faster than
+`tree` in total, same Markdown on every page. Remaining fallbacks: `object`
+(8), unusual comments, script double-escape, `script`/`style` after
+`</head>`, a char reference right after `<textarea>`.
 
 ## Parsed Pages (`parse_html_page`)
 

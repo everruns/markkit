@@ -224,6 +224,7 @@ enum Mode {
     InTableBody,
     InRow,
     InCell,
+    InCaption,
     /// "In template" (before the template's first ordinary start tag).
     InTemplate,
     AfterBody,
@@ -639,7 +640,7 @@ impl Builder<'_> {
                     }
                     s = rest;
                 }
-                Mode::InBody | Mode::InCell | Mode::InTemplate => break,
+                Mode::InBody | Mode::InCell | Mode::InCaption | Mode::InTemplate => break,
                 // Table text: whitespace stays where it is; anything else
                 // would be foster-parented.
                 Mode::InTable | Mode::InTableBody | Mode::InRow | Mode::InColumnGroup => {
@@ -1066,6 +1067,19 @@ impl Builder<'_> {
         Ok(())
     }
 
+    /// Close the caption if it is in table scope (then the mode is "in
+    /// table"); `false` when there is none and the token is ignored.
+    fn close_caption(&mut self) -> R<bool> {
+        if !self.named_in_scope(Scope::Table, &local_name!("caption")) {
+            return Ok(false);
+        }
+        self.generate_implied_end_tags(None);
+        self.pop_until(|o| &*o.name == "caption")?;
+        self.clear_formatting_to_marker();
+        self.mode = Mode::InTable;
+        Ok(true)
+    }
+
     fn close_cell(&mut self) -> R {
         self.generate_implied_end_tags(None);
         self.pop_until(|o| matches!(&*o.name, "td" | "th"))?;
@@ -1087,6 +1101,7 @@ impl Builder<'_> {
         for (i, o) in self.stack.iter().enumerate().rev() {
             match &*o.name {
                 "td" | "th" if i > 0 => return Mode::InCell,
+                "caption" => return Mode::InCaption,
                 "tr" => return Mode::InRow,
                 "tbody" | "thead" | "tfoot" => return Mode::InTableBody,
                 "colgroup" => return Mode::InColumnGroup,
@@ -1230,8 +1245,33 @@ impl Builder<'_> {
                     }
                     self.close_cell()?;
                 }
+                Mode::InCaption => {
+                    if !matches!(
+                        &*tag.name,
+                        "caption"
+                            | "col"
+                            | "colgroup"
+                            | "tbody"
+                            | "td"
+                            | "tfoot"
+                            | "th"
+                            | "thead"
+                            | "tr"
+                    ) {
+                        break;
+                    }
+                    if !self.close_caption()? {
+                        return Ok(());
+                    }
+                }
                 Mode::InTable => match &*tag.name {
-                    "caption" => return unsupported("<caption>"),
+                    "caption" => {
+                        self.clear_to(&["table"])?;
+                        self.afl.push(Fmt::Marker);
+                        self.insert(tag, flags, true);
+                        self.mode = Mode::InCaption;
+                        return Ok(());
+                    }
                     "colgroup" => {
                         self.clear_to(&["table"])?;
                         self.insert(tag, flags, true);
@@ -1646,6 +1686,20 @@ impl Builder<'_> {
                         return Ok(());
                     }
                     _ => return unsupported(format!("</{}> inside a table", &**name)),
+                },
+                Mode::InCaption => match &**name {
+                    "caption" => {
+                        self.close_caption()?;
+                        return Ok(());
+                    }
+                    "table" => {
+                        if !self.close_caption()? {
+                            return Ok(());
+                        }
+                    }
+                    "body" | "col" | "colgroup" | "html" | "tbody" | "td" | "tfoot" | "th"
+                    | "thead" | "tr" => return Ok(()),
+                    _ => break,
                 },
                 Mode::InCell => match &**name {
                     "td" | "th" => {
@@ -2586,6 +2640,17 @@ mod tests {
             "<p><b>x<p>y<p>z",
             "<select><option>a</body>b</html>c</select>d",
             "</head></head>\n<p>x",
+            // Captions.
+            "<table><caption>c</caption><tr><td>x</table>",
+            "<table><caption><b>c<p>d</caption><tr><td>x</td></tr></table>e",
+            "<table><caption>c<tr><td>x</table>",
+            "<table><caption>c</table>d",
+            "<table><caption>c<td>x</td></caption></table>",
+            "<table><caption>c</tbody></td></caption><col><caption>d<caption>e</table>",
+            "<table><tr><td>x<caption>c</caption></table>",
+            "<table><tbody><tr><td>a</td></tr><caption>c</caption></tbody></table>",
+            "<caption>c</caption><table><caption><table><tr><td>n</table></caption></table>",
+            "<table><caption><i>c</i></body></html><div>d</div></table>",
         ];
         let mut supported = 0;
         for c in cases {
@@ -2603,7 +2668,6 @@ mod tests {
     fn unsupported_constructs_fall_back() {
         for src in [
             "<table>x</table>",
-            "<table><caption>c</caption></table>",
             "<table><div>x</div></table>",
             "x\0y",
             "<div",
@@ -2687,6 +2751,11 @@ mod tests {
             }
             for _ in 0..1 + next(2) {
                 s.push_str("<table class=t>");
+                match next(4) {
+                    0 => s.push_str("<caption>Cap <b>x</b></caption>\n"),
+                    1 => s.push_str(CELL[next(CELL.len())].replace("x", "<caption>c").as_str()),
+                    _ => {}
+                }
                 if next(3) == 0 {
                     s.push_str("<colgroup><col><col span=2></colgroup>\n");
                 }
