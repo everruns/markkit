@@ -12,7 +12,8 @@
 //! - Worksheets and shared strings are streamed ([`xmlstream`]): constant
 //!   memory per cell, cells go straight into the capped grid, whatever
 //!   `<dimension>` claims. Workbook, relationships and styles are small parts
-//!   parsed with [`crate::xml`] (depth and node limits).
+//!   read with the [`crate::xml::Pull`] event reader (depth and node limits,
+//!   no tree), keeping the tree lookups' first-match semantics.
 //! - Cell positions come from `r="B3"`; cells or rows without one follow the
 //!   previous position, like Excel. Columns past XFD or rows past 1 048 576 are
 //!   dropped.
@@ -28,6 +29,7 @@ use super::xmlstream::{self, attr, push_text, unescape_xstring};
 use crate::archive::ZipGuard;
 use crate::error::Error;
 use crate::limits::Budget;
+use crate::xml::{Pull, Tag, XmlError, each_child, find_first};
 
 /// Excel's grid: 1 048 576 rows × 16 384 columns (XFD).
 const MAX_ROW: u32 = 1_048_575;
@@ -94,22 +96,37 @@ fn read_rels(
     let Some(xml) = zip.read(&rels_path(part)).map_err(super::archive_err)? else {
         return Ok(Vec::new());
     };
-    let Ok(root) = crate::xml::parse(&xml, max_depth, budget) else {
-        return Ok(Vec::new());
-    };
+    // Malformed or over-limit relationships read as none, as before.
+    Ok(rels_list(&xml, max_depth, budget).unwrap_or_default())
+}
+
+/// Internal relationships of the first top-level `Relationships`.
+fn rels_list(
+    xml: &[u8],
+    max_depth: usize,
+    budget: &Budget,
+) -> Result<Vec<(String, String, String)>, XmlError> {
     let mut out = Vec::new();
-    if let Some(rels) = root.child("Relationships") {
-        for r in rels.elements().filter(|e| e.name == "Relationship") {
-            let external = r
-                .attr("TargetMode")
-                .is_some_and(|m| m.eq_ignore_ascii_case("External"));
-            if let (false, Some(id), Some(t), Some(target)) =
-                (external, r.attr("Id"), r.attr("Type"), r.attr("Target"))
-            {
-                out.push((id.to_string(), t.to_string(), target.to_string()));
-            }
+    let mut seen = false;
+    each_child(&mut Pull::new(xml, max_depth, budget), |p, t| {
+        if seen || t.local() != "Relationships" {
+            return p.skip();
         }
-    }
+        seen = true;
+        each_child(p, |p, r| {
+            if r.local() == "Relationship" {
+                let external = r
+                    .attr("TargetMode")
+                    .is_some_and(|m| m.eq_ignore_ascii_case("External"));
+                if let (false, Some(id), Some(t), Some(target)) =
+                    (external, r.attr("Id"), r.attr("Type"), r.attr("Target"))
+                {
+                    out.push((id.into_owned(), t.into_owned(), target.into_owned()));
+                }
+            }
+            p.skip()
+        })
+    })?;
     Ok(out)
 }
 
@@ -141,9 +158,9 @@ pub(crate) fn open(
         .read(part)
         .map_err(a)?
         .ok_or_else(|| err(format!("missing {part}")))?;
-    let root = crate::xml::parse(&xml, max_depth, budget).map_err(|e| match e {
-        crate::xml::XmlError::Limit(l) => Error::ResourceLimit(l),
-        crate::xml::XmlError::Invalid(m) => err(m),
+    let wbx = read_workbook_xml(&xml, max_depth, budget).map_err(|e| match e {
+        XmlError::Limit(l) => Error::ResourceLimit(l),
+        XmlError::Invalid(m) => err(m),
     })?;
     let dir = part.rsplit_once('/').map_or("", |(d, _)| d);
     let rels = read_rels(zip, part, max_depth, budget)?;
@@ -157,28 +174,23 @@ pub(crate) fn open(
         m.first().map(|(_, _, target)| resolve(dir, target))
     };
 
-    let mut wb = Workbook::default();
-    let wbe = root.find("workbook").unwrap_or(&root);
-    wb.is_1904 = wbe
-        .child("workbookPr")
-        .and_then(|p| p.attr("date1904"))
-        .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true"));
-    if let Some(sheets) = wbe.child("sheets") {
-        for s in sheets.elements().filter(|e| e.name == "sheet") {
-            let name = s.attr("name").unwrap_or_default().to_string();
-            let rid = s.attr_prefixed("id");
-            let part = rid.and_then(|rid| {
-                rels.iter()
-                    .find(|(id, t, _)| id == rid && t.ends_with(WORKSHEET_REL))
-                    .map(|(_, _, target)| resolve(dir, target))
-            });
-            let visible = !matches!(s.attr("state"), Some("hidden" | "veryHidden"));
-            wb.sheets.push(SheetRef {
-                name,
-                part,
-                visible,
-            });
-        }
+    let mut wb = Workbook {
+        is_1904: wbx
+            .date1904
+            .is_some_and(|v| v == "1" || v.eq_ignore_ascii_case("true")),
+        ..Workbook::default()
+    };
+    for (name, rid, visible) in wbx.sheets {
+        let part = rid.and_then(|rid| {
+            rels.iter()
+                .find(|(id, t, _)| *id == rid && t.ends_with(WORKSHEET_REL))
+                .map(|(_, _, target)| resolve(dir, target))
+        });
+        wb.sheets.push(SheetRef {
+            name,
+            part,
+            visible,
+        });
     }
     let sst = target(SHARED_STRINGS_REL).unwrap_or_else(|| resolve(dir, "sharedStrings.xml"));
     if let Some(data) = zip.read(&sst).map_err(a)? {
@@ -253,38 +265,159 @@ fn read_shared_strings(data: &[u8], budget: &Budget) -> Result<Vec<String>, Erro
 
 /// Number format kind per cell XF. Best effort: malformed styles → no dates.
 fn read_styles(data: &[u8], max_depth: usize, budget: &Budget) -> Vec<NumKind> {
-    let Ok(root) = crate::xml::parse(data, max_depth, budget) else {
-        return Vec::new();
-    };
-    let Some(ss) = root.find("styleSheet") else {
-        return Vec::new();
-    };
-    let custom: HashMap<u32, NumKind> = ss
-        .child("numFmts")
-        .map(|n| {
-            n.elements()
-                .filter(|e| e.name == "numFmt")
-                .filter_map(|e| {
-                    let id = e.attr("numFmtId")?.trim().parse().ok()?;
-                    Some((id, custom_kind(e.attr("formatCode")?)))
-                })
-                .collect()
-        })
-        .unwrap_or_default();
-    ss.child("cellXfs")
-        .map(|x| {
-            x.elements()
-                .filter(|e| e.name == "xf")
-                .map(|e| {
-                    let id: u32 = e
-                        .attr("numFmtId")
-                        .and_then(|v| v.trim().parse().ok())
-                        .unwrap_or(0);
-                    custom.get(&id).copied().unwrap_or_else(|| builtin_kind(id))
-                })
-                .collect()
-        })
+    styles_xml(data, max_depth, budget).unwrap_or_default()
+}
+
+/// First `styleSheet`: its first `numFmts` and first `cellXfs`.
+fn styles_xml(data: &[u8], max_depth: usize, budget: &Budget) -> Result<Vec<NumKind>, XmlError> {
+    let mut custom: Option<HashMap<u32, NumKind>> = None;
+    let mut xfs: Option<Vec<u32>> = None;
+    find_first(
+        &mut Pull::new(data, max_depth, budget),
+        "styleSheet",
+        &mut |p, _| {
+            each_child(p, |p, t| match t.local() {
+                "numFmts" if custom.is_none() => {
+                    let mut m = HashMap::new();
+                    each_child(p, |p, e| {
+                        if e.local() == "numFmt"
+                            && let Some(id) = e.attr("numFmtId").and_then(|v| v.trim().parse().ok())
+                            && let Some(code) = e.attr("formatCode")
+                        {
+                            m.insert(id, custom_kind(&code));
+                        }
+                        p.skip()
+                    })?;
+                    custom = Some(m);
+                    Ok(())
+                }
+                "cellXfs" if xfs.is_none() => {
+                    let mut v = Vec::new();
+                    each_child(p, |p, e| {
+                        if e.local() == "xf" {
+                            v.push(
+                                e.attr("numFmtId")
+                                    .and_then(|v| v.trim().parse().ok())
+                                    .unwrap_or(0),
+                            );
+                        }
+                        p.skip()
+                    })?;
+                    xfs = Some(v);
+                    Ok(())
+                }
+                _ => p.skip(),
+            })
+        },
+    )?;
+    let custom = custom.unwrap_or_default();
+    Ok(xfs
         .unwrap_or_default()
+        .into_iter()
+        .map(|id| custom.get(&id).copied().unwrap_or_else(|| builtin_kind(id)))
+        .collect())
+}
+
+/// What the workbook part says about sheets.
+#[derive(Default)]
+struct WorkbookXml {
+    date1904: Option<String>,
+    /// `(name, r:id, visible)` in order.
+    sheets: Vec<(String, Option<String>, bool)>,
+}
+
+/// The first `workbook` element anywhere (document order) or, when there is
+/// none, the top level stands in for it: its first `workbookPr` and first
+/// `sheets` child.
+fn read_workbook_xml(
+    xml: &[u8],
+    max_depth: usize,
+    budget: &Budget,
+) -> Result<WorkbookXml, XmlError> {
+    let mut found: Option<WorkbookXml> = None;
+    let mut top = WorkbookXml::default();
+    let (mut top_pr, mut top_sheets) = (false, false);
+    let mut p = Pull::new(xml, max_depth, budget);
+    each_child(&mut p, |p, t| {
+        if found.is_some() {
+            return p.skip();
+        }
+        match t.local() {
+            "workbook" => {
+                found = Some(workbook_children(p)?);
+                Ok(())
+            }
+            "workbookPr" if !top_pr => {
+                top_pr = true;
+                top.date1904 = t.attr("date1904").map(|v| v.into_owned());
+                find_workbook(p, &mut found)
+            }
+            "sheets" if !top_sheets => {
+                top_sheets = true;
+                each_child(p, |p, s| {
+                    if found.is_some() {
+                        return p.skip();
+                    }
+                    if s.local() == "workbook" {
+                        found = Some(workbook_children(p)?);
+                        return Ok(());
+                    }
+                    if s.local() == "sheet" {
+                        top.sheets.push(sheet_entry(&s));
+                    }
+                    find_workbook(p, &mut found)
+                })
+            }
+            _ => find_workbook(p, &mut found),
+        }
+    })?;
+    Ok(found.unwrap_or(top))
+}
+
+/// Preorder search for `workbook` inside the element just started.
+fn find_workbook(p: &mut Pull<'_, '_>, found: &mut Option<WorkbookXml>) -> Result<(), XmlError> {
+    if found.is_some() {
+        return p.skip();
+    }
+    let mut hit = None;
+    if find_first(p, "workbook", &mut |p, _| {
+        hit = Some(workbook_children(p)?);
+        Ok(())
+    })? {
+        *found = hit;
+    }
+    Ok(())
+}
+
+fn workbook_children(p: &mut Pull<'_, '_>) -> Result<WorkbookXml, XmlError> {
+    let mut wb = WorkbookXml::default();
+    let (mut pr, mut sheets) = (false, false);
+    each_child(p, |p, t| match t.local() {
+        "workbookPr" if !pr => {
+            pr = true;
+            wb.date1904 = t.attr("date1904").map(|v| v.into_owned());
+            p.skip()
+        }
+        "sheets" if !sheets => {
+            sheets = true;
+            each_child(p, |p, s| {
+                if s.local() == "sheet" {
+                    wb.sheets.push(sheet_entry(&s));
+                }
+                p.skip()
+            })
+        }
+        _ => p.skip(),
+    })?;
+    Ok(wb)
+}
+
+fn sheet_entry(s: &Tag<'_>) -> (String, Option<String>, bool) {
+    (
+        s.attr("name").unwrap_or_default().into_owned(),
+        s.attr_prefixed("id").map(|v| v.into_owned()),
+        !matches!(s.attr("state").as_deref(), Some("hidden" | "veryHidden")),
+    )
 }
 
 /// `"B3"` → `(row 2, col 1)`; `None` when malformed or outside the grid.
@@ -467,6 +600,76 @@ impl Workbook {
 mod tests {
     use super::*;
     use crate::limits::Limits;
+
+    fn wb_xml(xml: &str) -> Result<WorkbookXml, XmlError> {
+        read_workbook_xml(xml.as_bytes(), 64, &Budget::new(&Limits::default()))
+    }
+
+    fn names(w: &WorkbookXml) -> Vec<&str> {
+        w.sheets.iter().map(|s| s.0.as_str()).collect()
+    }
+
+    #[test]
+    fn workbook_part_keeps_tree_lookup_semantics() {
+        // First `workbook` in document order wins, even nested or after a
+        // top-level `sheets`; only its first `sheets` / `workbookPr` count.
+        let w = wb_xml(
+            r#"<x><sheets><sheet name="top"/></sheets><y><workbook><workbookPr date1904="1"/><sheets><sheet name="a" r:id="r1" state="hidden"/><other/><sheet name="b"/></sheets><sheets><sheet name="c"/></sheets><workbookPr date1904="0"/></workbook></y><workbook><sheets><sheet name="late"/></sheets></workbook></x>"#,
+        )
+        .unwrap();
+        assert_eq!(names(&w), ["a", "b"]);
+        assert_eq!(w.date1904.as_deref(), Some("1"));
+        assert_eq!(w.sheets[0].1.as_deref(), Some("r1"));
+        assert!(!w.sheets[0].2 && w.sheets[1].2);
+        // A `workbook` inside the top-level `sheets` still wins.
+        let w = wb_xml(r#"<sheets><sheet name="top"/><workbook><sheets><sheet name="in"/></sheets></workbook></sheets>"#).unwrap();
+        assert_eq!(names(&w), ["in"]);
+        // No `workbook` at all: the top level stands in (first of each).
+        let w = wb_xml(r#"<workbookPr date1904="true"/><sheets><sheet name="s1"/></sheets><sheets><sheet name="s2"/></sheets>"#).unwrap();
+        assert_eq!(names(&w), ["s1"]);
+        assert_eq!(w.date1904.as_deref(), Some("true"));
+        // Malformed after the sheets is still an error, as with the tree.
+        assert!(
+            wb_xml(r#"<workbook><sheets><sheet name="a"/></sheets></workbook><x a="1"#).is_err()
+        );
+    }
+
+    #[test]
+    fn styles_part_first_style_sheet_first_lists() {
+        let b = Budget::new(&Limits::default());
+        let xml = r#"<w><styleSheet><numFmts><numFmt numFmtId="200" formatCode="yyyy-mm-dd"/></numFmts><cellXfs><xf numFmtId="200"/><xf/><xf numFmtId="14"/></cellXfs><cellXfs><xf numFmtId="14"/></cellXfs></styleSheet><styleSheet><cellXfs/></styleSheet></w>"#;
+        let kinds = read_styles(xml.as_bytes(), 64, &b);
+        assert_eq!(kinds.len(), 3);
+        assert_eq!(kinds[0], custom_kind("yyyy-mm-dd"));
+        assert_eq!(kinds[1], builtin_kind(0));
+        assert_eq!(kinds[2], builtin_kind(14));
+        // Malformed or over the nesting cap: no styles.
+        assert!(
+            read_styles(
+                b"<styleSheet><cellXfs><xf/></cellXfs></styleSheet><a b='1",
+                64,
+                &b
+            )
+            .is_empty()
+        );
+        assert!(read_styles(xml.as_bytes(), 2, &b).is_empty());
+    }
+
+    #[test]
+    fn relationships_first_top_level_internal_only() {
+        let b = Budget::new(&Limits::default());
+        let xml = r#"<Relationships><Relationship Id="r1" Type="t" Target="a.xml"/><Relationship Id="r2" Type="t" Target="http://x" TargetMode="External"/><g><Relationship Id="r3" Type="t" Target="nested.xml"/></g><Relationship Id="r4" Type="t"/></Relationships><Relationships><Relationship Id="r5" Type="t" Target="b.xml"/></Relationships>"#;
+        let r = rels_list(xml.as_bytes(), 64, &b).unwrap();
+        assert_eq!(r, vec![("r1".into(), "t".into(), "a.xml".into())]);
+        assert!(
+            rels_list(
+                b"<Relationships><Relationship Id='a' Type='t' Target='x'/></Relationships><",
+                64,
+                &b
+            )
+            .is_err()
+        );
+    }
 
     fn cells(wb: &Workbook, xml: &str) -> Vec<(u32, u32, Value)> {
         let budget = Budget::new(&Limits::default());

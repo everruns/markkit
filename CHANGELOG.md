@@ -70,6 +70,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   unchanged.
 - PPTX extraction streams every XML part too (about 45% less time on small
   decks). Output and limits are unchanged.
+- XLSX and XLSB read their workbook, styles and relationship parts without
+  building XML trees (about 20-35% less time on small workbooks). Output and
+  limits are unchanged.
 - ODT and ODP extraction stream every XML part too (about 30-45% less time).
   Output and limits are unchanged; when a file breaks a limit in both
   `styles.xml` and `content.xml`, the error now names `styles.xml`.

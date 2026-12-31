@@ -358,6 +358,10 @@ paragraphs, lists, tables, links, hidden text and limits behave as in ODT.
   (counted in `stats.rows`).
 - The XLSX workbook part comes from the `_rels/.rels` officeDocument relationship, falling
   back to `xl/workbook.xml` when it is missing or dangling (hand-built files).
+- Every spreadsheet XML part streams through `xml::Pull` or `xmlstream` (no XML tree):
+  workbook, styles, relationships and core properties keep the former tree lookups (first
+  `workbook` in document order, else the top level; first `sheets`, `numFmts`, `cellXfs`),
+  and malformed styles or relationships still read as empty.
 - Only cached values render; formulas are never evaluated or decoded. XLS reads NUMBER,
   RK, MULRK, LABELSST, LABEL, RSTRING, BOOLERR and FORMULA results (BIFF3–8 record ids);
   BIFF5 text uses the workbook CODEPAGE. Encrypted XLS (FILEPASS) is an error.

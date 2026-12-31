@@ -159,25 +159,57 @@ pub(crate) fn open(
 
 /// `(Id, Type, Target)` from `xl/_rels/workbook.bin.rels`; malformed XML → empty.
 fn parse_rels(xml: &[u8], max_depth: usize, budget: &Budget) -> Vec<(String, String, String)> {
-    let Ok(root) = crate::xml::parse(xml, max_depth, budget) else {
-        return Vec::new();
-    };
-    let mut out = Vec::new();
-    let mut stack = vec![&root];
-    while let Some(el) = stack.pop() {
-        for c in el.elements() {
-            if c.name == "Relationship" {
-                if let (Some(id), Some(t), Some(target)) =
-                    (c.attr("Id"), c.attr("Type"), c.attr("Target"))
-                {
-                    out.push((id.to_string(), t.to_string(), target.to_string()));
-                }
-            } else {
-                stack.push(c);
-            }
-        }
+    rels_any_depth(xml, max_depth, budget).unwrap_or_default()
+}
+
+/// Every `Relationship` not inside another one, in the order of the former
+/// tree walk: an element's own relationships, then its other children, last
+/// child first. Only the element skeleton is kept, not the XML.
+fn rels_any_depth(
+    xml: &[u8],
+    max_depth: usize,
+    budget: &Budget,
+) -> Result<Vec<(String, String, String)>, crate::xml::XmlError> {
+    #[derive(Default)]
+    struct Container {
+        rels: Vec<(String, String, String)>,
+        kids: Vec<usize>,
     }
-    out
+    fn walk(
+        p: &mut crate::xml::Pull<'_, '_>,
+        cur: usize,
+        cs: &mut Vec<Container>,
+    ) -> Result<(), crate::xml::XmlError> {
+        crate::xml::each_child(p, |p, t| {
+            if t.local() == "Relationship" {
+                if let (Some(id), Some(ty), Some(target)) =
+                    (t.attr("Id"), t.attr("Type"), t.attr("Target"))
+                {
+                    cs[cur]
+                        .rels
+                        .push((id.into_owned(), ty.into_owned(), target.into_owned()));
+                }
+                return p.skip();
+            }
+            let id = cs.len();
+            cs.push(Container::default());
+            cs[cur].kids.push(id);
+            walk(p, id, cs)
+        })
+    }
+    let mut cs = vec![Container::default()];
+    walk(
+        &mut crate::xml::Pull::new(xml, max_depth, budget),
+        0,
+        &mut cs,
+    )?;
+    let mut out = Vec::new();
+    let mut stack = vec![0];
+    while let Some(e) = stack.pop() {
+        out.append(&mut cs[e].rels);
+        stack.extend_from_slice(&cs[e].kids);
+    }
+    Ok(out)
 }
 
 /// Resolve a relationship target relative to `xl/`.
@@ -334,6 +366,41 @@ impl Workbook {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn relationships_keep_tree_walk_order() {
+        // Former tree walk: an element's own relationships, then its other
+        // children last first; nothing inside a Relationship is read.
+        let b = Budget::new(&crate::limits::Limits::default());
+        let xml = r#"<R><Relationship Id="1" Type="t" Target="a"><Relationship Id="in" Type="t" Target="x"/></Relationship><g><Relationship Id="2" Type="t" Target="b"/></g><h><Relationship Id="3" Type="t" Target="c"/><k><Relationship Id="4" Type="t" Target="d"/></k></h><Relationship Id="5" Type="t" Target="e"/></R>"#;
+        let ids: Vec<String> = parse_rels(xml.as_bytes(), 64, &b)
+            .into_iter()
+            .map(|r| r.0)
+            .collect();
+        // Oracle: the same walk over the tree.
+        let root = crate::xml::parse(xml.as_bytes(), 64, &b).unwrap();
+        let mut want = Vec::new();
+        let mut stack = vec![&root];
+        while let Some(el) = stack.pop() {
+            for c in el.elements() {
+                if c.name == "Relationship" {
+                    want.push(c.attr("Id").unwrap().to_string());
+                } else {
+                    stack.push(c);
+                }
+            }
+        }
+        assert_eq!(ids, want);
+        assert_eq!(ids, ["1", "5", "3", "4", "2"]);
+        assert!(
+            parse_rels(
+                b"<R><Relationship Id='1' Type='t' Target='a'/></R><x a='1",
+                64,
+                &b
+            )
+            .is_empty()
+        );
+    }
 
     fn rec(out: &mut Vec<u8>, typ: u16, data: &[u8]) {
         if typ < 0x80 {

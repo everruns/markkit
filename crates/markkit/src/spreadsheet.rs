@@ -520,8 +520,14 @@ fn read_dc_title(
 }
 
 fn dc_title(xml: &[u8], max_depth: usize, budget: &Budget) -> Option<String> {
-    let root = crate::xml::parse(xml, max_depth, budget).ok()?;
-    clean_title(&root.find("title")?.text())
+    let mut title = None;
+    let mut p = crate::xml::Pull::new(xml, max_depth, budget);
+    crate::xml::find_first(&mut p, "title", &mut |p, _| {
+        title = Some(p.text()?.into_owned());
+        Ok(())
+    })
+    .ok()?;
+    clean_title(&title?)
 }
 
 #[cfg(test)]
