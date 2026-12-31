@@ -56,7 +56,6 @@ use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
-use base64::Engine as _;
 use futures_core::Stream;
 use serde::{Deserialize, Serialize};
 
@@ -607,15 +606,13 @@ fn parse_request(inner: &ToolInner, args: serde_json::Value) -> Result<Request, 
                 "`content_base64` перевищує ліміт розміру вхідних даних",
             ));
         }
-        let bytes = base64::engine::general_purpose::STANDARD
-            .decode(encoded.trim())
-            .map_err(|_| {
-                user_err(
-                    locale,
-                    "`content_base64` is not valid base64",
-                    "`content_base64` не є коректним base64",
-                )
-            })?;
+        let bytes = crate::base64::decode_strict(encoded.trim().as_bytes()).ok_or_else(|| {
+            user_err(
+                locale,
+                "`content_base64` is not valid base64",
+                "`content_base64` не є коректним base64",
+            )
+        })?;
         Source::Bytes(bytes)
     };
 
@@ -957,7 +954,7 @@ mod tests {
 
     #[tokio::test]
     async fn base64_source_with_hint() {
-        let encoded = base64::engine::general_purpose::STANDARD.encode("<p>bytes</p>");
+        let encoded = crate::base64::encode(b"<p>bytes</p>");
         let out = run_ok(
             &tool(),
             json!({"content_base64": encoded, "file_name": "page.html"}),
@@ -1078,7 +1075,7 @@ mod tests {
     #[tokio::test]
     async fn unsupported_format_is_user_facing() {
         // PPTX is detected but never supported, whatever features are on.
-        let encoded = base64::engine::general_purpose::STANDARD.encode("not a deck");
+        let encoded = crate::base64::encode(b"not a deck");
         let e = tool()
             .execution(json!({"content_base64": encoded, "file_name": "a.pptx"}))
             .unwrap()

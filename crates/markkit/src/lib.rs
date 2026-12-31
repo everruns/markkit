@@ -164,6 +164,8 @@
     feature = "epub"
 ))]
 mod archive;
+#[cfg(any(feature = "tool", feature = "email"))]
+mod base64;
 pub mod config;
 mod csv;
 #[cfg(feature = "doc")]

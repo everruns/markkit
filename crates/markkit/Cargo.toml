@@ -53,7 +53,7 @@ epub = ["html", "dep:miniz_oxide", "dep:quick-xml"]
 http_client = ["dep:reqwest", "dep:tokio", "tokio/net"]
 logging = ["dep:tracing"]
 # LLM tool contract (`markkit::tool`): Everruns toolkit-library shape.
-tool = ["dep:tower", "dep:futures-core", "dep:base64", "dep:tokio", "tokio/sync"]
+tool = ["dep:tower", "dep:futures-core", "dep:tokio", "tokio/sync"]
 # JSON Schema for the IR (`markkit::ir::json_schema()`)
 json-schema = ["dep:schemars"]
 all_formats = ["html", "pdf", "pdf-cjk", "docx", "pptx", "spreadsheet", "markdown", "email", "odt", "epub", "doclang", "rtf", "ppt", "doc"]
@@ -109,7 +109,6 @@ tracing = { workspace = true, optional = true }
 # LLM tool (optional)
 tower = { workspace = true, optional = true }
 futures-core = { workspace = true, optional = true }
-base64 = { workspace = true, optional = true }
 
 [dev-dependencies]
 anyhow.workspace = true

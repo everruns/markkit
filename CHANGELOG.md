@@ -117,6 +117,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   does better: Shift-JIS/GB18030/Big5/EUC-KR bodies decode, multipart
   digest entries are listed as messages, and multiparts with broken
   delimiters show their text instead of an empty attachment.
+- The LLM tool's `content_base64` and MIME bodies are decoded by Markkit's
+  own base64 decoder; the `base64` crate (~9k lines, 22 `unsafe` blocks) is
+  no longer a dependency of `tool` builds (CLI, WASM). Validation is
+  unchanged: canonical padded standard-alphabet input only.
 - Spreadsheets (XLSX/XLSM, XLS, ODS) are read by Markkit's own readers;
   the calamine dependency is gone (RUSTSEC-2026-0436, RUSTSEC-2026-0628:
   panics and unbounded allocations in its XLS/XLSB/ODS readers). Every
