@@ -223,6 +223,16 @@ eval-ocr *args:
 eval-anydoc *args:
     target/public-benchmarks/venv/bin/python scripts/compare_anydoc.py {{args}}
 
+# Wasm speed vs Blood AnyDoc + @firecrawl/anydoc-wasm (local paths, nothing fetched), Blood's method.
+# Add Blood to the quality run with: just eval-anydoc --blood BLOOD
+bench-blood-anydoc blood anydoc *args:
+    bash scripts/install-wasm-bindgen.sh
+    for p in wasm-release release; do \
+      cargo build --locked -p markkit-wasm --features bench-all-formats --target wasm32-unknown-unknown --profile $p && \
+      wasm-bindgen target/wasm32-unknown-unknown/$p/markkit_wasm.wasm --target web --out-dir target/blood-compare/mk-$p --out-name markkit_wasm; \
+    done
+    node scripts/compare_blood_anydoc.mjs --blood {{blood}} --anydoc {{anydoc}} --markkit markkit_oz=target/blood-compare/mk-wasm-release --markkit markkit_o3=target/blood-compare/mk-release {{args}}
+
 # OCR verification: pinned corpus + ground truth, CER/WER gates vs Tesseract (eng, ukr, chi_sim).
 eval-ocr-verify *args:
     python3 scripts/ocr_verify.py {{args}}

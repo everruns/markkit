@@ -1,0 +1,2177 @@
+{
+  "provenance": {
+    "date": "2026-12-31",
+    "platform": "Linux x86_64",
+    "markkit_revision": "e48c91a4176b5a4e703f8922c508d1c2f8de1200",
+    "anydoc_version": "0.2.5",
+    "corpus_contract": "9c558864ae0d463528ea92d088f55aed75f12c36f5345ca75f7e923c6f44066c",
+    "markkit_sha256": "7e28bf83206ab4c20efdd619f636b66aea095595a2895261fd8c27f7dbae231e",
+    "anydoc_sha256": "e348d5c5eccd3406eef66781669425bb579a4ee2b1d0d0b23638a8b58430562e",
+    "blood_wasm_sha256": "aa6b1a682d1d5e8a91d258fe269137f9bf21e16785368166142e6da9b77a7ab2",
+    "blood_revision": "9735f6c9e48974710a20dd95117bea7a3fc38569",
+    "cpu_count": 4
+  },
+  "summary": [
+    {
+      "corpus": "legacy",
+      "format": "doc",
+      "docs": 3,
+      "both_converted": 3,
+      "markkit_score_both": 0.9988666666666667,
+      "anydoc_score_both": 0.9988666666666667,
+      "markkit_score": 0.9988666666666667,
+      "markkit_median_ms": 2.949950000015633,
+      "markkit_errors": 0,
+      "anydoc_score": 0.9988666666666667,
+      "anydoc_median_ms": 3.5840589999907024,
+      "anydoc_errors": 0,
+      "blood_score": 0.7468666666666667,
+      "blood_median_ms": 31.360840000047574,
+      "blood_errors": 0,
+      "blood_auto_score": null,
+      "blood_auto_median_ms": null,
+      "blood_auto_errors": null
+    },
+    {
+      "corpus": "legacy",
+      "format": "odp",
+      "docs": 2,
+      "both_converted": 2,
+      "markkit_score_both": 0.99195,
+      "anydoc_score_both": 0.9917,
+      "markkit_score": 0.99195,
+      "markkit_median_ms": 9.94778300002963,
+      "markkit_errors": 0,
+      "anydoc_score": 0.9917,
+      "anydoc_median_ms": 14.720017999991342,
+      "anydoc_errors": 0,
+      "blood_score": 0.9596,
+      "blood_median_ms": 77.12590549994047,
+      "blood_errors": 0,
+      "blood_auto_score": null,
+      "blood_auto_median_ms": null,
+      "blood_auto_errors": null
+    },
+    {
+      "corpus": "legacy",
+      "format": "ods",
+      "docs": 2,
+      "both_converted": 2,
+      "markkit_score_both": 1.0,
+      "anydoc_score_both": 0.96665,
+      "markkit_score": 1.0,
+      "markkit_median_ms": 2.8263315000458533,
+      "markkit_errors": 0,
+      "anydoc_score": 0.96665,
+      "anydoc_median_ms": 2.503064999984872,
+      "anydoc_errors": 0,
+      "blood_score": 1.0,
+      "blood_median_ms": 76.16317299999764,
+      "blood_errors": 0,
+      "blood_auto_score": null,
+      "blood_auto_median_ms": null,
+      "blood_auto_errors": null
+    },
+    {
+      "corpus": "legacy",
+      "format": "odt",
+      "docs": 3,
+      "both_converted": 3,
+      "markkit_score_both": 0.9975666666666667,
+      "anydoc_score_both": 0.9974999999999999,
+      "markkit_score": 0.9975666666666667,
+      "markkit_median_ms": 4.0533430000095905,
+      "markkit_errors": 0,
+      "anydoc_score": 0.9974999999999999,
+      "anydoc_median_ms": 3.6996079999198628,
+      "anydoc_errors": 0,
+      "blood_score": 0.9975666666666667,
+      "blood_median_ms": 74.5353710000245,
+      "blood_errors": 0,
+      "blood_auto_score": null,
+      "blood_auto_median_ms": null,
+      "blood_auto_errors": null
+    },
+    {
+      "corpus": "legacy",
+      "format": "ppt",
+      "docs": 2,
+      "both_converted": 2,
+      "markkit_score_both": 0.7419,
+      "anydoc_score_both": 0.74715,
+      "markkit_score": 0.7419,
+      "markkit_median_ms": 3.0525889999921674,
+      "markkit_errors": 0,
+      "anydoc_score": 0.74715,
+      "anydoc_median_ms": 2.532953000013549,
+      "anydoc_errors": 0,
+      "blood_score": 0.7471,
+      "blood_median_ms": 31.50039700005891,
+      "blood_errors": 0,
+      "blood_auto_score": null,
+      "blood_auto_median_ms": null,
+      "blood_auto_errors": null
+    },
+    {
+      "corpus": "legacy",
+      "format": "rtf",
+      "docs": 3,
+      "both_converted": 3,
+      "markkit_score_both": 0.9983666666666666,
+      "anydoc_score_both": 0.9991333333333333,
+      "markkit_score": 0.9983666666666666,
+      "markkit_median_ms": 3.83487499993862,
+      "markkit_errors": 0,
+      "anydoc_score": 0.9991333333333333,
+      "anydoc_median_ms": 7.155655000019578,
+      "anydoc_errors": 0,
+      "blood_score": 0.7483666666666666,
+      "blood_median_ms": 42.853453000020636,
+      "blood_errors": 0,
+      "blood_auto_score": null,
+      "blood_auto_median_ms": null,
+      "blood_auto_errors": null
+    },
+    {
+      "corpus": "legacy",
+      "format": "xls",
+      "docs": 2,
+      "both_converted": 2,
+      "markkit_score_both": 1.0,
+      "anydoc_score_both": 0.96665,
+      "markkit_score": 1.0,
+      "markkit_median_ms": 2.4038100000325358,
+      "markkit_errors": 0,
+      "anydoc_score": 0.96665,
+      "anydoc_median_ms": 1.675562999992053,
+      "anydoc_errors": 0,
+      "blood_score": 0.5059,
+      "blood_median_ms": 27.62926050002079,
+      "blood_errors": 0,
+      "blood_auto_score": null,
+      "blood_auto_median_ms": null,
+      "blood_auto_errors": null
+    },
+    {
+      "corpus": "native",
+      "format": "csv",
+      "docs": 2,
+      "both_converted": 2,
+      "markkit_score_both": 1.0,
+      "anydoc_score_both": 1.0,
+      "markkit_score": 1.0,
+      "markkit_median_ms": 3.2623780000449187,
+      "markkit_errors": 0,
+      "anydoc_score": 1.0,
+      "anydoc_median_ms": 3.2686220000073263,
+      "anydoc_errors": 0,
+      "blood_score": 1.0,
+      "blood_median_ms": 37.18229400004702,
+      "blood_errors": 0,
+      "blood_auto_score": null,
+      "blood_auto_median_ms": null,
+      "blood_auto_errors": null
+    },
+    {
+      "corpus": "native",
+      "format": "docx",
+      "docs": 3,
+      "both_converted": 3,
+      "markkit_score_both": 0.9988666666666667,
+      "anydoc_score_both": 0.9975666666666667,
+      "markkit_score": 0.9988666666666667,
+      "markkit_median_ms": 4.7379939999245835,
+      "markkit_errors": 0,
+      "anydoc_score": 0.9975666666666667,
+      "anydoc_median_ms": 5.234176000044499,
+      "anydoc_errors": 0,
+      "blood_score": 0.9991,
+      "blood_median_ms": 75.16988099996524,
+      "blood_errors": 0,
+      "blood_auto_score": null,
+      "blood_auto_median_ms": null,
+      "blood_auto_errors": null
+    },
+    {
+      "corpus": "native",
+      "format": "epub",
+      "docs": 3,
+      "both_converted": 3,
+      "markkit_score_both": 0.9892,
+      "anydoc_score_both": 0.9939666666666667,
+      "markkit_score": 0.9892,
+      "markkit_median_ms": 6.216770999913024,
+      "markkit_errors": 0,
+      "anydoc_score": 0.9939666666666667,
+      "anydoc_median_ms": 7.695746000081272,
+      "anydoc_errors": 0,
+      "blood_score": 0.9906,
+      "blood_median_ms": 78.76561099999435,
+      "blood_errors": 0,
+      "blood_auto_score": null,
+      "blood_auto_median_ms": null,
+      "blood_auto_errors": null
+    },
+    {
+      "corpus": "native",
+      "format": "pdf",
+      "docs": 23,
+      "both_converted": 16,
+      "markkit_score_both": 0.9317,
+      "anydoc_score_both": 0.88725625,
+      "markkit_score": 0.8047608695652174,
+      "markkit_median_ms": 35.23514200003319,
+      "markkit_errors": 0,
+      "anydoc_score": 0.6172217391304348,
+      "anydoc_median_ms": 58.90120049991765,
+      "anydoc_errors": 7,
+      "blood_score": 0.5739391304347826,
+      "blood_median_ms": 116.91034949996038,
+      "blood_errors": 3,
+      "blood_auto_score": 0.6368478260869566,
+      "blood_auto_median_ms": 112.86600300002192,
+      "blood_auto_errors": 3
+    },
+    {
+      "corpus": "native",
+      "format": "pptx",
+      "docs": 2,
+      "both_converted": 2,
+      "markkit_score_both": 0.9947,
+      "anydoc_score_both": 0.9869,
+      "markkit_score": 0.9947,
+      "markkit_median_ms": 7.856232499989346,
+      "markkit_errors": 0,
+      "anydoc_score": 0.9869,
+      "anydoc_median_ms": 7.341212500023175,
+      "anydoc_errors": 0,
+      "blood_score": 0.9533499999999999,
+      "blood_median_ms": 82.48849799997515,
+      "blood_errors": 0,
+      "blood_auto_score": null,
+      "blood_auto_median_ms": null,
+      "blood_auto_errors": null
+    },
+    {
+      "corpus": "native",
+      "format": "xlsx",
+      "docs": 2,
+      "both_converted": 2,
+      "markkit_score_both": 1.0,
+      "anydoc_score_both": 0.96665,
+      "markkit_score": 1.0,
+      "markkit_median_ms": 2.767947999984699,
+      "markkit_errors": 0,
+      "anydoc_score": 0.96665,
+      "anydoc_median_ms": 2.13598849995833,
+      "anydoc_errors": 0,
+      "blood_score": 0.96665,
+      "blood_median_ms": 75.02807150001445,
+      "blood_errors": 0,
+      "blood_auto_score": null,
+      "blood_auto_median_ms": null,
+      "blood_auto_errors": null
+    }
+  ],
+  "documents": [
+    {
+      "corpus": "native",
+      "id": "paper-evsched",
+      "category": "paper",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 375898,
+      "markkit": {
+        "median_ms": 33.32569000008334,
+        "document_score": 0.9808,
+        "sentences": 1.0,
+        "text_f1": 0.996,
+        "order": 1.0,
+        "table_cells_f1": 0.9273
+      },
+      "anydoc": {
+        "median_ms": 45.09735300007378,
+        "document_score": 0.9217,
+        "sentences": 0.8571428571428571,
+        "text_f1": 0.9867,
+        "order": 1.0,
+        "table_cells_f1": 0.8431
+      },
+      "blood": {
+        "median_ms": 104.09609399994224,
+        "document_score": 0.7099,
+        "sentences": 0.8571428571428571,
+        "text_f1": 0.9826,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 106.87039200001891,
+        "document_score": 0.9393,
+        "sentences": 0.8571428571428571,
+        "text_f1": 0.9826,
+        "order": 1.0,
+        "table_cells_f1": 0.9174
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "paper-rankone",
+      "category": "paper",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 347808,
+      "markkit": {
+        "median_ms": 110.60507399997732,
+        "document_score": 0.9663,
+        "sentences": 1.0,
+        "text_f1": 0.8988,
+        "order": 1.0
+      },
+      "anydoc": {
+        "error": "error: page 12 of 27 needs OCR",
+        "document_score": 0.0
+      },
+      "blood": {
+        "median_ms": 110.27165999996669,
+        "document_score": 0.7427,
+        "sentences": 0.42857142857142855,
+        "text_f1": 0.7995,
+        "order": 1.0
+      },
+      "blood_auto": {
+        "median_ms": 107.06382800003666,
+        "document_score": 0.7427,
+        "sentences": 0.42857142857142855,
+        "text_f1": 0.7995,
+        "order": 1.0
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "paper-ulam",
+      "category": "paper",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 158704,
+      "markkit": {
+        "median_ms": 40.57600399994499,
+        "document_score": 0.742,
+        "sentences": 1.0,
+        "text_f1": 0.968,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "anydoc": {
+        "median_ms": 32.84204300007332,
+        "document_score": 0.7442,
+        "sentences": 1.0,
+        "text_f1": 0.9769,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood": {
+        "median_ms": 108.36406800001441,
+        "document_score": 0.6225,
+        "sentences": 0.5714285714285714,
+        "text_f1": 0.9186,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 116.07524999999441,
+        "document_score": 0.6225,
+        "sentences": 0.5714285714285714,
+        "text_f1": 0.9186,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "twocol-bygpt5",
+      "category": "two-column",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 2152156,
+      "markkit": {
+        "median_ms": 64.77491999999074,
+        "document_score": 0.8305,
+        "sentences": 1.0,
+        "text_f1": 0.9811,
+        "order": 0.6667,
+        "table_cells_f1": 0.6742
+      },
+      "anydoc": {
+        "median_ms": 81.42229700001735,
+        "document_score": 0.8679,
+        "sentences": 0.7142857142857143,
+        "text_f1": 0.9271,
+        "order": 0.8889,
+        "table_cells_f1": 0.9412
+      },
+      "blood": {
+        "median_ms": 122.68458300002294,
+        "document_score": 0.5938,
+        "sentences": 0.5714285714285714,
+        "text_f1": 0.9148,
+        "order": 0.8889,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 116.6180870000062,
+        "document_score": 0.839,
+        "sentences": 0.5714285714285714,
+        "text_f1": 0.9148,
+        "order": 0.8889,
+        "table_cells_f1": 0.9811
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "twocol-smile",
+      "category": "two-column",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 881763,
+      "markkit": {
+        "median_ms": 58.118552999985695,
+        "document_score": 0.8228,
+        "sentences": 0.7142857142857143,
+        "text_f1": 0.9846,
+        "order": 0.8889,
+        "table_cells_f1": 0.7036
+      },
+      "anydoc": {
+        "median_ms": 62.28535999991891,
+        "document_score": 0.8036,
+        "sentences": 0.7142857142857143,
+        "text_f1": 0.9512,
+        "order": 0.6667,
+        "table_cells_f1": 0.8824
+      },
+      "blood": {
+        "median_ms": 119.89991299992653,
+        "document_score": 0.5775,
+        "sentences": 0.7142857142857143,
+        "text_f1": 0.9289,
+        "order": 0.6667,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 108.83425800000168,
+        "document_score": 0.7256,
+        "sentences": 0.7142857142857143,
+        "text_f1": 0.9289,
+        "order": 0.6667,
+        "table_cells_f1": 0.5926
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "twocol-uscore",
+      "category": "two-column",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 552061,
+      "markkit": {
+        "median_ms": 62.20515699999396,
+        "document_score": 0.9861,
+        "sentences": 1.0,
+        "text_f1": 0.9748,
+        "order": 1.0,
+        "table_cells_f1": 0.9697
+      },
+      "anydoc": {
+        "median_ms": 67.89587700006905,
+        "document_score": 0.8109,
+        "sentences": 0.6666666666666666,
+        "text_f1": 0.9078,
+        "order": 0.7778,
+        "table_cells_f1": 0.8913
+      },
+      "blood": {
+        "median_ms": 115.79346299993176,
+        "document_score": 0.0149,
+        "sentences": 0.0,
+        "text_f1": 0.0594,
+        "order": 0.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 112.26462900003753,
+        "document_score": 0.0149,
+        "sentences": 0.0,
+        "text_f1": 0.0594,
+        "order": 0.0,
+        "table_cells_f1": 0.0
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "report-crs-dod-approps",
+      "category": "report",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 765186,
+      "markkit": {
+        "median_ms": 35.1299440000048,
+        "document_score": 0.9583,
+        "sentences": 1.0,
+        "text_f1": 0.9964,
+        "order": 1.0,
+        "table_cells_f1": 0.8367
+      },
+      "anydoc": {
+        "median_ms": 1448.4753039999987,
+        "document_score": 0.973,
+        "sentences": 1.0,
+        "text_f1": 0.9846,
+        "order": 1.0,
+        "table_cells_f1": 0.9076
+      },
+      "blood": {
+        "median_ms": 105.59512999998333,
+        "document_score": 0.564,
+        "sentences": 0.2857142857142857,
+        "text_f1": 0.9704,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 107.48836300001585,
+        "document_score": 0.7186,
+        "sentences": 0.2857142857142857,
+        "text_f1": 0.9704,
+        "order": 1.0,
+        "table_cells_f1": 0.6184
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "report-plz",
+      "category": "report",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 527558,
+      "markkit": {
+        "median_ms": 17.038353999964784,
+        "document_score": 0.9919,
+        "sentences": 1.0,
+        "text_f1": 0.9758,
+        "order": 1.0
+      },
+      "anydoc": {
+        "median_ms": 15.774197000041568,
+        "document_score": 0.9895,
+        "sentences": 1.0,
+        "text_f1": 0.9685,
+        "order": 1.0
+      },
+      "blood": {
+        "median_ms": 107.27110300001641,
+        "document_score": 0.9904,
+        "sentences": 1.0,
+        "text_f1": 0.9711,
+        "order": 1.0
+      },
+      "blood_auto": {
+        "median_ms": 110.12006600003588,
+        "document_score": 0.9904,
+        "sentences": 1.0,
+        "text_f1": 0.9711,
+        "order": 1.0
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "fed-h8",
+      "category": "financial",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 186358,
+      "markkit": {
+        "median_ms": 52.03325299999051,
+        "document_score": 0.9831,
+        "sentences": 1.0,
+        "text_f1": 0.9827,
+        "order": 1.0,
+        "table_cells_f1": 0.9497
+      },
+      "anydoc": {
+        "median_ms": 75.75495899993712,
+        "document_score": 0.9792,
+        "sentences": 1.0,
+        "text_f1": 0.9888,
+        "order": 1.0,
+        "table_cells_f1": 0.9278
+      },
+      "blood": {
+        "median_ms": 108.2382999999254,
+        "document_score": 0.4519,
+        "sentences": 0.0,
+        "text_f1": 0.9327,
+        "order": 0.875,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 126.27460900000642,
+        "document_score": 0.5301,
+        "sentences": 0.0,
+        "text_f1": 0.9327,
+        "order": 0.875,
+        "table_cells_f1": 0.3128
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "fin-bls-realer",
+      "category": "financial",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 392212,
+      "markkit": {
+        "median_ms": 29.843319000065094,
+        "document_score": 0.7766,
+        "sentences": 0.6666666666666666,
+        "text_f1": 0.9827,
+        "order": 0.8182,
+        "table_cells_f1": 0.6388
+      },
+      "anydoc": {
+        "error": "error: pages 3-4 of 5 need OCR",
+        "document_score": 0.0
+      },
+      "blood": {
+        "median_ms": 149.87163000000692,
+        "document_score": 0.6167,
+        "sentences": 0.5,
+        "text_f1": 0.967,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 144.8590019999756,
+        "document_score": 0.7935,
+        "sentences": 0.5,
+        "text_f1": 0.967,
+        "order": 1.0,
+        "table_cells_f1": 0.7069
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "fin-census-income",
+      "category": "financial",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 1477850,
+      "markkit": {
+        "median_ms": 113.24085800004013,
+        "document_score": 0.8667,
+        "sentences": 1.0,
+        "text_f1": 0.9892,
+        "order": 0.6667,
+        "table_cells_f1": 0.8111
+      },
+      "anydoc": {
+        "error": "error: page 9 of 10 needs OCR",
+        "document_score": 0.0
+      },
+      "blood": {
+        "median_ms": 124.32428700003584,
+        "document_score": 0.7267,
+        "sentences": 1.0,
+        "text_f1": 0.99,
+        "order": 0.9167,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 122.38326700003199,
+        "document_score": 0.7589,
+        "sentences": 1.0,
+        "text_f1": 0.99,
+        "order": 0.9167,
+        "table_cells_f1": 0.1291
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "invoice-borderless",
+      "category": "financial",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 19649,
+      "markkit": {
+        "median_ms": 4.298528999925111,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 4.875622999975349,
+        "document_score": 0.9927,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 0.9708
+      },
+      "blood": {
+        "median_ms": 122.29541399995014,
+        "document_score": 0.75,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 146.79064999995717,
+        "document_score": 0.7869,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 0.1474
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "form-1040es",
+      "category": "form",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 305018,
+      "markkit": {
+        "median_ms": 45.95790100006525,
+        "document_score": 0.9738,
+        "sentences": 1.0,
+        "text_f1": 0.9816,
+        "order": 1.0,
+        "table_cells_f1": 0.9136
+      },
+      "anydoc": {
+        "median_ms": 55.51704099991639,
+        "document_score": 0.8813,
+        "sentences": 0.6666666666666666,
+        "text_f1": 0.9925,
+        "order": 1.0,
+        "table_cells_f1": 0.8662
+      },
+      "blood": {
+        "median_ms": 123.49367600006644,
+        "document_score": 0.7456,
+        "sentences": 1.0,
+        "text_f1": 0.9825,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 118.62244500002816,
+        "document_score": 0.7456,
+        "sentences": 1.0,
+        "text_f1": 0.9825,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "form-w4",
+      "category": "form",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 189925,
+      "markkit": {
+        "median_ms": 35.23514200003319,
+        "document_score": 0.8972,
+        "sentences": 0.8333333333333334,
+        "text_f1": 1.0,
+        "order": 0.9091,
+        "table_cells_f1": 0.8462
+      },
+      "anydoc": {
+        "median_ms": 38.30314399999679,
+        "document_score": 0.9332,
+        "sentences": 0.8333333333333334,
+        "text_f1": 0.9904,
+        "order": 0.9091,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 121.06496000001243,
+        "document_score": 0.75,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 147.74427199995444,
+        "document_score": 0.9688,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 0.875
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "irs-w9",
+      "category": "form",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 140815,
+      "markkit": {
+        "median_ms": 21.492330999990372,
+        "document_score": 0.8242,
+        "sentences": 0.8333333333333334,
+        "text_f1": 0.9985,
+        "order": 0.8333,
+        "table_cells_f1": 0.6316
+      },
+      "anydoc": {
+        "median_ms": 23.543380999967667,
+        "document_score": 0.7494,
+        "sentences": 1.0,
+        "text_f1": 0.9975,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood": {
+        "median_ms": 137.50408499993227,
+        "document_score": 0.7496,
+        "sentences": 1.0,
+        "text_f1": 0.9984,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 112.8341520000049,
+        "document_score": 0.7496,
+        "sentences": 1.0,
+        "text_f1": 0.9984,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "scan-nasa-budget",
+      "category": "scanned",
+      "format": "pdf",
+      "ocr": true,
+      "input_bytes": 1010906,
+      "markkit": {
+        "median_ms": 6.961140000043997,
+        "document_score": 0.0,
+        "sentences": 0.0,
+        "order": 0.0,
+        "table_cells_f1": 0.0
+      },
+      "anydoc": {
+        "error": "error: all 3 pages need OCR",
+        "document_score": 0.0
+      },
+      "blood": {
+        "error": "blood-anydoc: Invalid document or size limit",
+        "document_score": 0.0
+      },
+      "blood_auto": {
+        "error": "blood-anydoc: Invalid document or size limit",
+        "document_score": 0.0
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "scan-nasa-notes",
+      "category": "scanned",
+      "format": "pdf",
+      "ocr": true,
+      "input_bytes": 553787,
+      "markkit": {
+        "median_ms": 4.263789999981782,
+        "document_score": 0.0,
+        "sentences": 0.0,
+        "order": 0.0,
+        "table_cells_f1": 0.0
+      },
+      "anydoc": {
+        "error": "error: all 3 pages need OCR",
+        "document_score": 0.0
+      },
+      "blood": {
+        "error": "blood-anydoc: Invalid document or size limit",
+        "document_score": 0.0
+      },
+      "blood_auto": {
+        "error": "blood-anydoc: Invalid document or size limit",
+        "document_score": 0.0
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "scan-oklahoma-address",
+      "category": "scanned",
+      "format": "pdf",
+      "ocr": true,
+      "input_bytes": 1941463,
+      "markkit": {
+        "median_ms": 7.640608000087923,
+        "document_score": 0.0,
+        "sentences": 0.0,
+        "order": 0.0
+      },
+      "anydoc": {
+        "error": "error: all 7 pages need OCR",
+        "document_score": 0.0
+      },
+      "blood": {
+        "error": "blood-anydoc: Invalid document or size limit",
+        "document_score": 0.0
+      },
+      "blood_auto": {
+        "error": "blood-anydoc: Invalid document or size limit",
+        "document_score": 0.0
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "cjk-jp-stat-elderly",
+      "category": "cjk",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 347744,
+      "markkit": {
+        "median_ms": 58.13466500001141,
+        "document_score": 0.9884,
+        "sentences": 1.0,
+        "text_f1": 0.9893,
+        "order": 1.0,
+        "table_cells_f1": 0.9645
+      },
+      "anydoc": {
+        "median_ms": 391.79732100001274,
+        "document_score": 0.7474,
+        "sentences": 1.0,
+        "text_f1": 0.9895,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood": {
+        "median_ms": 121.1108410000179,
+        "document_score": 0.7473,
+        "sentences": 1.0,
+        "text_f1": 0.9891,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 112.75778499998523,
+        "document_score": 0.7142,
+        "sentences": 0.8333333333333334,
+        "text_f1": 0.9891,
+        "order": 1.0,
+        "table_cells_f1": 0.0344
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "cjk-tw-archives",
+      "category": "cjk",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 323240,
+      "markkit": {
+        "median_ms": 11.598829000035948,
+        "document_score": 0.9847,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 0.9388
+      },
+      "anydoc": {
+        "median_ms": 611.194949000037,
+        "document_score": 0.9031,
+        "sentences": 1.0,
+        "text_f1": 0.9989,
+        "order": 1.0,
+        "table_cells_f1": 0.6133
+      },
+      "blood": {
+        "median_ms": 115.27882500001851,
+        "document_score": 0.7496,
+        "sentences": 1.0,
+        "text_f1": 0.9984,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 108.96127699993485,
+        "document_score": 0.8052,
+        "sentences": 1.0,
+        "text_f1": 0.9984,
+        "order": 1.0,
+        "table_cells_f1": 0.2222
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "cjk-tw-dgbas-cpi",
+      "category": "cjk",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 368900,
+      "markkit": {
+        "median_ms": 23.50367400003961,
+        "document_score": 0.9997,
+        "sentences": 1.0,
+        "text_f1": 0.9988,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 159.03363500001433,
+        "document_score": 0.9948,
+        "sentences": 1.0,
+        "text_f1": 0.9961,
+        "order": 1.0,
+        "table_cells_f1": 0.9831
+      },
+      "blood": {
+        "median_ms": 112.35920199999327,
+        "document_score": 0.7524,
+        "sentences": 1.0,
+        "text_f1": 0.9983,
+        "order": 1.0,
+        "table_cells_f1": 0.0113
+      },
+      "blood_auto": {
+        "median_ms": 112.89785400003893,
+        "document_score": 0.6691,
+        "sentences": 0.6666666666666666,
+        "text_f1": 0.9983,
+        "order": 1.0,
+        "table_cells_f1": 0.0113
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "slides-epa-1bp",
+      "category": "slides",
+      "format": "pptx",
+      "ocr": false,
+      "input_bytes": 294409,
+      "markkit": {
+        "median_ms": 10.8792830000084,
+        "document_score": 0.9958,
+        "sentences": 1.0,
+        "text_f1": 0.9832,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 10.980618000075992,
+        "document_score": 0.9919,
+        "sentences": 1.0,
+        "text_f1": 0.9678,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 86.41716700003599,
+        "document_score": 0.9166,
+        "sentences": 1.0,
+        "text_f1": 0.9666,
+        "order": 1.0,
+        "table_cells_f1": 0.7
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "slides-markitdown-pptx",
+      "category": "slides",
+      "format": "pptx",
+      "ocr": false,
+      "input_bytes": 277515,
+      "markkit": {
+        "median_ms": 4.833181999970293,
+        "document_score": 0.9936,
+        "sentences": 1.0,
+        "text_f1": 0.9746,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 3.7018069999703584,
+        "document_score": 0.9819,
+        "sentences": 1.0,
+        "text_f1": 0.9274,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 78.55982899991432,
+        "document_score": 0.9901,
+        "sentences": 1.0,
+        "text_f1": 0.9603,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "slides-nasa-clarreo",
+      "category": "slides",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 4659017,
+      "markkit": {
+        "median_ms": 50.16825999996399,
+        "document_score": 0.9927,
+        "sentences": 1.0,
+        "text_f1": 0.9707,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "error": "error: pages 9, 15 of 15 need OCR",
+        "document_score": 0.0
+      },
+      "blood": {
+        "median_ms": 118.02723599998899,
+        "document_score": 0.5998,
+        "sentences": 0.42857142857142855,
+        "text_f1": 0.9707,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 118.3273909999798,
+        "document_score": 0.5998,
+        "sentences": 0.42857142857142855,
+        "text_f1": 0.9707,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "slides-nist-pqc-update",
+      "category": "slides",
+      "format": "pdf",
+      "ocr": false,
+      "input_bytes": 2226669,
+      "markkit": {
+        "median_ms": 38.15230099996825,
+        "document_score": 0.9437,
+        "sentences": 0.875,
+        "text_f1": 0.9874,
+        "order": 1.0,
+        "table_cells_f1": 0.9123
+      },
+      "anydoc": {
+        "median_ms": 24.080693000087194,
+        "document_score": 0.9042,
+        "sentences": 0.875,
+        "text_f1": 0.9419,
+        "order": 1.0,
+        "table_cells_f1": 0.8
+      },
+      "blood": {
+        "median_ms": 109.91563300001417,
+        "document_score": 0.7453,
+        "sentences": 1.0,
+        "text_f1": 0.9811,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "median_ms": 110.40642399996159,
+        "document_score": 0.9328,
+        "sentences": 1.0,
+        "text_f1": 0.9811,
+        "order": 1.0,
+        "table_cells_f1": 0.75
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "csv-census-popest-2023",
+      "category": "spreadsheet",
+      "format": "csv",
+      "ocr": false,
+      "input_bytes": 11942,
+      "markkit": {
+        "median_ms": 3.186324000012064,
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 2.971036999952048,
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 38.80512900002486,
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "csv-usgs-quakes-week",
+      "category": "spreadsheet",
+      "format": "csv",
+      "ocr": false,
+      "input_bytes": 24523,
+      "markkit": {
+        "median_ms": 3.3384320000777734,
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 3.5662070000626045,
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 35.55945900006918,
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "sheet-ers-crop-insurance",
+      "category": "spreadsheet",
+      "format": "xlsx",
+      "ocr": false,
+      "input_bytes": 19449,
+      "markkit": {
+        "median_ms": 2.765895000038654,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 2.0946979999507676,
+        "document_score": 0.9333,
+        "sentences": 1.0,
+        "order": 0.8,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 76.58751700000721,
+        "document_score": 0.9333,
+        "sentences": 1.0,
+        "order": 0.8,
+        "table_cells_f1": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "sheet-markitdown-xlsx",
+      "category": "spreadsheet",
+      "format": "xlsx",
+      "ocr": false,
+      "input_bytes": 11562,
+      "markkit": {
+        "median_ms": 2.770000999930744,
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 2.1772789999658926,
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 73.46862600002169,
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "docx-hhs-market-research",
+      "category": "docx",
+      "format": "docx",
+      "ocr": false,
+      "input_bytes": 47893,
+      "markkit": {
+        "median_ms": 5.9765710000192485,
+        "document_score": 0.9998,
+        "sentences": 1.0,
+        "text_f1": 0.9994,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 8.581350999975257,
+        "document_score": 0.9998,
+        "sentences": 1.0,
+        "text_f1": 0.9994,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 73.59397400000489,
+        "document_score": 0.9994,
+        "sentences": 1.0,
+        "text_f1": 0.9974,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "docx-markitdown",
+      "category": "docx",
+      "format": "docx",
+      "ocr": false,
+      "input_bytes": 135824,
+      "markkit": {
+        "median_ms": 3.3032430000048407,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 2.80171600002177,
+        "document_score": 0.9953,
+        "sentences": 1.0,
+        "text_f1": 0.9811,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 76.42355999996653,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "docx-nsf-aaac-minutes",
+      "category": "docx",
+      "format": "docx",
+      "ocr": false,
+      "input_bytes": 44443,
+      "markkit": {
+        "median_ms": 4.7379939999245835,
+        "document_score": 0.9968,
+        "sentences": 1.0,
+        "text_f1": 0.987,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 5.234176000044499,
+        "document_score": 0.9976,
+        "sentences": 1.0,
+        "text_f1": 0.9903,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 75.16988099996524,
+        "document_score": 0.9979,
+        "sentences": 1.0,
+        "text_f1": 0.9918,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "epub-gutenberg-jekyll",
+      "category": "epub",
+      "format": "epub",
+      "ocr": false,
+      "input_bytes": 305989,
+      "markkit": {
+        "median_ms": 6.216770999913024,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "text_f1": 0.9999,
+        "order": 1.0
+      },
+      "anydoc": {
+        "median_ms": 7.695746000081272,
+        "document_score": 0.9999,
+        "sentences": 1.0,
+        "text_f1": 0.9998,
+        "order": 1.0
+      },
+      "blood": {
+        "median_ms": 78.76561099999435,
+        "document_score": 0.9828,
+        "sentences": 1.0,
+        "text_f1": 0.9484,
+        "order": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "epub-gutenberg-relativity",
+      "category": "epub",
+      "format": "epub",
+      "ocr": false,
+      "input_bytes": 943168,
+      "markkit": {
+        "median_ms": 10.852777999957652,
+        "document_score": 0.9957,
+        "sentences": 1.0,
+        "text_f1": 0.9826,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 13.711439999951835,
+        "document_score": 0.9995,
+        "sentences": 1.0,
+        "text_f1": 0.998,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 82.82931999997345,
+        "document_score": 0.989,
+        "sentences": 1.0,
+        "text_f1": 0.9561,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "epub-markitdown",
+      "category": "epub",
+      "format": "epub",
+      "ocr": false,
+      "input_bytes": 2677,
+      "markkit": {
+        "median_ms": 2.634227999919858,
+        "document_score": 0.9719,
+        "sentences": 1.0,
+        "text_f1": 0.9157,
+        "order": 1.0
+      },
+      "anydoc": {
+        "median_ms": 1.7426069999828542,
+        "document_score": 0.9825,
+        "sentences": 1.0,
+        "text_f1": 0.9474,
+        "order": 1.0
+      },
+      "blood": {
+        "median_ms": 32.6404369999409,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "html-bls-ooh-software-developers",
+      "category": "html",
+      "format": "html",
+      "ocr": false,
+      "input_bytes": 125925,
+      "markkit": {
+        "median_ms": 5.170137999925828,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "unsupported": true
+      },
+      "blood": {
+        "unsupported": true
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "html-markitdown-wikipedia",
+      "category": "html",
+      "format": "html",
+      "ocr": false,
+      "input_bytes": 394444,
+      "markkit": {
+        "median_ms": 12.423683999941204,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "unsupported": true
+      },
+      "blood": {
+        "unsupported": true
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "native",
+      "id": "html-wikipedia-roman-numerals",
+      "category": "html",
+      "format": "html",
+      "ocr": false,
+      "input_bytes": 895435,
+      "markkit": {
+        "median_ms": 21.59379199997602,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "unsupported": true
+      },
+      "blood": {
+        "unsupported": true
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "slides-epa-1bp",
+      "category": "slides",
+      "format": "ppt",
+      "ocr": false,
+      "input_bytes": 782848,
+      "markkit": {
+        "median_ms": 3.2239219999610214,
+        "document_score": 0.7402,
+        "sentences": 1.0,
+        "text_f1": 0.9607,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "anydoc": {
+        "median_ms": 2.858970000033878,
+        "document_score": 0.7443,
+        "sentences": 1.0,
+        "text_f1": 0.9774,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood": {
+        "median_ms": 32.94425700005377,
+        "document_score": 0.7442,
+        "sentences": 1.0,
+        "text_f1": 0.977,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "slides-epa-1bp",
+      "category": "slides",
+      "format": "odp",
+      "ocr": false,
+      "input_bytes": 152729,
+      "markkit": {
+        "median_ms": 12.717919000010625,
+        "document_score": 0.9903,
+        "sentences": 1.0,
+        "text_f1": 0.9611,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 20.50281200001791,
+        "document_score": 0.9943,
+        "sentences": 1.0,
+        "text_f1": 0.9774,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 77.11203599990313,
+        "document_score": 0.9192,
+        "sentences": 1.0,
+        "text_f1": 0.977,
+        "order": 1.0,
+        "table_cells_f1": 0.7
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "slides-markitdown-pptx",
+      "category": "slides",
+      "format": "ppt",
+      "ocr": false,
+      "input_bytes": 759296,
+      "markkit": {
+        "median_ms": 2.8812560000233134,
+        "document_score": 0.7436,
+        "sentences": 1.0,
+        "text_f1": 0.9746,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "anydoc": {
+        "median_ms": 2.2069359999932203,
+        "document_score": 0.75,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood": {
+        "median_ms": 30.056537000064054,
+        "document_score": 0.75,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "slides-markitdown-pptx",
+      "category": "slides",
+      "format": "odp",
+      "ocr": false,
+      "input_bytes": 263850,
+      "markkit": {
+        "median_ms": 7.177647000048637,
+        "document_score": 0.9936,
+        "sentences": 1.0,
+        "text_f1": 0.9746,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 8.937223999964772,
+        "document_score": 0.9891,
+        "sentences": 1.0,
+        "text_f1": 0.9563,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 77.13977499997782,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "sheet-ers-crop-insurance",
+      "category": "spreadsheet",
+      "format": "xls",
+      "ocr": false,
+      "input_bytes": 8704,
+      "markkit": {
+        "median_ms": 2.486672000031831,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 1.5980189999709182,
+        "document_score": 0.9333,
+        "sentences": 1.0,
+        "order": 0.8,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 27.180290000046625,
+        "document_score": 0.9333,
+        "sentences": 1.0,
+        "order": 0.8,
+        "table_cells_f1": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "sheet-ers-crop-insurance",
+      "category": "spreadsheet",
+      "format": "ods",
+      "ocr": false,
+      "input_bytes": 23033,
+      "markkit": {
+        "median_ms": 2.8674520000322445,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 2.4326980000068943,
+        "document_score": 0.9333,
+        "sentences": 1.0,
+        "order": 0.8,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 76.86890399997992,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "sheet-markitdown-xlsx",
+      "category": "spreadsheet",
+      "format": "xls",
+      "ocr": false,
+      "input_bytes": 7680,
+      "markkit": {
+        "median_ms": 2.3209480000332405,
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 1.7531070000131876,
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 28.078230999994958,
+        "document_score": 0.0785,
+        "order": 0.0,
+        "table_cells_f1": 0.1569
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "sheet-markitdown-xlsx",
+      "category": "spreadsheet",
+      "format": "ods",
+      "ocr": false,
+      "input_bytes": 19925,
+      "markkit": {
+        "median_ms": 2.785211000059462,
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 2.5734319999628497,
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 75.45744200001536,
+        "document_score": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "docx-hhs-market-research",
+      "category": "docx",
+      "format": "doc",
+      "ocr": false,
+      "input_bytes": 92672,
+      "markkit": {
+        "median_ms": 3.7154200000486526,
+        "document_score": 0.9998,
+        "sentences": 1.0,
+        "text_f1": 0.9994,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 3.9819149999402725,
+        "document_score": 0.9998,
+        "sentences": 1.0,
+        "text_f1": 0.9994,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 29.07826600005592,
+        "document_score": 0.7445,
+        "sentences": 1.0,
+        "text_f1": 0.9779,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "docx-hhs-market-research",
+      "category": "docx",
+      "format": "rtf",
+      "ocr": false,
+      "input_bytes": 180222,
+      "markkit": {
+        "median_ms": 3.83487499993862,
+        "document_score": 0.9997,
+        "sentences": 1.0,
+        "text_f1": 0.9987,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 7.155655000019578,
+        "document_score": 0.9998,
+        "sentences": 1.0,
+        "text_f1": 0.9994,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 41.933846999995694,
+        "document_score": 0.7497,
+        "sentences": 1.0,
+        "text_f1": 0.9987,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "docx-hhs-market-research",
+      "category": "docx",
+      "format": "odt",
+      "ocr": false,
+      "input_bytes": 50395,
+      "markkit": {
+        "median_ms": 5.323246999978437,
+        "document_score": 0.9998,
+        "sentences": 1.0,
+        "text_f1": 0.9994,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 7.58393800003887,
+        "document_score": 0.9998,
+        "sentences": 1.0,
+        "text_f1": 0.9994,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 74.5353710000245,
+        "document_score": 0.9998,
+        "sentences": 1.0,
+        "text_f1": 0.9994,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "docx-markitdown",
+      "category": "docx",
+      "format": "doc",
+      "ocr": false,
+      "input_bytes": 145920,
+      "markkit": {
+        "median_ms": 2.7491320000763153,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 2.0389129999784927,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 31.360840000047574,
+        "document_score": 0.75,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "docx-markitdown",
+      "category": "docx",
+      "format": "rtf",
+      "ocr": false,
+      "input_bytes": 266866,
+      "markkit": {
+        "median_ms": 3.96075700007259,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 11.181298999986211,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 42.853453000020636,
+        "document_score": 0.75,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "docx-markitdown",
+      "category": "docx",
+      "format": "odt",
+      "ocr": false,
+      "input_bytes": 163314,
+      "markkit": {
+        "median_ms": 3.3089130000689693,
+        "document_score": 1.0,
+        "sentences": 1.0,
+        "text_f1": 1.0,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 2.7003709999462444,
+        "document_score": 0.9953,
+        "sentences": 1.0,
+        "text_f1": 0.9811,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 74.23592899999676,
+        "document_score": 0.9953,
+        "sentences": 1.0,
+        "text_f1": 0.9811,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "docx-nsf-aaac-minutes",
+      "category": "docx",
+      "format": "doc",
+      "ocr": false,
+      "input_bytes": 64512,
+      "markkit": {
+        "median_ms": 2.949950000015633,
+        "document_score": 0.9968,
+        "sentences": 1.0,
+        "text_f1": 0.987,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 3.5840589999907024,
+        "document_score": 0.9968,
+        "sentences": 1.0,
+        "text_f1": 0.987,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 31.693419000021095,
+        "document_score": 0.7461,
+        "sentences": 1.0,
+        "text_f1": 0.9846,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "docx-nsf-aaac-minutes",
+      "category": "docx",
+      "format": "rtf",
+      "ocr": false,
+      "input_bytes": 87243,
+      "markkit": {
+        "median_ms": 3.2155970000076195,
+        "document_score": 0.9954,
+        "sentences": 1.0,
+        "text_f1": 0.9816,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 4.609868999978062,
+        "document_score": 0.9976,
+        "sentences": 1.0,
+        "text_f1": 0.9903,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 44.27743600001577,
+        "document_score": 0.7454,
+        "sentences": 1.0,
+        "text_f1": 0.9816,
+        "order": 1.0,
+        "table_cells_f1": 0.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    },
+    {
+      "corpus": "legacy",
+      "id": "docx-nsf-aaac-minutes",
+      "category": "docx",
+      "format": "odt",
+      "ocr": false,
+      "input_bytes": 37990,
+      "markkit": {
+        "median_ms": 4.0533430000095905,
+        "document_score": 0.9929,
+        "sentences": 1.0,
+        "text_f1": 0.9717,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "anydoc": {
+        "median_ms": 3.6996079999198628,
+        "document_score": 0.9974,
+        "sentences": 1.0,
+        "text_f1": 0.9896,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood": {
+        "median_ms": 82.89160000003903,
+        "document_score": 0.9976,
+        "sentences": 1.0,
+        "text_f1": 0.9903,
+        "order": 1.0,
+        "table_cells_f1": 1.0
+      },
+      "blood_auto": {
+        "unsupported": true
+      }
+    }
+  ]
+}
