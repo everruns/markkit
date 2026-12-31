@@ -1201,3 +1201,19 @@ fn rules_load_from_json() {
         .unwrap();
     assert_eq!(md, "> **Warning**\n>\n> Hot\n");
 }
+
+#[test]
+fn main_content_drops_sibling_section_default_keeps_it() {
+    let page = format!(
+        "<body><nav><a href=\"/n\">menu</a></nav><article><h1>T</h1>{}<p><a href=\"/a\">rel</a></p></article><section>side</section></body>",
+        "<p>Long article text, with commas, and more words here.</p>".repeat(8)
+    );
+    let main = Markkit::builder()
+        .main_content(true)
+        .build()
+        .extract_html_sync(&page)
+        .unwrap();
+    assert!(!main.contains("side"), "{main}");
+    let full = Markkit::builder().build().extract_html_sync(&page).unwrap();
+    assert!(full.contains("side"), "{full}");
+}

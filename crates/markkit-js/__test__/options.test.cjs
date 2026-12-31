@@ -36,7 +36,7 @@ test("resource limit options", () => {
 });
 
 test("baseUrl and mainContent options", () => {
-  const page = '<body><nav><a href="/n">menu</a></nav><article><h1>T</h1>' + "<p>Long article text, with commas, and more words here.</p>".repeat(8) + '<p><a href="/a">rel</a></p></article><aside>side</aside></body>';
+  const page = '<body><nav><a href="/n">menu</a></nav><article><h1>T</h1>' + "<p>Long article text, with commas, and more words here.</p>".repeat(8) + '<p><a href="/a">rel</a></p></article><section>side</section></body>';
   const md = m.extractHtmlSync(page, { baseUrl: "https://x.test/d/", mainContent: true });
   assert.ok(md.includes("(https://x.test/a)"));
   assert.ok(!md.includes("side"));
