@@ -238,6 +238,7 @@ def extract_html_sync_with_options(
     max_input_size: Optional[int] = None,
     base_url: Optional[str] = None,
     main_content: bool = False,
+    html_renderer: str = "tree",
     limits: Optional[Limits] = None,
 ) -> str:
     """Convert HTML with CSS selector filtering and link resolution.
@@ -245,6 +246,8 @@ def extract_html_sync_with_options(
     ``include_selectors`` keeps only matching elements; ``exclude_selectors``
     drops matches (added to the defaults); ``base_url`` resolves relative
     links and images; ``main_content`` keeps only the detected article body;
+    ``html_renderer`` picks the tree builder (``"tree"``, ``"streaming"``,
+    ``"auto"``: streaming when possible, same output as tree);
     ``max_input_size`` overrides ``limits.max_input_size``.
     """
 

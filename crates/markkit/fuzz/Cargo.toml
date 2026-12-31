@@ -41,6 +41,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "html_renderer"
+path = "fuzz_targets/html_renderer.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "document"
 path = "fuzz_targets/document.rs"
 test = false

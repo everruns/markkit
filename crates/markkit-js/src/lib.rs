@@ -33,6 +33,10 @@ pub struct MarkkitOptions {
     pub base_url: Option<String>,
     /// Keep only the detected main content (article body) of HTML pages.
     pub main_content: Option<bool>,
+    /// HTML tree builder: `"tree"` (html5ever, default), `"streaming"`
+    /// (one-pass builder; errors on input outside its subset) or `"auto"`
+    /// (streaming when possible, same output as `"tree"`).
+    pub html_renderer: Option<String>,
     /// Retain PDF page dimensions and positioned text runs in `Extraction.layout`.
     pub pdf_layout: Option<bool>,
     /// Drop running headers/footers: PDF margin text, and short paragraphs
@@ -337,6 +341,9 @@ fn markkit(options: Option<MarkkitOptions>) -> napi::Result<markkit::Markkit> {
     }
     if let Some(v) = o.main_content {
         b = b.main_content(v);
+    }
+    if let Some(v) = o.html_renderer {
+        b = b.html_renderer(v.parse().map_err(napi::Error::from_reason)?);
     }
     if let Some(v) = o.remove_repeated_headers {
         b = b.remove_repeated_headers(v);

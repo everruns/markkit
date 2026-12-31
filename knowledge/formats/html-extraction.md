@@ -23,6 +23,50 @@ HTML from the web: malformed markup, complex layouts, embedded scripts, etc.
 4. **Convert** DOM nodes to markdown elements
 5. **Normalize** whitespace, collapse empty lines, clean up formatting
 
+## Tree Builders (`html_renderer`)
+
+`MarkkitBuilder::html_renderer` (`HtmlRenderer`; CLI `--html-renderer`,
+Python `html_renderer=`, Node/WASM `htmlRenderer`) picks how the element tree
+is built. Every later step (`convert_dom`, readability, metadata, limits) is
+shared, so the choice cannot change output rules.
+
+| Mode | Builder | Input it handles |
+|---|---|---|
+| `tree` (default) | html5ever (spec tree builder) after `cap_nesting` | everything |
+| `streaming` | `html/stream.rs`, one pass | its subset; anything else is `Error::HtmlParse` naming the construct and byte offset |
+| `auto` | `streaming`, else html5ever | everything, byte-identical to `tree` |
+
+The streaming builder tokenizes and builds in one pass and produces the same
+`Html` arena html5ever's sink would (same nodes, names, attributes, merged
+text), mirroring html5ever 0.40's insertion modes for: implied
+`html`/`head`/`body`, doctype, comments and bogus comments, head content
+(`title`, `meta`, `link`, `base`, `style`, `script`, `noscript` with scripting
+off), in-body rules (block elements closing `p`, `li`/`dd`/`dt`, headings,
+`pre`/`listing`/`textarea` LF, void elements, forms and the form pointer,
+`select`/`option`, raw-text and RCDATA elements, `</p>`/`</br>` quirks, generic
+end tags stopping at special elements), tables (`table`, sections, rows,
+cells, `colgroup`/`col`, implied `tbody`/`tr`, whitespace-only table text,
+hidden inputs, quirks-mode `p` handling for no doctype and `<!DOCTYPE html>`),
+and SVG foreign content (tag/attribute case fixes, xlink/xml/xmlns
+namespaces, self-closing tags, end tags).
+
+It declines (and `auto` re-parses with html5ever) on: misnested formatting
+(an implicit pop of `a`/`b`/`i`/..., an end tag for one that is not the
+current node, `<a>` inside `<a>`, a fourth same-name one), `template`,
+framesets, `plaintext`, `applet`/`marquee`/`object`, ruby, MathML, HTML tags
+inside SVG and tags inside SVG `title`/`desc`/`foreignObject`, foster-parented
+table content, `caption`, `<!--` then `<script` inside a script, `\0`,
+malformed tags and attributes, character references html5ever decodes with a
+parse error, other doctypes when a table opens inside `p`, and input whose
+nesting `cap_nesting` would cut. The cap is replayed on a shadow stack, so
+streaming never needs the pre-pass.
+
+Parity is checked by tree dumps against html5ever (fixed cases, random tag
+soup, random tables: `html::stream::tests`), Markdown on fixtures and eval
+pages under four configurations (`tests/html_renderer.rs`), and the
+`html_renderer` fuzz target. Speed on the 70-page WCXB PR slice: 56 pages
+take the fast path; total 364 → 210 ms (1.7x), 2-3x per accepted page.
+
 ## Element Mapping
 
 | HTML | Markdown |
@@ -175,9 +219,9 @@ nested `<div>`s, 20 000 unclosed nested tables, and script/style past the limit.
 
 ## Memory
 
-The arena DOM (`html/dom.rs`, about 100 bytes per node: `u32` links plus the node) dominates peak heap. `parse_html5ever` pre-sizes
+The arena DOM (`html/dom.rs`, about 100 bytes per node: `u32` links plus the node) dominates peak heap. `parse_tree` pre-sizes
 the node arena from a byte scan (start tags plus text runs, clamped to `len / 4` and 2^18
-nodes) instead of letting it double, inline node lists are sized from the child count, and
+nodes; the streaming builder counts `<` instead) instead of letting it double, inline node lists are sized from the child count, and
 whitespace-only text nodes allocate nothing. Bench pages peak at 16-20x input (was 25x).
 
 ## Exclude Selector Defaults

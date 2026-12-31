@@ -43,6 +43,18 @@ test("baseUrl and mainContent options", () => {
   assert.ok(m.extractHtmlSync(page).includes("side"));
 });
 
+test("htmlRenderer option", () => {
+  const page = "<!doctype html><title>T</title><h1>Hi</h1><p>a &amp; b</p>";
+  const tree = m.extractHtmlSync(page);
+  for (const htmlRenderer of ["tree", "auto", "streaming"]) {
+    assert.equal(m.extractHtmlSync(page, { htmlRenderer }), tree);
+  }
+  const odd = "<b>1<p>2</b>3";
+  assert.equal(m.extractHtmlSync(odd, { htmlRenderer: "auto" }), m.extractHtmlSync(odd));
+  assert.throws(() => m.extractHtmlSync(odd, { htmlRenderer: "streaming" }), /streaming HTML renderer/);
+  assert.throws(() => m.extractHtmlSync(odd, { htmlRenderer: "fast" }), /tree, streaming or auto/);
+});
+
 test("invalid numeric options are rejected", () => {
   assert.throws(() => m.extractHtmlSync("<p>x</p>", { maxArchiveTotalSize: -1 }), /invalid options/);
   assert.throws(() => m.extractHtmlSync("<p>x</p>", { maxSpreadsheetCells: 1.5 }), /invalid options/);

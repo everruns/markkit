@@ -36,7 +36,7 @@ use std::collections::HashMap;
 use super::dom::{Edge, ElementRef, Html, Node as HtmlNode, NodeId, NodeRef};
 use super::select::Selector;
 
-use crate::config::MarkkitBuilder;
+use crate::config::{HtmlRenderer, MarkkitBuilder};
 use crate::error::Error;
 use crate::ir::{Alignment, DefinitionItem, Document, ListItem, Node, Source, TableCell};
 use crate::limits::Budget;
@@ -46,6 +46,7 @@ use super::urls::Url;
 
 use super::metadata::PageInfo;
 use super::nesting::{self, NON_CONTENT};
+use super::stream;
 use super::{readability, urls};
 
 /// Extra levels kept above `max_nesting_depth` before raw tags are dropped:
@@ -213,24 +214,42 @@ impl<'a> HtmlParser<'a> {
 
     /// Parse an HTML string into a [`Document`].
     pub fn parse(&self, html: &str) -> Result<Document, Error> {
-        self.parse_dom(&self.parse_html5ever(html))
+        self.parse_dom(&self.parse_tree(html)?)
     }
 
-    /// html5ever parse of `html` with nesting capped first (see `nesting`).
-    fn parse_html5ever(&self, html: &str) -> Html {
-        let html = nesting::cap_nesting(
-            html,
-            self.max_depth + NESTING_SLACK,
-            !self.config.include_hidden_content,
-        );
+    /// Element tree of `html` per `html_renderer`: the one-pass builder
+    /// (`stream.rs`) when allowed and the input fits it, else html5ever.
+    /// Both see the same nesting cap, so they build the same tree.
+    fn parse_tree(&self, html: &str) -> Result<Html, Error> {
+        let cap = self.max_depth + NESTING_SLACK;
+        match self.config.html_renderer {
+            HtmlRenderer::Tree => {}
+            HtmlRenderer::Streaming => {
+                return stream::build(html, cap, stream::node_estimate(html, MAX_NODE_ESTIMATE))
+                    .map_err(|e| {
+                        Error::HtmlParse(format!(
+                            "streaming HTML renderer does not support {}",
+                            e.0
+                        ))
+                    });
+            }
+            HtmlRenderer::Auto => {
+                if let Ok(dom) =
+                    stream::build(html, cap, stream::node_estimate(html, MAX_NODE_ESTIMATE))
+                {
+                    return Ok(dom);
+                }
+            }
+        }
+        let html = nesting::cap_nesting(html, cap, !self.config.include_hidden_content);
         // The node arena starts near its final size: growing it by doubling
         // briefly holds old and new arrays, which set the HTML peak heap.
-        Html::parse_with_capacity(&html, node_estimate(&html))
+        Ok(Html::parse_with_capacity(&html, node_estimate(&html)))
     }
 
     /// Parse an HTML string into a [`Document`] plus page title and metadata.
     pub(crate) fn parse_page(&self, html: &str) -> Result<(Document, PageInfo), Error> {
-        let dom = self.parse_html5ever(html);
+        let dom = self.parse_tree(html)?;
         let this = self.for_document(&dom);
         Ok((
             this.convert_dom(&dom)?,

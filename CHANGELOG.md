@@ -9,6 +9,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Faster HTML parsing: `html_renderer` option (`HtmlRenderer`; CLI
+  `--html-renderer`, Python `html_renderer=`, Node/WASM `htmlRenderer`).
+  `auto` builds the element tree in one pass whenever the page is in the
+  streaming builder's subset (doctype, head, scripts, forms, tables, select,
+  SVG and most real pages) and falls back to html5ever otherwise, with
+  byte-identical output; `streaming` errors instead of falling back; `tree`
+  (default) is unchanged. On the WCXB PR slice 56 of 70 pages take the fast
+  path, 1.7x faster overall and 2-3x per page. Limits (`max_nodes`, nesting
+  cap, timeout, output size) apply the same way.
+
 - Retrieval chunks for search and RAG: `chunk_words(n)` (CLI `--chunks N`,
   Python `chunk_words`, Node/WASM `chunkWords`) adds `chunks` to extractions.
   Chunks follow headings, pages and tables within a word budget (1-8192), split

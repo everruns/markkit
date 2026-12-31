@@ -27,6 +27,8 @@ struct Options {
     /// Absolute URL relative links and images resolve against.
     base_url: Option<String>,
     main_content: Option<bool>,
+    /// `"tree"` (default), `"streaming"` or `"auto"` (same output as tree).
+    html_renderer: Option<markkit::HtmlRenderer>,
     pdf_layout: Option<bool>,
     remove_repeated_headers: Option<bool>,
     /// Retrieval chunk word budget (0 = off).
@@ -78,6 +80,7 @@ impl Options {
             max_nesting_depth,
             base_url,
             main_content,
+            html_renderer,
             pdf_layout,
             remove_repeated_headers,
             chunk_words,
