@@ -81,8 +81,14 @@ pub struct MarkkitBuilder {
     /// Retain PDF page dimensions and positioned text runs. Default: false.
     /// Source geometry is separate from the semantic IR and Markdown output.
     pub pdf_layout: bool,
-    /// Remove text repeated in page margins. Default: false.
-    pub pdf_remove_repeated_headers: bool,
+    /// Remove running headers and footers: PDF text repeated in page margins,
+    /// and for PPTX, PPT, ODP and ODT a short paragraph repeated first or last
+    /// on at least two thirds of three or more pages. Default: false.
+    pub remove_repeated_headers: bool,
+    /// Split extractions into retrieval chunks of at most this many words
+    /// ([`crate::Extraction::chunks`], see [`crate::chunk`]); clamped to
+    /// `1..=`[`crate::chunk::MAX_CHUNK_WORDS`]. Default: 0 (off).
+    pub chunk_words: usize,
     /// Password for encrypted PDFs, tried as user then owner password.
     /// Default: none (the empty user password, which opens most encrypted
     /// PDFs, is always tried).
@@ -133,7 +139,8 @@ impl Default for MarkkitBuilder {
             base_url: None,
             track_sources: false,
             pdf_layout: false,
-            pdf_remove_repeated_headers: false,
+            remove_repeated_headers: false,
+            chunk_words: 0,
             pdf_password: None,
             pdf_ocr: false,
             pdf_ocr_language: "eng".into(),
@@ -156,8 +163,15 @@ impl MarkkitBuilder {
         self
     }
 
-    pub fn pdf_remove_repeated_headers(mut self, enabled: bool) -> Self {
-        self.pdf_remove_repeated_headers = enabled;
+    /// Remove running headers and footers (see the field docs).
+    pub fn remove_repeated_headers(mut self, enabled: bool) -> Self {
+        self.remove_repeated_headers = enabled;
+        self
+    }
+
+    /// Emit retrieval chunks of at most `words` words; 0 turns chunking off.
+    pub fn chunk_words(mut self, words: usize) -> Self {
+        self.chunk_words = words;
         self
     }
 

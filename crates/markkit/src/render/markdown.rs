@@ -82,14 +82,38 @@ impl MarkdownRenderer {
 
     /// Render a document to a Markdown string (no limits; the IR is trusted).
     pub fn render(&mut self, doc: &Document) -> String {
+        self.render_top(&doc.nodes)
+    }
+
+    fn render_top(&mut self, nodes: &[Node]) -> String {
         self.buf.clear();
         self.line_start = false;
         self.in_table = false;
         self.in_link = false;
         self.single_line = false;
         self.active_wrappers = 0;
-        self.render_nodes(&doc.nodes, 0);
+        self.render_nodes(nodes, 0);
         normalize_output(&self.buf)
+    }
+
+    /// Render top-level blocks without wrapping them in a [`Document`]
+    /// (retrieval chunks render one block at a time). `budget` adds its deadline.
+    pub(crate) fn render_slice(
+        &mut self,
+        nodes: &[Node],
+        max_output: usize,
+        budget: Option<&crate::limits::Budget>,
+    ) -> crate::Result<String> {
+        self.max_output = max_output;
+        self.deadline = budget.and_then(|b| b.deadline());
+        self.tripped = None;
+        let out = self.render_top(nodes);
+        match (self.tripped, budget) {
+            (Some(Trip::Time), Some(b)) => Err(b.timeout_error()),
+            (Some(_), _) => Err(output_error(max_output)),
+            (None, _) if out.len() > max_output => Err(output_error(max_output)),
+            (None, _) => Ok(out),
+        }
     }
 
     /// Render with `max_output` bytes and the budget's deadline enforced.

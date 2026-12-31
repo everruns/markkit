@@ -58,7 +58,7 @@ long nightly runs that find what generators miss. See
 | `pdf` | Raw bytes, `.pdf` hint | PDF pre-scan, hayro parsing, text layer (T8) |
 | `markdown` | Raw bytes, `.md` hint | Markdown re-parse and render (T7) |
 | `csv` | Raw bytes, `.csv` / `.tsv` hint | CSV/TSV reader and table caps |
-| `render_ir` | Arbitrary IR tree (`arbitrary`) | Renderer on trees no parser emits yet |
+| `render_ir` | Arbitrary IR tree (`arbitrary`) | Renderer on trees no parser emits yet; retrieval chunks of the same tree (S17 per chunk, S22 budget) |
 | `eml` | Raw bytes, `.eml` hint | own MIME reader (`eml/mime.rs`), header folding, HTML bodies (T7) |
 | `notebook` | Raw bytes, `.ipynb` hint | Notebook JSON, ANSI stripping, Markdown cells (T7) |
 | `odt_xml` | Automatic styles + `<office:text>` in a valid ODT | ODF text walker (T6) |

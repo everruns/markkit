@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Retrieval chunks for search and RAG: `chunk_words(n)` (CLI `--chunks N`,
+  Python `chunk_words`, Node/WASM `chunkWords`) adds `chunks` to extractions.
+  Chunks follow headings, pages and tables within a word budget (1-8192), split
+  oversized tables (header repeated), lists and code blocks, carry the heading
+  path and page, and have content-addressed IDs that stay stable when other
+  parts of the document change. Chunk text counts toward `max_output_size`.
+- Running header/footer removal now covers PPTX, PPT, ODP and ODT pages (repeated
+  footers, slide numbers), not only PDF.
+
+### Changed
+
+- **Breaking:** `pdf_remove_repeated_headers` is now `remove_repeated_headers`
+  (CLI `--remove-pdf-headers` → `--remove-headers`, Node/WASM
+  `pdfRemoveRepeatedHeaders` → `removeRepeatedHeaders`).
+
 ### Fixed
 
 - Word `.doc` files that have no piece table (only the basic file header, as

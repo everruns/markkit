@@ -30,7 +30,7 @@ const doc = m.extractDocumentSync(buf, { fileName: 'report.docx' });
 
 Every function takes an optional trailing `options` object (`MarkkitOptions`):
 the camelCase builder fields shared with the [WASM Package](wasm-package.md)
-(`pdfLayout`, `pdfRemoveRepeatedHeaders`, `pdfOcr`, `pdfOcrLanguage`, `pdfOcrBackend`, `pdfOcrDetectionModel`, `pdfOcrRecognitionModel`, `pdfPassword`, `maxInputSize`, `maxOutputSize`, `maxNodes`, `maxNestingDepth`, `baseUrl`, `mainContent`, `preserveLinks`, `preserveImages`, `includeSelectors`,
+(`pdfLayout`, `removeRepeatedHeaders`, `chunkWords`, `pdfOcr`, `pdfOcrLanguage`, `pdfOcrBackend`, `pdfOcrDetectionModel`, `pdfOcrRecognitionModel`, `pdfPassword`, `maxInputSize`, `maxOutputSize`, `maxNodes`, `maxNestingDepth`, `baseUrl`, `mainContent`, `preserveLinks`, `preserveImages`, `includeSelectors`,
 `excludeSelectors`, archive and sheet limits, `includeHiddenSheets`) plus the URL
 policy fields `timeout` (seconds, float; whole call), `maxProcessingSecs`
 (whole-second alias, `timeout` wins), `allowPrivateNetworks`, `allowedHosts`,

@@ -95,7 +95,8 @@ Web Worker to keep a page responsive on large files.
 | `preserveLinks` / `preserveImages` | `true` | Keep `[text](url)` / `![alt](src)` |
 | `includeHiddenSheets` | `false` | Render hidden spreadsheet sheets |
 | `pdfLayout` | `false` | Add PDF `layout` geometry |
-| `pdfRemoveRepeatedHeaders` | `false` | Drop running PDF headers/footers |
+| `removeRepeatedHeaders` | `false` | Drop running headers/footers (PDF margins; repeated PPTX/PPT/ODP/ODT page paragraphs) |
+| `chunkWords` | `0` | Add retrieval `chunks` of at most this many words (1-8192; 0 = off) |
 | `pdfPassword` | none | User or owner password for encrypted PDFs (empty-password files open without it) |
 | `maxInputSize` | 50 MiB | Input bytes |
 | `maxOutputSize` | 128 MiB | Markdown output bytes |

@@ -29,6 +29,7 @@ Fix root cause. Unsure: read more code; if stuck, ask w/ short options. Unrecogn
 | foundations/ir | Canonical IR between parsers and the markdown renderer |
 | formats/html-extraction | HTML element mapping, stripping, whitespace, depth limits |
 | formats/format-support | Formats, bytes-in API, detection order, DOCX + spreadsheet mapping |
+| formats/chunking | Retrieval chunks (`chunk_words`), stable IDs, running header/footer removal |
 | integrations/tool-contract | `MarkkitTool` LLM tool (`tool` feature), Everruns toolkit contract |
 | integrations/mcp-server | `mk mcp` stdio MCP server exposing the tool, limits, error mapping |
 | security/security-model | One-page threat/invariant summary |

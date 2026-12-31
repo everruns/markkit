@@ -35,8 +35,12 @@ pub struct MarkkitOptions {
     pub main_content: Option<bool>,
     /// Retain PDF page dimensions and positioned text runs in `Extraction.layout`.
     pub pdf_layout: Option<bool>,
-    /// Drop margin headers/footers repeated across PDF pages (default false).
-    pub pdf_remove_repeated_headers: Option<bool>,
+    /// Drop running headers/footers: PDF margin text, and short paragraphs
+    /// repeated first/last on PPTX, PPT, ODP and ODT pages (default false).
+    pub remove_repeated_headers: Option<bool>,
+    /// Split into retrieval chunks of at most this many words, 1-8192
+    /// (`Extraction.chunks`; default 0 = off).
+    pub chunk_words: Option<u32>,
     /// OCR PDF pages that have no text layer (default false). Needs Tesseract
     /// and language data installed, or the `ocrs` backend.
     pub pdf_ocr: Option<bool>,
@@ -157,6 +161,29 @@ pub struct Extraction {
     pub stats: ExtractionStats,
     /// HTML page metadata; empty for other formats.
     pub metadata: Metadata,
+    /// Retrieval chunks (with `chunkWords`); empty otherwise.
+    pub chunks: Vec<Chunk>,
+}
+
+/// One retrieval chunk.
+#[napi(object)]
+pub struct Chunk {
+    /// Content-addressed ID: 16 hex digits, `-N` suffix for the N-th repeat.
+    pub id: String,
+    /// 0-based position in the document.
+    pub index: u32,
+    /// 1-based page or slide where the chunk starts (paged formats).
+    pub page: Option<u32>,
+    /// Heading path in force at the chunk start, outermost first.
+    pub headings: Vec<String>,
+    /// Chunk Markdown.
+    pub text: String,
+    /// Word count.
+    pub words: u32,
+    /// A single unsplittable block exceeds the budget.
+    pub oversize: bool,
+    /// Starts with a piece of a block split across chunks.
+    pub continued: bool,
 }
 
 /// PDF source geometry; coordinates are display points, x right and y down.
@@ -283,8 +310,11 @@ fn markkit(options: Option<MarkkitOptions>) -> napi::Result<markkit::Markkit> {
     if let Some(v) = o.main_content {
         b = b.main_content(v);
     }
-    if let Some(v) = o.pdf_remove_repeated_headers {
-        b = b.pdf_remove_repeated_headers(v);
+    if let Some(v) = o.remove_repeated_headers {
+        b = b.remove_repeated_headers(v);
+    }
+    if let Some(v) = o.chunk_words {
+        b = b.chunk_words(v as usize);
     }
     if let Some(v) = o.pdf_ocr {
         b = b.pdf_ocr(v);
@@ -467,6 +497,20 @@ fn to_js(e: markkit::Extraction) -> Extraction {
             site_name: e.metadata.site_name,
             image: e.metadata.image,
         },
+        chunks: e
+            .chunks
+            .into_iter()
+            .map(|c| Chunk {
+                id: c.id,
+                index: u32::try_from(c.index).unwrap_or(u32::MAX),
+                page: c.page,
+                headings: c.headings,
+                text: c.text,
+                words: u32::try_from(c.words).unwrap_or(u32::MAX),
+                oversize: c.oversize,
+                continued: c.continued,
+            })
+            .collect(),
     }
 }
 

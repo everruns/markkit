@@ -161,6 +161,101 @@ impl Transform for DropImages {
     }
 }
 
+/// Most words a block may have and still count as a running header/footer.
+const MAX_FURNITURE_WORDS: usize = 24;
+
+/// Drop running headers and footers from paged IR (`remove_repeated_headers`
+/// for formats without PDF margin geometry: PPTX, PPT, ODP, ODT).
+///
+/// A page's first or last top-level paragraph is removed when, after
+/// lowercasing, collapsing whitespace and replacing digits with `#` (so
+/// "Page 3 of 9" matches "Page 4 of 9"), the same text is first (or last) on
+/// at least two thirds of three or more pages. Needs `Source::page` on blocks.
+/// Headings are never removed. Returns the number of blocks removed.
+pub(crate) fn remove_repeated_page_blocks(doc: &mut Document) -> usize {
+    use std::collections::{HashMap, HashSet};
+
+    let mut drop = HashSet::new();
+    // Peel up to three layers per edge (e.g. a slide number below a footer).
+    for _ in 0..3 {
+        // (page, first index, last index) of the remaining blocks, in order.
+        let mut pages: Vec<(u32, usize, usize)> = Vec::new();
+        for (i, n) in doc.nodes.iter().enumerate() {
+            if drop.contains(&i) {
+                continue;
+            }
+            let Some(p) = n.source().and_then(|s| s.page) else {
+                continue;
+            };
+            match pages.last_mut() {
+                Some(last) if last.0 == p => last.2 = i,
+                _ => pages.push((p, i, i)),
+            }
+        }
+        let distinct = pages.iter().map(|p| p.0).collect::<HashSet<_>>().len();
+        if distinct < 3 {
+            break;
+        }
+        let before = drop.len();
+        for first in [true, false] {
+            let at = |p: &(u32, usize, usize)| if first { p.1 } else { p.2 };
+            let keys: Vec<Option<String>> = pages
+                .iter()
+                .map(|p| furniture_key(&doc.nodes[at(p)]))
+                .collect();
+            let mut counts: HashMap<&str, HashSet<u32>> = HashMap::new();
+            for (p, k) in pages.iter().zip(&keys) {
+                if let Some(k) = k {
+                    counts.entry(k).or_default().insert(p.0);
+                }
+            }
+            for (p, k) in pages.iter().zip(&keys) {
+                if let Some(k) = k
+                    && counts[k.as_str()].len() * 3 >= distinct * 2
+                {
+                    drop.insert(at(p));
+                }
+            }
+        }
+        if drop.len() == before {
+            break;
+        }
+    }
+    let removed = drop.len();
+    if removed > 0 {
+        let mut i = 0;
+        doc.nodes.retain(|_| {
+            let keep = !drop.contains(&i);
+            i += 1;
+            keep
+        });
+    }
+    removed
+}
+
+/// Normalized text of a short paragraph, `None` for anything else.
+fn furniture_key(n: &Node) -> Option<String> {
+    let Node::Paragraph { children, .. } = n else {
+        return None;
+    };
+    let mut text = String::new();
+    crate::chunk::plain_text(children, &mut text);
+    if crate::chunk::count_words(&text) > MAX_FURNITURE_WORDS {
+        return None;
+    }
+    let k = text
+        .split_whitespace()
+        .map(|w| {
+            w.chars()
+                .map(|c| if c.is_ascii_digit() { '#' } else { c })
+                .flat_map(char::to_lowercase)
+                .collect::<String>()
+        })
+        .collect::<Vec<_>>()
+        .join(" ");
+    (!k.is_empty()).then_some(k)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

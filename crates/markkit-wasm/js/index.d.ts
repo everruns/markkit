@@ -22,8 +22,10 @@ export interface MarkkitOptions {
   mainContent?: boolean;
   /** Include PDF source geometry in extractDocument results. */
   pdfLayout?: boolean;
-  /** Drop margin headers/footers repeated across PDF pages (default false). */
-  pdfRemoveRepeatedHeaders?: boolean;
+  /** Drop running headers/footers: PDF margins, repeated PPTX/PPT/ODP/ODT page paragraphs (default false). */
+  removeRepeatedHeaders?: boolean;
+  /** Add retrieval `chunks` of at most this many words, 1-8192 (default 0 = off). */
+  chunkWords?: number;
   /** User or owner password for an encrypted PDF (empty-password files open without it). */
   pdfPassword?: string;
   /** PDF pages rendered; later pages are truncated with a warning (default 10 000). */
@@ -96,6 +98,26 @@ export interface Extraction {
   warnings: Warning[];
   stats: ExtractionStats;
   metadata: Metadata;
+  /** Retrieval chunks, only with `chunkWords`. */
+  chunks?: Chunk[];
+}
+
+/** Retrieval chunk; optional fields are absent when unset. */
+export interface Chunk {
+  /** Content-addressed ID: 16 hex digits, `-N` for the N-th repeat. */
+  id: string;
+  index: number;
+  /** 1-based page or slide where the chunk starts (paged formats). */
+  page?: number;
+  /** Heading path in force at the chunk start, outermost first. */
+  headings?: string[];
+  /** Chunk Markdown. */
+  text: string;
+  words: number;
+  /** A single unsplittable block exceeds the budget. */
+  oversize?: boolean;
+  /** Starts with a piece of a block split across chunks. */
+  continued?: boolean;
 }
 
 /** Source geometry in displayed crop-box points, x right and y down. */

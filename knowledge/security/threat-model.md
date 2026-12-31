@@ -185,7 +185,21 @@ without parsing the message.
   including nested renderers (blockquotes, list items), so no buffer grows past the
   limit by more than one row
 
+#### T2j: Retrieval Chunk Amplification
+- Chunks repeat the document text (and table headers per piece); chunk text counts
+  toward `max_output_size` together with the Markdown
+- Deadline checked per top-level block; each block render bounded by the remaining
+  output budget; splitting is linear in block size
+- Oversized blocks split in the IR and every piece is rendered by the normal renderer,
+  so chunk text keeps T1 escaping (a split cannot expose code-span markup or start a
+  line with `#`/`1.`); `render_ir` fuzz target checks each chunk with the S17 oracle
+- Header/footer removal (`remove_repeated_headers`) only drops top-level paragraphs
+  of at most 24 words; three passes over the block list at most
+
 **Test Coverage**:
+- `chunks::chunks_share_max_output_size_with_markdown`, `chunks::single_giant_token_does_not_blow_up`,
+  `chunks::many_tiny_blocks_stay_linear`, `chunks::hostile_markdown_holds_invariants`,
+  `chunks::security_split_pieces_keep_output_escaping`, `chunks::prop_markdown_chunks_hold_invariants`
 - `html_security::deeply_nested_elements`
 - `html_security::very_long_text_node`
 - `html_security::many_elements`
@@ -822,6 +836,7 @@ shared renderer under `max_output_size` (`tests/registry.rs`).
 | S18 | Text, Markdown, CSV/TSV, notebook, email, DocLang, RTF, PPT and DOC output never contains C0 controls (except tab/newline); Markdown raw HTML (blocks, inline tags) is never copied | `text_integration::security_*`, `csv_integration::security_*`, `notebook_integration::security_*`, `email_integration::security_*`, `doclang_integration::security_unsafe_urls_and_markup_neutralized` |
 | S19 | No PDF stream is decoded past `max_pdf_stream_size`, by markkit or hayro, encrypted or not | `pdf_security::*bomb*`, `pdf_security::chained_filters_are_measured_after_every_stage`, `pdf_encrypted::bomb_in_encrypted_object_stream_is_measured_after_decryption` |
 | S20 | Hidden content is not rendered by default (HTML, DOCX, ODT, EPUB) | `hidden_content::*`, `odt_integration::security_hidden_content_skipped_by_default`, `epub_integration::security_hidden_content_skipped_by_default` |
+| S22 | Markdown plus retrieval chunk text never exceeds `max_output_size`; every chunk is within the word budget unless flagged `oversize` | `chunks::chunks_share_max_output_size_with_markdown`, `chunks::hostile_markdown_holds_invariants` |
 | S21 | HTML parse time is linear in input whatever the nesting; flattened deep subtrees never emit non-content (script/style/template) text | `html_security::deep_*_is_linear`, `script_and_style_bodies_do_not_leak_past_max_depth` |
 
 ## See also

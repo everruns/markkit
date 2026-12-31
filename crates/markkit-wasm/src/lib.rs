@@ -28,7 +28,9 @@ struct Options {
     base_url: Option<String>,
     main_content: Option<bool>,
     pdf_layout: Option<bool>,
-    pdf_remove_repeated_headers: Option<bool>,
+    remove_repeated_headers: Option<bool>,
+    /// Retrieval chunk word budget (0 = off).
+    chunk_words: Option<usize>,
     /// User or owner password for an encrypted PDF.
     pdf_password: Option<String>,
     max_pdf_pages: Option<usize>,
@@ -65,7 +67,8 @@ impl Options {
             base_url,
             main_content,
             pdf_layout,
-            pdf_remove_repeated_headers,
+            remove_repeated_headers,
+            chunk_words,
             pdf_password,
             max_pdf_pages,
             max_pdf_stream_size,

@@ -52,7 +52,7 @@ print(result["markdown"])
 
 | Function | Returns | Use it for |
 |---|---|---|
-| `extract_document_sync(data, *, file_name=None, content_type=None, pdf_layout=False, pdf_remove_repeated_headers=False, pdf_ocr=False, pdf_ocr_language="eng", pdf_ocr_backend="tesseract", pdf_ocr_detection_model=None, pdf_ocr_recognition_model=None, pdf_password=None, limits=None)` | `dict` | Any format, with metadata |
+| `extract_document_sync(data, *, file_name=None, content_type=None, pdf_layout=False, remove_repeated_headers=False, chunk_words=0, pdf_ocr=False, pdf_ocr_language="eng", pdf_ocr_backend="tesseract", pdf_ocr_detection_model=None, pdf_ocr_recognition_model=None, pdf_password=None, limits=None)` | `dict` | Any format, with metadata |
 | `extract_html_sync(html, *, limits=None)` | `str` | HTML string to Markdown |
 | `extract_html_sync_with_options(html, *, include_selectors=None, exclude_selectors=None, max_input_size=None, base_url=None, main_content=False, limits=None)` | `str` | HTML with selectors, link resolution, main content |
 | `await extract_html(html, *, limits=None)` | `str` | Async HTML |
@@ -160,7 +160,7 @@ backend) raise `ValueError`.
 result = markkit.extract_document_sync(
     pdf_bytes, file_name="report.pdf",
     pdf_layout=True,                   # add page geometry
-    pdf_remove_repeated_headers=True,  # drop running headers/footers
+    remove_repeated_headers=True,  # drop running headers/footers
 )
 page = result["layout"]["pages"][0]
 for block in page["blocks"]:           # reading order
