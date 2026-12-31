@@ -128,6 +128,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   bounded by the input. Files the old reader rejected now open when their
   streams are intact: truncated final sectors, FAT sectors past the end,
   mis-sorted or dangling directory links, odd name lengths.
+- CJK PDF text (`pdf-cjk`) uses Markkit's own copy of the Adobe CMap tables;
+  `hayro-cmap` and the full `brotli` crate it pulled (~270k lines, ~130
+  `unsafe` blocks, used once to unpack the tables) are gone (`pdf-cjk`
+  build: 39 → 33 crates). Output is unchanged; every code of every CMap
+  was checked against the old tables. A font that names an
+  `Adobe-*-UCS2` ordering as its encoding now gets no text instead of
+  Unicode values misread as CIDs.
 - Spreadsheets (XLSX/XLSM, XLS, ODS) are read by Markkit's own readers;
   the calamine dependency is gone (RUSTSEC-2026-0436, RUSTSEC-2026-0628:
   panics and unbounded allocations in its XLS/XLSB/ODS readers). Every

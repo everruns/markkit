@@ -56,7 +56,7 @@ encoding_rs = "0.8"     # RTF, DOC and BIFF5 XLS code pages
 quick-xml = "0.43"      # DOCX/ODS XML parsing
 cfb = "0.17"            # Test fixture writer + oracle only (runtime uses ole.rs)
 hayro-syntax = { version = "0.10", default-features = false, features = ["std"] }  # PDF object/content parsing; OCR also enables image decoding
-hayro-cmap = "0.1.2"      # Predefined CJK CMaps + Adobe CID→Unicode (UCS2) tables, trusted embedded data
+hayro-cmap = "0.1.2"      # Dev-only: generator source and oracle for pdf/cmaps.bin (runtime uses pdf/cjk.rs)
 # Encrypted PDF prescan (pdf/crypt.rs): decrypt streams before bounded decoding.
 aes = { version = "0.9", default-features = false }
 md-5 = { version = "0.11", default-features = false }

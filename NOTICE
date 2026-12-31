@@ -29,7 +29,6 @@ Markkit relies on permissively licensed crates, including:
 * scraper (ISC), html5ever (MIT/Apache-2.0) – HTML parsing
 * quick-xml (MIT) – Office document XML
 * hayro-syntax / hayro (MIT/Apache-2.0) – PDF parsing and page rendering
-* hayro-cmap (MIT/Apache-2.0) – predefined CJK CMaps for PDF text
 * ocrs, rten (MIT/Apache-2.0) – optional Rust OCR backend
 * reqwest (MIT/Apache-2.0), rustls (Apache-2.0/ISC/MIT) – optional HTTP client
 * tokio (MIT) – async runtime
@@ -82,7 +81,7 @@ THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
---- Adobe CMap resources (hayro-cmap, assets) ---
+--- Adobe CMap resources (hayro embed-cmaps; markkit src/pdf/cmaps.bin, from hayro-cmap) ---
 
 Copyright 1990-2023 Adobe. All rights reserved.
 
