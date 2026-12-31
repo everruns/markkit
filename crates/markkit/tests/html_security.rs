@@ -18,6 +18,24 @@ fn xss_script_tag() {
     assert!(!md.contains("<script>"));
 }
 
+/// THREAT[T1]: `<noembed>`/`<noframes>` bodies are raw text to the parser (markup a
+/// browser never shows); they must not leak into the Markdown as escaped tags.
+#[test]
+fn noembed_and_noframes_bodies_do_not_leak() {
+    for renderer in ["tree", "auto"] {
+        let m = Markkit::builder()
+            .html_renderer(renderer.parse().unwrap())
+            .build();
+        let md = m
+            .extract_html_sync(
+                "<p>a</p><noembed><p>embed fallback</p><script>x()</script></noembed>\
+                 <noframes><b>frames fallback</b></noframes><p>b</p>",
+            )
+            .unwrap();
+        assert_eq!(md, "a\n\nb\n", "{renderer}");
+    }
+}
+
 #[test]
 fn xss_event_handler() {
     let md = convert(r#"<p onmouseover="alert(1)">Text</p>"#);
