@@ -32,18 +32,18 @@ pub(crate) const NON_CONTENT: &[&str] = &[
 const FOREIGN: &[&str] = &["svg", "math"];
 
 /// Elements whose content is raw text up to their end tag.
-const RAW_TEXT: &[&str] = &[
+pub(super) const RAW_TEXT: &[&str] = &[
     "script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes",
 ];
 
 /// Elements that never have content.
-const VOID: &[&str] = &[
+pub(super) const VOID: &[&str] = &[
     "area", "base", "basefont", "bgsound", "br", "col", "embed", "frame", "hr", "image", "img",
     "input", "keygen", "link", "meta", "param", "source", "track", "wbr",
 ];
 
 /// Optional end tag, cannot nest in itself: not counted.
-const UNCOUNTED: &[&str] = &[
+pub(super) const UNCOUNTED: &[&str] = &[
     "p", "li", "dt", "dd", "option", "optgroup", "rb", "rt", "rtc", "rp", "html", "head", "body",
     "colgroup", "caption",
 ];
@@ -304,7 +304,7 @@ fn find_end_tag(b: &[u8], from: usize, name: &[u8]) -> Option<usize> {
 }
 
 /// ASCII case-insensitive membership; no allocation per tag.
-fn one_of(name: &[u8], list: &[&str]) -> bool {
+pub(super) fn one_of(name: &[u8], list: &[&str]) -> bool {
     list.iter().any(|n| n.as_bytes().eq_ignore_ascii_case(name))
 }
 

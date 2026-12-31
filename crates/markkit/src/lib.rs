@@ -250,7 +250,7 @@ struct PdfGuideDoctests;
 
 pub use chunk::Chunk;
 pub use config::{
-    MarkkitBuilder, PageSelection, PdfLayoutMode, PdfOcrBackend, PdfPassword, PdfRtl,
+    HtmlRenderer, MarkkitBuilder, PageSelection, PdfLayoutMode, PdfOcrBackend, PdfPassword, PdfRtl,
 };
 pub use error::Error;
 pub use extract::{

@@ -32,7 +32,7 @@ pub(crate) struct NodeId(u32);
 
 /// Text content (derefs to `str`).
 #[derive(Debug, Clone)]
-pub(crate) struct Text(StrTendril);
+pub(crate) struct Text(pub(super) StrTendril);
 
 impl Deref for Text {
     type Target = str;
@@ -44,8 +44,8 @@ impl Deref for Text {
 /// An element: qualified name and attributes in source order.
 #[derive(Debug, Clone)]
 pub(crate) struct Element {
-    name: QualName,
-    attrs: Vec<(QualName, StrTendril)>,
+    pub(super) name: QualName,
+    pub(super) attrs: Vec<(QualName, StrTendril)>,
 }
 
 impl Element {
@@ -118,7 +118,7 @@ pub(crate) struct Tree {
 }
 
 impl Tree {
-    fn with_capacity(cap: usize) -> Self {
+    pub(super) fn with_capacity(cap: usize) -> Self {
         let mut nodes = Vec::with_capacity(cap.max(1));
         nodes.push(Slot::new(Node::Document));
         Tree { nodes }
@@ -142,6 +142,21 @@ impl Tree {
             .then_some(NodeRef { tree: self, id })
     }
 
+    /// The document node.
+    pub(super) const DOCUMENT: NodeId = NodeId(0);
+
+    /// Append `text` to `parent`, merged into its last child when that is text
+    /// (as the tree builder does).
+    pub(super) fn append_text(&mut self, parent: NodeId, text: &str) {
+        let last = self.slot(parent).last;
+        if let Some(Node::Text(t)) = last.map(|id| &mut self.slot_mut(id).value) {
+            t.0.push_slice(text);
+            return;
+        }
+        let id = self.orphan(Node::Text(Text(StrTendril::from_slice(text))));
+        self.append(parent, id);
+    }
+
     fn slot(&self, id: NodeId) -> &Slot {
         &self.nodes[id.0 as usize]
     }
@@ -150,7 +165,7 @@ impl Tree {
         &mut self.nodes[id.0 as usize]
     }
 
-    fn orphan(&mut self, value: Node) -> NodeId {
+    pub(super) fn orphan(&mut self, value: Node) -> NodeId {
         let id = NodeId(u32::try_from(self.nodes.len()).expect("fewer than 2^32 nodes"));
         self.nodes.push(Slot::new(value));
         id
@@ -175,7 +190,7 @@ impl Tree {
         s.next = None;
     }
 
-    fn append(&mut self, parent: NodeId, child: NodeId) {
+    pub(super) fn append(&mut self, parent: NodeId, child: NodeId) {
         self.detach(child);
         let last = self.slot(parent).last;
         {
@@ -204,6 +219,21 @@ impl Tree {
         match prev {
             Some(p) => self.slot_mut(p).next = Some(new),
             None => self.slot_mut(parent).first = Some(new),
+        }
+    }
+
+    /// Add attributes an element lacks (a repeated `<html>` / `<body>` tag).
+    pub(super) fn add_attrs_if_missing(
+        &mut self,
+        target: NodeId,
+        attrs: impl IntoIterator<Item = (QualName, StrTendril)>,
+    ) {
+        if let Node::Element(e) = &mut self.slot_mut(target).value {
+            for (name, value) in attrs {
+                if !e.attrs.iter().any(|(n, _)| *n == name) {
+                    e.attrs.push((name, value));
+                }
+            }
         }
     }
 
@@ -410,6 +440,11 @@ impl Html {
         html5ever::driver::parse_document(sink, opts).one(html)
     }
 
+    /// Wrap a tree built outside html5ever (`stream.rs`).
+    pub(super) fn from_tree(tree: Tree) -> Self {
+        Html { tree }
+    }
+
     /// The `<html>` element (the document's first element child).
     pub(crate) fn root_element(&self) -> ElementRef<'_> {
         self.tree
@@ -547,14 +582,9 @@ impl TreeSink for Sink {
     }
 
     fn add_attrs_if_missing(&self, target: &NodeId, attrs: Vec<Attribute>) {
-        let mut tree = self.0.borrow_mut();
-        if let Node::Element(e) = &mut tree.slot_mut(*target).value {
-            for a in attrs {
-                if !e.attrs.iter().any(|(n, _)| *n == a.name) {
-                    e.attrs.push((a.name, a.value));
-                }
-            }
-        }
+        self.0
+            .borrow_mut()
+            .add_attrs_if_missing(*target, attrs.into_iter().map(|a| (a.name, a.value)));
     }
 
     fn remove_from_parent(&self, target: &NodeId) {

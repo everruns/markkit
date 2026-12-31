@@ -526,3 +526,41 @@ fn chunks_reject_out_of_range_budget() {
         assert_eq!(out.status.code(), Some(2), "--chunks {bad}");
     }
 }
+
+#[test]
+fn html_renderer_flag() {
+    let run = |args: &[&str], html: &str| {
+        let mut child = markkit_bin()
+            .args(["extract", "--stdin"])
+            .args(args)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        child
+            .stdin
+            .take()
+            .unwrap()
+            .write_all(html.as_bytes())
+            .unwrap();
+        child.wait_with_output().unwrap()
+    };
+    let page = "<!doctype html><title>T</title><h1>Hi</h1><p>a &amp; b</p>";
+    let tree = run(&[], page);
+    for mode in ["tree", "auto", "streaming"] {
+        let out = run(&["--html-renderer", mode], page);
+        assert!(out.status.success(), "{mode}");
+        assert_eq!(out.stdout, tree.stdout, "{mode}");
+    }
+    // Outside the streaming subset: `auto` falls back, `streaming` errors.
+    let odd = "<b>1<p>2</b>3";
+    assert_eq!(
+        run(&["--html-renderer", "auto"], odd).stdout,
+        run(&[], odd).stdout
+    );
+    let strict = run(&["--html-renderer", "streaming"], odd);
+    assert!(!strict.status.success());
+    assert!(String::from_utf8_lossy(&strict.stderr).contains("streaming HTML renderer"));
+    assert!(!run(&["--html-renderer", "fast"], odd).status.success());
+}

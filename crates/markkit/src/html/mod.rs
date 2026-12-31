@@ -8,6 +8,7 @@ mod nesting;
 mod parser;
 mod readability;
 mod select;
+mod stream;
 mod urls;
 
 pub use parser::HtmlParser;

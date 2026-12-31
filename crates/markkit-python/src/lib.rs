@@ -187,9 +187,11 @@ fn extract_html_sync(html: String, limits: Option<PyRef<'_, Limits>>) -> PyResul
 ///   max_input_size: maximum input size in bytes (overrides limits.max_input_size)
 ///   base_url: absolute URL relative links and images resolve against
 ///   main_content: keep only the detected article body (default False)
+///   html_renderer: "tree" (default), "streaming" or "auto" (same output as tree)
 ///   limits: markkit.Limits
 #[pyfunction]
-#[pyo3(signature = (html, *, include_selectors=None, exclude_selectors=None, max_input_size=None, base_url=None, main_content=false, limits=None))]
+#[allow(clippy::too_many_arguments)]
+#[pyo3(signature = (html, *, include_selectors=None, exclude_selectors=None, max_input_size=None, base_url=None, main_content=false, html_renderer="tree", limits=None))]
 fn extract_html_sync_with_options(
     html: String,
     include_selectors: Option<Vec<String>>,
@@ -197,9 +199,12 @@ fn extract_html_sync_with_options(
     max_input_size: Option<usize>,
     base_url: Option<String>,
     main_content: bool,
+    html_renderer: &str,
     limits: Option<PyRef<'_, Limits>>,
 ) -> PyResult<String> {
-    let mut builder = builder(limits.as_deref()).main_content(main_content);
+    let mut builder = builder(limits.as_deref())
+        .main_content(main_content)
+        .html_renderer(html_renderer.parse().map_err(PyValueError::new_err)?);
     if let Some(base) = base_url {
         builder = builder.base_url(base);
     }

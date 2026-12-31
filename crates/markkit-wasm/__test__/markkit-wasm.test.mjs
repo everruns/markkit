@@ -230,6 +230,18 @@ test("encrypted PDFs open with the empty or supplied password", () => {
   assert.equal(new Markkit({ pdfPassword: "secret" }).extractDocument(locked, hint).markdown.trim(), "Encrypted hello");
 });
 
+test("htmlRenderer option", () => {
+  const page = "<!doctype html><title>T</title><h1>Hi</h1><p>a &amp; b</p>";
+  const tree = new Markkit().extractHtml(page);
+  for (const htmlRenderer of ["tree", "auto", "streaming"]) {
+    assert.equal(new Markkit({ htmlRenderer }).extractHtml(page), tree);
+  }
+  const odd = "<b>1<p>2</b>3";
+  assert.equal(new Markkit({ htmlRenderer: "auto" }).extractHtml(odd), new Markkit().extractHtml(odd));
+  assert.throws(() => new Markkit({ htmlRenderer: "streaming" }).extractHtml(odd), /streaming HTML renderer/);
+  assert.throws(() => new Markkit({ htmlRenderer: "fast" }), /tree, streaming or auto/);
+});
+
 test("pdfRtl chooses the source order of right-to-left PDF text", () => {
   const file = new URL("../../markkit/tests/fixtures/pdf-rtl/visual-he.pdf", import.meta.url);
   const rtl = new Uint8Array(readFileSync(file));

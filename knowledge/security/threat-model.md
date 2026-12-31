@@ -139,7 +139,15 @@ without parsing the message.
   O(input x cap); 45 MiB of hostile nesting now parses in under 0.5 s
 - Nested tables: rows are taken from the table's direct structure only. A descendant query
   copied inner rows into every enclosing table, growing output and work 4x per level
-- Tests: `html_security::deep_div_nesting_is_linear`, `deep_unclosed_table_nesting_is_linear`,
+- The streaming tree builder (`html_renderer` `streaming`/`auto`, `html/stream.rs`) replays
+  `cap_nesting` on a shadow stack and declines input the cap would cut; its stack walks are
+  bounded by the cap and every scan is forward-only, so it is linear too. It yields the
+  same arena as html5ever, so `max_nodes`, the deadline check after parsing and every
+  walker limit apply unchanged. A declined input costs one extra partial pass before
+  html5ever (`auto`); the partial tree is freed first, so peak memory does not add up
+- Tests: `html_renderer::nesting_cap_and_time_hold_for_all_renderers`,
+  `limits_apply_to_streaming_tree`, `html::stream::tests::nesting_cap_is_replayed`,
+  `html_security::deep_div_nesting_is_linear`, `deep_unclosed_table_nesting_is_linear`,
   `nested_table_rows_are_not_duplicated`, `deep_nested_tables_output_is_bounded`,
   `html::nesting::tests::*`
 - `max_nodes` (default 5 000 000) caps HTML DOM nodes and DOCX XML nodes (summed over parts)
@@ -153,8 +161,9 @@ without parsing the message.
 - Tested with 5 000 rows of `colspan=999999999 rowspan=0`
 
 #### T2d: Billion Laughs / Entity Expansion
-- html5ever handles entity expansion internally
-- No custom entity processing
+- html5ever handles entity expansion internally; the streaming builder decodes only
+  `&name;` from html5ever's own table and plain numeric references (one or two chars each)
+- No custom entities
 - Input size limit bounds total expansion
 
 #### T2f: JSON-LD Amplification
@@ -877,6 +886,7 @@ shared renderer under `max_output_size` (`tests/registry.rs`).
 | S18 | Text, Markdown, CSV/TSV, notebook, email, DocLang, RTF, PPT and DOC output never contains C0 controls (except tab/newline); Markdown raw HTML (blocks, inline tags) is never copied | `text_integration::security_*`, `csv_integration::security_*`, `notebook_integration::security_*`, `email_integration::security_*`, `doclang_integration::security_unsafe_urls_and_markup_neutralized` |
 | S19 | No PDF stream is decoded past `max_pdf_stream_size`, by markkit or hayro, encrypted or not | `pdf_security::*bomb*`, `pdf_security::chained_filters_are_measured_after_every_stage`, `pdf_encrypted::bomb_in_encrypted_object_stream_is_measured_after_decryption` |
 | S20 | Hidden content is not rendered by default (HTML, DOCX, ODT, EPUB) | `hidden_content::*`, `odt_integration::security_hidden_content_skipped_by_default`, `epub_integration::security_hidden_content_skipped_by_default` |
+| S23 | `html_renderer` `auto` gives byte-identical output to `tree`; an input `streaming` accepts gives the same tree html5ever builds | `html::stream::tests::*` (tree dumps), `html_renderer::auto_and_streaming_match_tree_on_corpus`, fuzz `html_renderer` |
 | S22 | Markdown plus retrieval chunk text never exceeds `max_output_size`; every chunk is within the word budget unless flagged `oversize` | `chunks::chunks_share_max_output_size_with_markdown`, `chunks::hostile_markdown_holds_invariants` |
 | S21 | HTML parse time is linear in input whatever the nesting; flattened deep subtrees never emit non-content (script/style/template) text | `html_security::deep_*_is_linear`, `script_and_style_bodies_do_not_leak_past_max_depth` |
 
