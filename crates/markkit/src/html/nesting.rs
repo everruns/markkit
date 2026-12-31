@@ -326,7 +326,7 @@ mod tests {
 
     fn depth_of(html: &str) -> usize {
         // Max element depth of html5ever's DOM, iteratively.
-        let dom = scraper::Html::parse_document(html);
+        let dom = crate::html::dom::Html::parse_document(html);
         let mut max = 0;
         let mut stack = vec![(dom.tree.root(), 0usize)];
         while let Some((n, d)) = stack.pop() {

@@ -24,7 +24,7 @@ tags:
 ## Supported Formats
 
 ### Tier 1 (Core)
-- **HTML/XHTML**: Full support via html5ever + scraper (`html` feature, default)
+- **HTML/XHTML**: Full support via html5ever into markkit's own arena DOM and CSS selector matcher (`html` feature, default)
 - **Plain text**: Always on, no dependencies (`text/plain`, `.txt`, `.text`)
 - **Email** (`email`): `.eml` / `message/rfc822` via Markkit's own bounded MIME reader (`eml/mime.rs`; charsets via `encoding_rs`)
 - **Jupyter notebooks**: Always on, serde_json (`application/x-ipynb+json`, `.ipynb`; nbformat 4)

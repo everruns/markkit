@@ -2,10 +2,12 @@
 //!
 //! Converts HTML input into the canonical IR.
 
+mod dom;
 mod metadata;
 mod nesting;
 mod parser;
 mod readability;
+mod select;
 mod urls;
 
 pub use parser::HtmlParser;

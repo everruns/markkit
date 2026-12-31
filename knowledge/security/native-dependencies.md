@@ -127,8 +127,8 @@ hayro's embedded assets; CI pack checks assert LICENSE/NOTICE in npm archives.
 `NOTICE` is required, not decorative: the CLI, Python and native Node packages
 enable `pdf-ocr` and `pdf-cjk` (markkit's own copy of the Adobe CMap resources in
 `pdf/cmaps.bin`, generated from hayro-cmap's bundle) and so embed BSD-3-Clause data. Dependency crates are
-permissive (`deny.toml` allowlist); MPL-2.0 crates (cssparser, selectors) are
-used unmodified, source on crates.io. OCR model weights (CC-BY-SA 4.0) and
+permissive (`deny.toml` allowlist); no MPL-2.0 crate is linked into shipped builds
+(cssparser and selectors are test-only, via the `scraper` oracle). OCR model weights (CC-BY-SA 4.0) and
 Tesseract are never bundled. When adding a dependency that embeds data or
 requires notice reproduction, update `NOTICE` and the test.
 

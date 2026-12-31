@@ -1,4 +1,4 @@
-//! HTML → IR parser using scraper/html5ever.
+//! HTML → IR parser over the html5ever-built arena DOM (`dom.rs`).
 //!
 //! Decisions:
 //! - Footnotes follow the markup GitHub (`data-footnote-ref`,
@@ -25,8 +25,8 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
-use ego_tree::{NodeId, NodeRef};
-use scraper::{Html, Node as HtmlNode, Selector};
+use super::dom::{Edge, ElementRef, Html, Node as HtmlNode, NodeId, NodeRef};
+use super::select::Selector;
 
 use crate::config::MarkkitBuilder;
 use crate::error::Error;
@@ -49,7 +49,7 @@ const NESTING_SLACK: usize = 8;
 /// skipped unless `include_hidden_content(true)`. Only signals on the element
 /// itself count (`hidden`, `aria-hidden="true"`, inline `style`); stylesheet and
 /// class-based hiding (`.sr-only`, off-screen positioning) is not detected.
-fn is_hidden(el: &scraper::node::Element) -> bool {
+fn is_hidden(el: &super::dom::Element) -> bool {
     hidden_by(|name| el.attr(name))
 }
 
@@ -206,19 +206,14 @@ impl<'a> HtmlParser<'a> {
 
     /// html5ever parse of `html` with nesting capped first (see `nesting`).
     fn parse_html5ever(&self, html: &str) -> Html {
-        use html5ever::tendril::TendrilSink;
         let html = nesting::cap_nesting(
             html,
             self.max_depth + NESTING_SLACK,
             !self.config.include_hidden_content,
         );
-        // Same as `Html::parse_document`, but the node arena starts near its final
-        // size: growing it by doubling briefly holds old and new arrays, which
-        // set the HTML peak heap.
-        let mut doc = Html::new_document();
-        doc.tree = ego_tree::Tree::with_capacity(scraper::Node::Document, node_estimate(&html));
-        html5ever::driver::parse_document(scraper::HtmlTreeSink::new(doc), Default::default())
-            .one(html.as_ref())
+        // The node arena starts near its final size: growing it by doubling
+        // briefly holds old and new arrays, which set the HTML peak heap.
+        Html::parse_with_capacity(&html, node_estimate(&html))
     }
 
     /// Parse an HTML string into a [`Document`] plus page title and metadata.
@@ -257,7 +252,7 @@ impl<'a> HtmlParser<'a> {
     fn convert_dom(&self, dom: &Html) -> Result<Document, Error> {
         // html5ever is not interruptible: check right after it finishes.
         self.budget().check_time()?;
-        self.budget().add_nodes(dom.tree.nodes().count())?;
+        self.budget().add_nodes(dom.tree.len())?;
         let root = dom.root_element();
 
         let exclude_selectors: Vec<Selector> = self
@@ -308,14 +303,14 @@ impl<'a> HtmlParser<'a> {
     }
 
     /// Attach the element's XPath to a block that has no source yet.
-    fn mark_source(&self, node: &mut Node, el: scraper::ElementRef<'_>) {
+    fn mark_source(&self, node: &mut Node, el: ElementRef<'_>) {
         if self.config.track_sources && node.is_block() && node.source().is_none() {
             node.set_source(Source::path(self.xpath(*el)));
         }
     }
 
     /// Absolute XPath (`/html[1]/body[1]/p[3]`) of an element.
-    fn xpath(&self, node: NodeRef<'_, HtmlNode>) -> String {
+    fn xpath(&self, node: NodeRef<'_>) -> String {
         let mut segs: Vec<String> = Vec::new();
         let mut cur = Some(node);
         while let Some(n) = cur {
@@ -332,7 +327,7 @@ impl<'a> HtmlParser<'a> {
         out
     }
 
-    fn index_among_siblings(&self, node: NodeRef<'_, HtmlNode>) -> usize {
+    fn index_among_siblings(&self, node: NodeRef<'_>) -> usize {
         if let Some(&i) = self.sibling_index.borrow().get(&node.id()) {
             return i;
         }
@@ -352,7 +347,7 @@ impl<'a> HtmlParser<'a> {
         cache.get(&node.id()).copied().unwrap_or(1)
     }
 
-    fn is_excluded(&self, el: &scraper::ElementRef<'_>, exclude: &[Selector]) -> bool {
+    fn is_excluded(&self, el: &ElementRef<'_>, exclude: &[Selector]) -> bool {
         exclude.iter().any(|sel| sel.matches(el))
             || (self.drop_unlikely.get() && readability::is_unlikely(*el))
             || (!self.config.include_hidden_content && is_hidden(el.value()))
@@ -360,7 +355,7 @@ impl<'a> HtmlParser<'a> {
 
     fn convert_children(
         &self,
-        parent: scraper::ElementRef<'_>,
+        parent: ElementRef<'_>,
         exclude: &[Selector],
         out: &mut Vec<Node>,
         depth: usize,
@@ -390,7 +385,7 @@ impl<'a> HtmlParser<'a> {
                     }
                 }
                 HtmlNode::Element(_) => {
-                    if let Some(el) = scraper::ElementRef::wrap(child) {
+                    if let Some(el) = ElementRef::wrap(child) {
                         if self.is_excluded(&el, exclude) {
                             continue;
                         }
@@ -447,7 +442,7 @@ impl<'a> HtmlParser<'a> {
 
     fn convert_element(
         &self,
-        el: scraper::ElementRef<'_>,
+        el: ElementRef<'_>,
         exclude: &[Selector],
         depth: usize,
     ) -> Option<Node> {
@@ -677,7 +672,7 @@ impl<'a> HtmlParser<'a> {
     /// at the depth limit, where the built-in flattening takes over).
     fn apply_rule(
         &self,
-        el: scraper::ElementRef<'_>,
+        el: ElementRef<'_>,
         exclude: &[Selector],
         depth: usize,
     ) -> Option<RuleHit> {
@@ -751,7 +746,7 @@ impl<'a> HtmlParser<'a> {
     }
 
     /// MathML or a KaTeX / MathJax wrapper around it.
-    fn math_wrapper(&self, el: scraper::ElementRef<'_>) -> Option<Node> {
+    fn math_wrapper(&self, el: ElementRef<'_>) -> Option<Node> {
         let v = el.value();
         let (display, math) = match v.name() {
             "math" => (v.attr("display") == Some("block"), el),
@@ -761,15 +756,12 @@ impl<'a> HtmlParser<'a> {
             _ => return None,
         };
         let display = display || math.value().attr("display") == Some("block");
-        let annotation = math
-            .descendants()
-            .filter_map(scraper::ElementRef::wrap)
-            .find(|e| {
-                e.value().name() == "annotation"
-                    && e.value()
-                        .attr("encoding")
-                        .is_some_and(|enc| enc.eq_ignore_ascii_case("application/x-tex"))
-            });
+        let annotation = math.descendants().filter_map(ElementRef::wrap).find(|e| {
+            e.value().name() == "annotation"
+                && e.value()
+                    .attr("encoding")
+                    .is_some_and(|enc| enc.eq_ignore_ascii_case("application/x-tex"))
+        });
         match annotation {
             Some(a) => {
                 let tex = a.text().collect::<String>().trim().to_string();
@@ -792,7 +784,7 @@ impl<'a> HtmlParser<'a> {
     /// Generic container (`div`, `span`, ...) in inline/element context.
     fn convert_container(
         &self,
-        el: scraper::ElementRef<'_>,
+        el: ElementRef<'_>,
         exclude: &[Selector],
         depth: usize,
     ) -> Option<Node> {
@@ -815,13 +807,13 @@ impl<'a> HtmlParser<'a> {
     /// `<figure>` with a non-empty `<figcaption>`; `None` otherwise.
     fn convert_figure(
         &self,
-        el: scraper::ElementRef<'_>,
+        el: ElementRef<'_>,
         exclude: &[Selector],
         depth: usize,
     ) -> Option<Node> {
         let figcaption = el
             .children()
-            .filter_map(scraper::ElementRef::wrap)
+            .filter_map(ElementRef::wrap)
             .find(|c| c.value().name() == "figcaption" && !self.is_excluded(c, exclude))?;
         let mut caption = self.collect_inline(figcaption, exclude, depth + 1);
         trim_edge_text(&mut caption);
@@ -849,7 +841,7 @@ impl<'a> HtmlParser<'a> {
     /// wrappers (allowed by HTML) are walked through.
     fn convert_definition_list(
         &self,
-        el: scraper::ElementRef<'_>,
+        el: ElementRef<'_>,
         exclude: &[Selector],
         depth: usize,
     ) -> Option<Node> {
@@ -867,7 +859,7 @@ impl<'a> HtmlParser<'a> {
 
     fn collect_definitions(
         &self,
-        el: scraper::ElementRef<'_>,
+        el: ElementRef<'_>,
         exclude: &[Selector],
         depth: usize,
         items: &mut Vec<DefinitionItem>,
@@ -875,7 +867,7 @@ impl<'a> HtmlParser<'a> {
         if depth >= self.max_depth || self.budget().expired() {
             return;
         }
-        for child in el.children().filter_map(scraper::ElementRef::wrap) {
+        for child in el.children().filter_map(ElementRef::wrap) {
             if self.is_excluded(&child, exclude) {
                 continue;
             }
@@ -919,7 +911,7 @@ impl<'a> HtmlParser<'a> {
     /// Footnote section: one `FootnoteDefinition` per `<li>` of its list.
     fn convert_footnotes(
         &self,
-        el: scraper::ElementRef<'_>,
+        el: ElementRef<'_>,
         exclude: &[Selector],
         out: &mut Vec<Node>,
         depth: usize,
@@ -933,7 +925,7 @@ impl<'a> HtmlParser<'a> {
             return;
         };
         let mut n = 0usize;
-        for li in list.children().filter_map(scraper::ElementRef::wrap) {
+        for li in list.children().filter_map(ElementRef::wrap) {
             if li.value().name() != "li" || self.is_excluded(&li, exclude) {
                 continue;
             }
@@ -968,7 +960,7 @@ impl<'a> HtmlParser<'a> {
     }
 
     /// `<a>` that is a footnote reference: record target and build the node.
-    fn footnote_reference(&self, el: scraper::ElementRef<'_>) -> Option<Node> {
+    fn footnote_reference(&self, el: ElementRef<'_>) -> Option<Node> {
         let target = el.value().attr("href")?.strip_prefix('#')?;
         let text = flat_text(el, !self.config.include_hidden_content);
         let text = text
@@ -983,12 +975,7 @@ impl<'a> HtmlParser<'a> {
         Some(Node::FootnoteReference { label })
     }
 
-    fn collect_inline(
-        &self,
-        el: scraper::ElementRef<'_>,
-        exclude: &[Selector],
-        depth: usize,
-    ) -> Vec<Node> {
+    fn collect_inline(&self, el: ElementRef<'_>, exclude: &[Selector], depth: usize) -> Vec<Node> {
         if self.budget().expired() {
             return Vec::new();
         }
@@ -1016,7 +1003,7 @@ impl<'a> HtmlParser<'a> {
                     }
                 }
                 HtmlNode::Element(_) => {
-                    if let Some(child_el) = scraper::ElementRef::wrap(child) {
+                    if let Some(child_el) = ElementRef::wrap(child) {
                         if self.is_excluded(&child_el, exclude) {
                             continue;
                         }
@@ -1044,13 +1031,13 @@ impl<'a> HtmlParser<'a> {
 
     fn collect_list_items(
         &self,
-        list_el: scraper::ElementRef<'_>,
+        list_el: ElementRef<'_>,
         exclude: &[Selector],
         depth: usize,
     ) -> Vec<ListItem> {
         let mut items = Vec::new();
         for child in list_el.children() {
-            if let Some(el) = scraper::ElementRef::wrap(child)
+            if let Some(el) = ElementRef::wrap(child)
                 && el.value().name() == "li"
                 && !self.is_excluded(&el, exclude)
             {
@@ -1081,7 +1068,7 @@ impl<'a> HtmlParser<'a> {
 
     fn convert_table(
         &self,
-        table_el: scraper::ElementRef<'_>,
+        table_el: ElementRef<'_>,
         exclude: &[Selector],
         depth: usize,
     ) -> Option<Node> {
@@ -1146,12 +1133,7 @@ impl<'a> HtmlParser<'a> {
         })
     }
 
-    fn table_cell(
-        &self,
-        cell: scraper::ElementRef<'_>,
-        exclude: &[Selector],
-        depth: usize,
-    ) -> TableCell {
+    fn table_cell(&self, cell: ElementRef<'_>, exclude: &[Selector], depth: usize) -> TableCell {
         let colspan = span_attr(cell, "colspan").map_or(1, |n| n.clamp(1, MAX_COLSPAN));
         let rowspan = span_attr(cell, "rowspan").map_or(1, |n| {
             if n == 0 {
@@ -1174,12 +1156,12 @@ impl<'a> HtmlParser<'a> {
 /// Text of a subtree flattened at `max_nesting_depth`, without the content of
 /// [`NON_CONTENT`] elements (`el.text()` leaked `<script>`/`<style>` bodies) and,
 /// with `skip_hidden`, of hidden elements (T9). Iterative, so depth costs no stack.
-fn flat_text(el: scraper::ElementRef<'_>, skip_hidden: bool) -> String {
+fn flat_text(el: ElementRef<'_>, skip_hidden: bool) -> String {
     let mut out = String::new();
     let mut skipping = 0usize;
     for edge in el.traverse() {
         match edge {
-            ego_tree::iter::Edge::Open(n) => match n.value() {
+            Edge::Open(n) => match n.value() {
                 HtmlNode::Element(e)
                     if skipping > 0
                         || NON_CONTENT.contains(&e.name())
@@ -1190,7 +1172,7 @@ fn flat_text(el: scraper::ElementRef<'_>, skip_hidden: bool) -> String {
                 HtmlNode::Text(t) if skipping == 0 => out.push_str(t),
                 _ => {}
             },
-            ego_tree::iter::Edge::Close(n) => {
+            Edge::Close(n) => {
                 if skipping > 0 && n.value().is_element() {
                     skipping -= 1;
                 }
@@ -1202,15 +1184,10 @@ fn flat_text(el: scraper::ElementRef<'_>, skip_hidden: bool) -> String {
 
 /// First row of the first direct `<thead>`, and the body rows: `<tr>`
 /// children of the table and of its direct `<tbody>` sections, in order.
-fn table_rows<'a>(
-    table: scraper::ElementRef<'a>,
-) -> (
-    Option<scraper::ElementRef<'a>>,
-    Vec<scraper::ElementRef<'a>>,
-) {
+fn table_rows<'a>(table: ElementRef<'a>) -> (Option<ElementRef<'a>>, Vec<ElementRef<'a>>) {
     let head = child_elements(table, "thead").find_map(|thead| child_elements(thead, "tr").next());
     let mut body = Vec::new();
-    for child in table.children().filter_map(scraper::ElementRef::wrap) {
+    for child in table.children().filter_map(ElementRef::wrap) {
         match child.value().name() {
             "tbody" => body.extend(child_elements(child, "tr")),
             "tr" => body.push(child),
@@ -1221,23 +1198,23 @@ fn table_rows<'a>(
 }
 
 fn child_elements<'a>(
-    el: scraper::ElementRef<'a>,
+    el: ElementRef<'a>,
     name: &'static str,
-) -> impl Iterator<Item = scraper::ElementRef<'a>> {
+) -> impl Iterator<Item = ElementRef<'a>> {
     el.children()
-        .filter_map(scraper::ElementRef::wrap)
+        .filter_map(ElementRef::wrap)
         .filter(move |c| c.value().name() == name)
 }
 
 /// Direct `th`/`td` children of a row (nested tables' cells excluded).
-fn row_cells<'a>(tr: scraper::ElementRef<'a>, names: &[&str]) -> Vec<scraper::ElementRef<'a>> {
+fn row_cells<'a>(tr: ElementRef<'a>, names: &[&str]) -> Vec<ElementRef<'a>> {
     tr.children()
-        .filter_map(scraper::ElementRef::wrap)
+        .filter_map(ElementRef::wrap)
         .filter(|c| names.contains(&c.value().name()))
         .collect()
 }
 
-fn span_attr(cell: scraper::ElementRef<'_>, name: &str) -> Option<u32> {
+fn span_attr(cell: ElementRef<'_>, name: &str) -> Option<u32> {
     let v = cell.value().attr(name)?.trim();
     // Very long digit strings saturate instead of failing to parse.
     let digits: String = v
@@ -1256,7 +1233,7 @@ fn span_attr(cell: scraper::ElementRef<'_>, name: &str) -> Option<u32> {
 }
 
 /// Per-grid-column alignment from a header row (`align` attr or `text-align` style).
-fn column_alignments(cells: &[scraper::ElementRef<'_>]) -> Vec<Alignment> {
+fn column_alignments(cells: &[ElementRef<'_>]) -> Vec<Alignment> {
     let mut out = Vec::new();
     for cell in cells {
         let a = cell_alignment(cell);
@@ -1268,7 +1245,7 @@ fn column_alignments(cells: &[scraper::ElementRef<'_>]) -> Vec<Alignment> {
     out
 }
 
-fn cell_alignment(cell: &scraper::ElementRef<'_>) -> Alignment {
+fn cell_alignment(cell: &ElementRef<'_>) -> Alignment {
     let from = |v: &str| match v.trim().to_ascii_lowercase().as_str() {
         "left" | "start" => Alignment::Left,
         "center" => Alignment::Center,
@@ -1288,8 +1265,8 @@ fn cell_alignment(cell: &scraper::ElementRef<'_>) -> Alignment {
 }
 
 /// Task-list checkbox leading a `<li>` (directly or inside its first `<p>`/`<label>`).
-fn task_checkbox(li: scraper::ElementRef<'_>) -> Option<bool> {
-    fn first_checkbox(el: scraper::ElementRef<'_>, nested: bool) -> Option<bool> {
+fn task_checkbox(li: ElementRef<'_>) -> Option<bool> {
+    fn first_checkbox(el: ElementRef<'_>, nested: bool) -> Option<bool> {
         for child in el.children() {
             match child.value() {
                 HtmlNode::Text(t) if t.trim().is_empty() => continue,
@@ -1301,11 +1278,11 @@ fn task_checkbox(li: scraper::ElementRef<'_>) -> Option<bool> {
                             .map(|_| e.attr("checked").is_some());
                     }
                     if !nested && matches!(e.name(), "p" | "label") {
-                        return first_checkbox(scraper::ElementRef::wrap(child)?, true);
+                        return first_checkbox(ElementRef::wrap(child)?, true);
                     }
                     return None;
                 }
-                HtmlNode::Comment(_) => continue,
+                HtmlNode::Comment => continue,
                 _ => return None,
             }
         }
@@ -1315,26 +1292,26 @@ fn task_checkbox(li: scraper::ElementRef<'_>) -> Option<bool> {
 }
 
 /// First `<math>` element inside a wrapper.
-fn find_math(el: scraper::ElementRef<'_>) -> Option<scraper::ElementRef<'_>> {
+fn find_math(el: ElementRef<'_>) -> Option<ElementRef<'_>> {
     el.descendants()
-        .filter_map(scraper::ElementRef::wrap)
+        .filter_map(ElementRef::wrap)
         .find(|e| e.value().name() == "math")
 }
 
-fn has_class(el: &scraper::ElementRef<'_>, class: &str) -> bool {
+fn has_class(el: &ElementRef<'_>, class: &str) -> bool {
     el.value()
         .attr("class")
         .is_some_and(|c| c.split_whitespace().any(|x| x == class))
 }
 
-fn is_footnote_ref(el: &scraper::ElementRef<'_>) -> bool {
+fn is_footnote_ref(el: &ElementRef<'_>) -> bool {
     let v = el.value();
     v.attr("data-footnote-ref").is_some()
         || v.attr("role") == Some("doc-noteref")
         || has_class(el, "footnote-ref")
 }
 
-fn is_footnote_backref(el: &scraper::ElementRef<'_>) -> bool {
+fn is_footnote_backref(el: &ElementRef<'_>) -> bool {
     let v = el.value();
     v.attr("data-footnote-backref").is_some()
         || v.attr("role") == Some("doc-backlink")
@@ -1342,7 +1319,7 @@ fn is_footnote_backref(el: &scraper::ElementRef<'_>) -> bool {
         || has_class(el, "footnote-backref")
 }
 
-fn is_footnote_section(el: &scraper::ElementRef<'_>) -> bool {
+fn is_footnote_section(el: &ElementRef<'_>) -> bool {
     let v = el.value();
     matches!(v.name(), "section" | "div" | "aside" | "ol")
         && (v.attr("data-footnotes").is_some()
@@ -1474,7 +1451,7 @@ mod tests {
     #[test]
     fn node_estimate_tracks_tags_and_text_but_is_clamped() {
         let page = "<p>a <b>b</b> c</p>".repeat(100);
-        let real = Html::parse_document(&page).tree.nodes().count();
+        let real = Html::parse_document(&page).tree.len();
         let est = node_estimate(&page);
         assert!(
             est >= real * 9 / 10 && est <= real * 3 / 2,

@@ -169,6 +169,16 @@ without parsing the message.
 - Tests: `html_main_content::deep_nesting_does_not_overflow`, `many_paragraphs_stay_linear`,
   `many_sibling_containers_stay_bounded`, `non_content_elements_still_stripped`
 
+#### T2i: Selector Matching Cost
+- Selectors come from caller configuration (`include`/`exclude_selectors`, `html_rule`), never
+  from documents, but a hostile page sets the tree they run on. Own matcher (`html/select.rs`):
+  selectors ≤ 4 KiB, ≤ 256 compounds, `:not`/`:is` nesting ≤ 16; descendant and sibling
+  combinators use Servo's restart-from-closest-combinator results, so a failing `a b c ... p`
+  on a deep page does not re-walk ancestors per candidate. The DOM is html5ever's tree in an
+  own index arena (`html/dom.rs`, no `unsafe`).
+- Tests: `select::tests::bounded_size_and_nesting`, `descendant_chains_on_deep_trees_stay_fast`,
+  `rejects_unsupported_and_malformed`, `matches_scraper_on_fixtures` (servo `selectors` oracle)
+
 #### T2h: Output Amplification
 - GFM tables pad every row to the widest row, so output can be rows x columns of input
 - `max_output_size` (default 128 MiB) checked per block, list item and table row,

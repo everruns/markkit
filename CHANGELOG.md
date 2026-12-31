@@ -135,6 +135,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   was checked against the old tables. A font that names an
   `Adobe-*-UCS2` ordering as its encoding now gets no text instead of
   Unicode values misread as CIDs.
+- HTML is parsed by html5ever into Markkit's own DOM and selectors are
+  matched by Markkit's own CSS matcher; `scraper`, servo `selectors`,
+  `cssparser`, `ego-tree` and their dependencies (~15 crates, including
+  MPL-2.0 code and `getopts`) are gone (default build: 51 → 32 crates).
+  Conversion output is unchanged (checked on 500 WCXB pages).
+- **Breaking:** `include_selector`, `exclude_selector` and `html_rule`
+  accept a documented CSS subset (type, `#id`, `.class`, attribute
+  selectors, combinators, selector lists, `:not()`/`:is()`/`:where()`,
+  structural pseudo-classes, `:empty`, `:root`). Pseudo-elements, `:has()`,
+  namespaces and state pseudo-classes such as `:hover` are now rejected
+  (an invalid `html_rule` fails with `Error::HtmlParse`, an invalid
+  include/exclude entry is skipped). Selectors are capped at 4 KiB.
 - Spreadsheets (XLSX/XLSM, XLS, ODS) are read by Markkit's own readers;
   the calamine dependency is gone (RUSTSEC-2026-0436, RUSTSEC-2026-0628:
   panics and unbounded allocations in its XLS/XLSB/ODS readers). Every

@@ -19,7 +19,8 @@
 //!   output is for readers, and nothing here fetches the result. Hosts with forbidden
 //!   characters or bad ports fail resolution, which returns the reference unchanged.
 
-use scraper::{Html, Selector};
+use super::dom::Html;
+use super::select::Selector;
 
 /// An absolute URL, normalized and serialized once.
 #[derive(Clone, Debug, PartialEq, Eq)]

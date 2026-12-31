@@ -110,7 +110,9 @@ let md = markkit
 assert_eq!(md, "# Post\n\nSee [next](https://example.com/blog/next).\n");
 ```
 
-`include_selector("article")` keeps only matching elements. For site-specific
+`include_selector("article")` keeps only matching elements. Selectors are standard CSS
+(type, `#id`, `.class`, attribute, combinators, `:not()`/`:is()`, `:nth-child()` and
+friends); pseudo-elements, `:has()` and state pseudo-classes are rejected. For site-specific
 markup, `html_rule` maps selectors to IR nodes (callouts, skips, ...); see
 [`markkit::rules`](https://docs.rs/markkit/latest/markkit/rules/).
 
