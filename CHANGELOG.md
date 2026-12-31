@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- Faster Office/OpenDocument/EPUB extraction (about 20% less time per
+  document): O(1) name/value interning in the XML reader, ZIP entries inflated
+  into a buffer sized from the declared size (still capped by the archive
+  limits), slicing-by-8 CRC-32, and PDF structure trees no longer re-parse the
+  page dictionary per element. Output is unchanged.
+
 ### Fixed
 
 - Word `.doc` files that have no piece table (only the basic file header, as

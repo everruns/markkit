@@ -2,6 +2,7 @@
 
 ## 2026-12-31
 
+- [Threat Model](security/threat-model.md) T6a: XML name/value interning is a direct-mapped cache (O(1) per lookup, no hash-flooding path); ZIP inflate presizes from the declared size, clamped to the entry/total caps and 16x the compressed size + 4 KiB.
 - [Evaluation Harness](operations/eval.md): Blood AnyDoc comparison: `just eval-anydoc --blood DIR` (AgentDocBench quality) and `just bench-blood-anydoc` (Wasm speed, Blood's method, Markkit Oz/O3); `markkit-wasm` gains bench-only `bench-all-formats`. First results recorded.
 - [Format Support](formats/format-support.md), [Threat Model](security/threat-model.md) T13: DOC files with only a `FibBase` (no CLX) read from `fcMin..fcMac` in the `lid` code page; XLSB sheet data may start at the first `BrtRowHdr` without `BrtBeginSheetData`. Both found by anydoc's hand-made fixtures in the Blood AnyDoc benchmark.
 - [Tool Contract](integrations/tool-contract.md): `content_base64` decoded by the in-crate strict decoder (`base64.rs`, shared with the lenient MIME decoder); `base64` crate dropped.
