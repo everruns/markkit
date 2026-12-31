@@ -76,6 +76,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- HTML pages no longer come out empty or stripped when their content sits in
+  wrappers markkit skipped: `<form>` (ASP.NET wraps the whole body in one),
+  `<span>` around block content (HubSpot), custom elements (`<app-root>`), and
+  sectioning elements (`fieldset`, `center`, `address`, ...). Form controls
+  stay dropped.
+- A `<div>` holding several blocks inside a link, emphasis or table cell no
+  longer vanishes: listing cards (`<a>` around an image box and a title box)
+  kept only the image. Blocks flattened into inline content are now set off by
+  one space ("a b", not "ab").
+- Sibling `<div>`s holding only text no longer run together:
+  `<div>a</div><div>b</div>` is two paragraphs, not "ab".
+- `<noscript>` holding at least 50 words is now content (Discourse serves whole
+  threads there), and HTML is parsed with scripting disabled, as no JavaScript
+  runs. Smaller `<noscript>` blocks are still dropped.
+  A `<noscript>` that repeats text already on the page (Next.js renders the
+  article and repeats it there) is dropped, so content is not printed twice.
+  **Breaking:** `noscript` is no longer in the default `exclude_selectors`;
+  `aside` is, next to `nav`, `header` and `footer`: sidebars rendered once
+  wrappers stopped hiding them.
 - PDF tables: borderless tables with wrapped multi-line headers or empty cells
   are now found (columns from the vertical gutters, header lines merged into
   one row); ruled tables that draw a rule only every few rows split into their

@@ -90,6 +90,22 @@ as if the container were not present.
 | `<article>` | Same as div. |
 | `<main>` | Same as div. |
 | `<span>` | Same as div. |
+| `<form>`, `<fieldset>`, `<center>`, `<hgroup>`, `<search>`, `<address>` | Same as div (ASP.NET wraps the whole body in `<form>`; its controls stay non-content). |
+| `<header>`, `<footer>`, `<nav>`, `<aside>` | Same as div when not excluded (the default excludes drop all four). |
+| custom elements (name with `-`, e.g. `<app-root>`) | Same as div. |
+| `<noscript>` | Same as div when it holds at least 50 words (Discourse serves whole threads there) and its first 12 words are not already in the page outside noscript (Next.js repeats the rendered article there); otherwise dropped (tracking pixels, "enable JavaScript", duplicates). |
+
+In block context these containers are transparent: their children are converted in
+place, and a block-level one (all but `span` and custom elements) keeps its inline text
+as its own paragraph (`<div>a</div><div>b</div>` is two paragraphs), so a `<span>` or `<form>` wrapping a whole article keeps its headings and
+paragraphs (HubSpot's `<span class="hs_cos_wrapper">`). In inline context (inside a
+link, emphasis or table cell) they are flattened, with a space between block-level
+ones: a listing card `<a><div><img></div><div><h2>Title</h2><p>Seller</p></div></a>`
+becomes `[![…](…) Title Seller](…)`. A block element in inline context is also set off
+by spaces, never doubled.
+
+No JavaScript runs, so html5ever parses with scripting disabled: `<noscript>` content is
+markup, as a no-JS browser sees it.
 | `<figure>` | Same as div when it has no `<figcaption>` (see `Figure` above). |
 | `<figcaption>` | Same as div. |
 
@@ -98,8 +114,8 @@ as if the container were not present.
 These produce no IR output regardless of content:
 
 ```
-script, style, noscript, iframe, object, embed,
-form, input, button, select, textarea,
+script, style, iframe, object, embed,
+input, button, select, textarea,
 svg, canvas, video, audio, source, track, map, area
 ```
 
@@ -135,7 +151,7 @@ Limit: `limits.max_nesting_depth` (default 256, clamped to `HARD_MAX_NESTING_DEP
 
 Behavior at depth limit:
 - `convert_children`: flattens the subtree to its text (`flat_text`: iterative, skips the
-  content of non-content elements such as `script`, `style`, `template`, `form`, and of
+  content of non-content elements such as `script`, `style`, `template`, `input`, and of
   hidden elements unless `include_hidden_content`), trims,
   emits a single `Text` node
 - `convert_element`, `collect_inline`: same
@@ -169,7 +185,7 @@ whitespace-only text nodes allocate nothing. Bench pages peak at 16-20x input (w
 Default `exclude_selectors` in `MarkkitBuilder::default()`:
 
 ```
-nav, footer, header, script, style, noscript
+nav, footer, header, aside, script, style
 ```
 
 These are CSS selectors matched by markkit's own matcher (`html/select.rs`). Elements
@@ -186,7 +202,7 @@ pseudo-classes (`:hover`, `:checked`, ...). Element and attribute names match
 case-insensitively, values, classes and ids case-sensitively. Limits: 4 KiB, 256 compound
 selectors, 16 levels of `:not`/`:is`.
 
-Note: `script`, `style`, `noscript` are also in the non-content element list in the parser,
+Note: `script` and `style` are also in the non-content element list in the parser,
 providing defense-in-depth.
 
 ## Hidden Content

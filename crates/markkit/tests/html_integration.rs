@@ -353,6 +353,92 @@ fn form_elements_stripped() {
     assert!(md.contains("After"));
 }
 
+// ─── Wrappers real pages put around their content ───────────────────
+
+const WORDS: &str = "Real pages wrap their whole article in elements that are not \
+    divs, and every word of it still has to come out as Markdown with the headings and \
+    paragraphs intact, because without JavaScript this markup is all the reader gets to \
+    see of the page and nothing else replaces it later on.";
+
+#[test]
+fn page_wrapped_in_form_keeps_content() {
+    // ASP.NET wraps the whole body in one form; forums wrap posts in moderation forms.
+    let md = convert(&format!(
+        r#"<form id="aspnetForm" method="post"><h1>Title</h1><p>{WORDS}</p>
+        <input type="hidden" name="__VIEWSTATE" value="SECRET"><button>Go</button></form>"#
+    ));
+    assert!(md.starts_with("# Title\n\nReal pages"), "{md}");
+    assert!(!md.contains("SECRET") && !md.contains("Go"), "{md}");
+}
+
+#[test]
+fn span_wrapping_blocks_keeps_content() {
+    // HubSpot: <span class="hs_cos_wrapper"> around the whole post body.
+    let md = convert(&format!(
+        r#"<span class="hs_cos_wrapper"><h2>Intro</h2><p>{WORDS}</p><ul><li>One</li></ul></span>"#
+    ));
+    assert!(md.starts_with("## Intro\n\nReal pages"), "{md}");
+    assert!(md.contains("- One"), "{md}");
+    assert_eq!(convert("<p>a <span>b</span> c</p>"), "a b c\n");
+}
+
+#[test]
+fn custom_elements_keep_block_structure() {
+    let md = convert(&format!(
+        r#"<app-root><article-body><h2>Heading</h2><p>{WORDS}</p></article-body></app-root>"#
+    ));
+    assert!(md.starts_with("## Heading\n\nReal pages"), "{md}");
+}
+
+#[test]
+fn substantial_noscript_is_content() {
+    // Discourse serves the whole server-rendered thread inside <noscript>;
+    // markkit runs no JavaScript, so that is what a reader of this HTML sees.
+    let md = convert(&format!(
+        r#"<div id="app"></div><noscript data-path="/t/1"><h1>Thread</h1><p>{WORDS}</p></noscript>"#
+    ));
+    assert!(md.starts_with("# Thread\n\nReal pages"), "{md}");
+}
+
+#[test]
+fn card_link_wrapping_blocks_keeps_text() {
+    // Listing cards: <a> around an image box and an info box with a heading.
+    let md = convert(
+        r#"<ul><li><a href="/x"><div><img src="i.jpg" alt="pic"></div>
+        <div class="info"><h2>Card title</h2><p>Seller</p></div></a></li></ul>"#,
+    );
+    assert_eq!(md, "- [![pic](i.jpg) Card title Seller](/x)\n");
+    assert_eq!(
+        convert(r#"<a href="/x"><div>one</div><div>two</div></a>"#),
+        "[one two](/x)\n"
+    );
+}
+
+#[test]
+fn sibling_divs_are_separate_paragraphs() {
+    assert_eq!(convert("<div>w0</div><div>w1</div>"), "w0\n\nw1\n");
+    assert_eq!(convert("<div>a <span>b</span></div>c"), "a b\n\nc\n");
+}
+
+#[test]
+fn noscript_repeating_the_page_is_dropped() {
+    // Next.js-style fallback: the rendered article again inside <noscript>.
+    let md = convert(&format!(
+        r#"<article><h1>Post</h1><p>{WORDS}</p></article><noscript><div><p>{WORDS}</p></div></noscript>"#
+    ));
+    assert_eq!(md.matches("Real pages wrap").count(), 1, "{md}");
+}
+
+#[test]
+fn small_noscript_is_dropped() {
+    // Tracking pixels and "enable JavaScript" banners stay out.
+    let md = convert(
+        r#"<p>Body</p><noscript><img src="https://t.example/p.gif"></noscript>
+        <noscript><p>Please enable JavaScript.</p></noscript>"#,
+    );
+    assert_eq!(md, "Body\n");
+}
+
 // ─── Include/Exclude Selectors ───────────────────────────────────────
 
 #[test]
@@ -1111,7 +1197,23 @@ fn rules_load_from_json() {
     b.html_rules = rules;
     let md = b
         .build()
-        .extract_html_sync(r#"<aside class="warn">Hot</aside>"#)
+        .extract_html_sync(r#"<div class="warn">Hot</div>"#)
         .unwrap();
     assert_eq!(md, "> **Warning**\n>\n> Hot\n");
+}
+
+#[test]
+fn main_content_drops_sibling_section_default_keeps_it() {
+    let page = format!(
+        "<body><nav><a href=\"/n\">menu</a></nav><article><h1>T</h1>{}<p><a href=\"/a\">rel</a></p></article><section>side</section></body>",
+        "<p>Long article text, with commas, and more words here.</p>".repeat(8)
+    );
+    let main = Markkit::builder()
+        .main_content(true)
+        .build()
+        .extract_html_sync(&page)
+        .unwrap();
+    assert!(!main.contains("side"), "{main}");
+    let full = Markkit::builder().build().extract_html_sync(&page).unwrap();
+    assert!(full.contains("side"), "{full}");
 }

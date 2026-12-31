@@ -21,6 +21,14 @@
 //!   block and inline context; invalid selectors fail the parse.
 //! - `<figure>` becomes `Figure` only when it has a non-empty `<figcaption>`;
 //!   otherwise it stays a transparent container as before.
+//! - No JavaScript runs, so html5ever parses with scripting disabled and the page
+//!   is what a no-JS reader gets. `<noscript>` is markup then: one holding at
+//!   least [`NOSCRIPT_MIN_WORDS`] words whose opening is not already in the page is
+//!   content (Discourse serves whole threads there); a smaller one (tracking pixel,
+//!   "enable JavaScript") or a repeat of the rendered page (Next.js) is dropped.
+//! - Wrappers real pages put around whole articles are transparent in block
+//!   context: `form` (ASP.NET wraps the body), `span` (HubSpot), sectioning
+//!   elements and custom elements (`<app-root>`). Their form controls still go.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -142,6 +150,8 @@ pub struct HtmlParser<'a> {
     rules: Vec<(Selector, ElementAction)>,
     /// First invalid rule selector, reported by `parse`.
     rule_error: Option<String>,
+    /// Normalized document text outside `<noscript>`, built on first use.
+    text_outside_noscript: std::cell::OnceCell<String>,
 }
 
 /// Compile rule selectors; keep the first invalid one for `parse` to report.
@@ -174,6 +184,7 @@ impl<'a> HtmlParser<'a> {
             drop_unlikely: Cell::new(false),
             rules,
             rule_error,
+            text_outside_noscript: std::cell::OnceCell::new(),
         }
     }
 
@@ -189,6 +200,7 @@ impl<'a> HtmlParser<'a> {
             drop_unlikely: Cell::new(false),
             rules,
             rule_error,
+            text_outside_noscript: std::cell::OnceCell::new(),
         }
     }
 
@@ -246,6 +258,7 @@ impl<'a> HtmlParser<'a> {
             drop_unlikely: Cell::new(false),
             rules: self.rules.clone(),
             rule_error: None,
+            text_outside_noscript: std::cell::OnceCell::new(),
         }
     }
 
@@ -347,6 +360,21 @@ impl<'a> HtmlParser<'a> {
         cache.get(&node.id()).copied().unwrap_or(1)
     }
 
+    /// A `<noscript>` is content when it holds a real page (Discourse) and that page
+    /// is not already in the document: Next.js-style sites repeat the rendered
+    /// article inside `<noscript>`, which would print it twice.
+    fn noscript_is_content(&self, el: ElementRef<'_>) -> bool {
+        let text = normalized_words(&flat_text(el, !self.config.include_hidden_content));
+        if text.split(' ').nth(NOSCRIPT_MIN_WORDS - 1).is_none() {
+            return false;
+        }
+        let probe: String = text.split(' ').take(12).collect::<Vec<_>>().join(" ");
+        let outside = self
+            .text_outside_noscript
+            .get_or_init(|| normalized_words(&text_outside_noscript(el.tree().root())));
+        !outside.contains(&probe)
+    }
+
     fn is_excluded(&self, el: &ElementRef<'_>, exclude: &[Selector]) -> bool {
         exclude.iter().any(|sel| sel.matches(el))
             || (self.drop_unlikely.get() && readability::is_unlikely(*el))
@@ -425,9 +453,24 @@ impl<'a> HtmlParser<'a> {
                             out.push(m);
                             continue;
                         }
+                        if name == "noscript" {
+                            if self.noscript_is_content(el) {
+                                self.convert_children(el, exclude, out, depth + 1);
+                            }
+                            continue;
+                        }
                         // Transparent containers: recurse directly into their children
                         if is_transparent_container(name) {
-                            self.convert_children(el, exclude, out, depth + 1);
+                            if is_inline_wrapper(name) {
+                                self.convert_children(el, exclude, out, depth + 1);
+                            } else {
+                                // A block wrapper ends the inline run before it and
+                                // starts its own: `<div>a</div><div>b</div>` is two
+                                // paragraphs, not "ab".
+                                let mut inner = Vec::new();
+                                self.convert_children(el, exclude, &mut inner, depth + 1);
+                                out.extend(normalize_blocks_always(inner));
+                            }
                         } else if let Some(mut node) = self.convert_element(el, exclude, depth + 1)
                         {
                             self.mark_source(&mut node, el);
@@ -500,9 +543,12 @@ impl<'a> HtmlParser<'a> {
                 .convert_figure(el, exclude, depth)
                 .or_else(|| self.convert_container(el, exclude, depth)),
 
-            "div" | "section" | "article" | "main" | "span" | "figcaption" => {
+            "noscript" if self.noscript_is_content(el) => {
                 self.convert_container(el, exclude, depth)
             }
+            "noscript" => None,
+
+            name if is_transparent_container(name) => self.convert_container(el, exclude, depth),
 
             "dl" => self.convert_definition_list(el, exclude, depth),
 
@@ -999,7 +1045,7 @@ impl<'a> HtmlParser<'a> {
                     if !collapsed.is_empty() {
                         nodes.push(Node::Text(collapsed));
                     } else if t.contains(char::is_whitespace) && !nodes.is_empty() {
-                        nodes.push(Node::Text(" ".into()));
+                        push_separator(&mut nodes);
                     }
                 }
                 HtmlNode::Element(_) => {
@@ -1013,11 +1059,30 @@ impl<'a> HtmlParser<'a> {
                                 nodes.extend(self.collect_inline(child_el, exclude, depth + 1));
                             }
                             Some(RuleHit::Node(node)) => nodes.extend(node),
+                            None if is_transparent_container(child_el.value().name()) => {
+                                // A wrapper inside inline content (a card's `<div>`s
+                                // inside its `<a>`) is flattened, never dropped.
+                                let block = !is_inline_wrapper(child_el.value().name());
+                                if block {
+                                    push_separator(&mut nodes);
+                                }
+                                nodes.extend(self.collect_inline(child_el, exclude, depth + 1));
+                                if block {
+                                    push_separator(&mut nodes);
+                                }
+                            }
                             None => {
                                 if let Some(node) =
                                     self.convert_element(child_el, exclude, depth + 1)
                                 {
+                                    let block = node.is_block();
+                                    if block {
+                                        push_separator(&mut nodes);
+                                    }
                                     nodes.push(node);
+                                    if block {
+                                        push_separator(&mut nodes);
+                                    }
                                 }
                             }
                         }
@@ -1025,6 +1090,9 @@ impl<'a> HtmlParser<'a> {
                 }
                 _ => {}
             }
+        }
+        if matches!(nodes.last(), Some(Node::Text(t)) if t == " ") {
+            nodes.pop();
         }
         nodes
     }
@@ -1385,6 +1453,18 @@ fn collapse_whitespace(s: &str) -> String {
 /// leaks a leading space into the next line, so: when the list holds any block,
 /// drop whitespace-only inline runs and wrap the remaining inline runs in a
 /// `Paragraph` (edge whitespace trimmed). Pure-inline lists are returned as is.
+/// [`normalize_blocks`], also when every node is inline: the run becomes its own
+/// paragraph instead of joining the caller's run.
+fn normalize_blocks_always(nodes: Vec<Node>) -> Vec<Node> {
+    if nodes.iter().all(Node::is_inline) {
+        let mut run = nodes;
+        let mut out = Vec::with_capacity(1);
+        flush_inline_run(&mut run, &mut out);
+        return out;
+    }
+    normalize_blocks(nodes)
+}
+
 fn normalize_blocks(nodes: Vec<Node>) -> Vec<Node> {
     if nodes.iter().all(Node::is_inline) {
         return nodes;
@@ -1440,8 +1520,88 @@ fn trim_edge_text(children: &mut Vec<Node>) {
 fn is_transparent_container(tag: &str) -> bool {
     matches!(
         tag,
-        "div" | "section" | "article" | "main" | "figure" | "figcaption"
-    )
+        "div"
+            | "section"
+            | "article"
+            | "main"
+            | "figure"
+            | "figcaption"
+            | "span"
+            | "form"
+            | "fieldset"
+            | "center"
+            | "hgroup"
+            | "search"
+            | "address"
+            | "header"
+            | "footer"
+            | "nav"
+            | "aside"
+    ) || is_custom_element(tag)
+}
+
+/// Space between flattened blocks in inline content, so `<div>a</div><div>b</div>`
+/// inside a link reads "a b", not "ab". Never doubled, never leading.
+fn push_separator(nodes: &mut Vec<Node>) {
+    let ends_with_space = match nodes.last() {
+        None => true,
+        Some(Node::Text(t)) => t.ends_with(char::is_whitespace),
+        Some(_) => false,
+    };
+    if !ends_with_space {
+        nodes.push(Node::Text(" ".into()));
+    }
+}
+
+/// Transparent containers that may sit inside running text (`a <span>b</span> c`).
+fn is_inline_wrapper(tag: &str) -> bool {
+    tag == "span" || is_custom_element(tag)
+}
+
+/// Custom element names (web components, `<app-root>`) always contain a hyphen.
+fn is_custom_element(tag: &str) -> bool {
+    tag.contains('-')
+}
+
+/// Words a `<noscript>` needs to count as content (see the module decisions).
+const NOSCRIPT_MIN_WORDS: usize = 50;
+
+/// Lowercased words joined by single spaces.
+fn normalized_words(text: &str) -> String {
+    text.split_whitespace()
+        .map(str::to_lowercase)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+/// Text of the whole document except `<noscript>` and non-content elements.
+fn text_outside_noscript(root: NodeRef<'_>) -> String {
+    let mut out = String::new();
+    let mut skipping = 0usize;
+    for edge in root.traverse() {
+        match edge {
+            Edge::Open(n) => match n.value() {
+                HtmlNode::Element(e)
+                    if skipping > 0
+                        || e.name() == "noscript"
+                        || NON_CONTENT.contains(&e.name()) =>
+                {
+                    skipping += 1;
+                }
+                HtmlNode::Text(t) if skipping == 0 => {
+                    out.push_str(t);
+                    out.push(' ');
+                }
+                _ => {}
+            },
+            Edge::Close(n) => {
+                if skipping > 0 && n.value().is_element() {
+                    skipping -= 1;
+                }
+            }
+        }
+    }
+    out
 }
 
 #[cfg(test)]

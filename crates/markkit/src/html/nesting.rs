@@ -25,16 +25,15 @@ use std::borrow::Cow;
 
 /// Elements whose content never reaches the output (the walker skips them).
 pub(crate) const NON_CONTENT: &[&str] = &[
-    "script", "style", "noscript", "iframe", "object", "embed", "form", "input", "button",
-    "select", "textarea", "svg", "canvas", "video", "audio", "source", "track", "map", "area",
-    "template",
+    "script", "style", "iframe", "object", "embed", "input", "button", "select", "textarea", "svg",
+    "canvas", "video", "audio", "source", "track", "map", "area", "template",
 ];
 
 const FOREIGN: &[&str] = &["svg", "math"];
 
 /// Elements whose content is raw text up to their end tag.
 const RAW_TEXT: &[&str] = &[
-    "script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes", "noscript",
+    "script", "style", "textarea", "title", "xmp", "iframe", "noembed", "noframes",
 ];
 
 /// Elements that never have content.
