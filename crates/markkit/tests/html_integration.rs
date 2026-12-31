@@ -415,6 +415,12 @@ fn card_link_wrapping_blocks_keeps_text() {
 }
 
 #[test]
+fn sibling_divs_are_separate_paragraphs() {
+    assert_eq!(convert("<div>w0</div><div>w1</div>"), "w0\n\nw1\n");
+    assert_eq!(convert("<div>a <span>b</span></div>c"), "a b\n\nc\n");
+}
+
+#[test]
 fn small_noscript_is_dropped() {
     // Tracking pixels and "enable JavaScript" banners stay out.
     let md = convert(

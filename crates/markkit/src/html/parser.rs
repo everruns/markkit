@@ -440,7 +440,16 @@ impl<'a> HtmlParser<'a> {
                         }
                         // Transparent containers: recurse directly into their children
                         if is_transparent_container(name) {
-                            self.convert_children(el, exclude, out, depth + 1);
+                            if is_inline_wrapper(name) {
+                                self.convert_children(el, exclude, out, depth + 1);
+                            } else {
+                                // A block wrapper ends the inline run before it and
+                                // starts its own: `<div>a</div><div>b</div>` is two
+                                // paragraphs, not "ab".
+                                let mut inner = Vec::new();
+                                self.convert_children(el, exclude, &mut inner, depth + 1);
+                                out.extend(normalize_blocks_always(inner));
+                            }
                         } else if let Some(mut node) = self.convert_element(el, exclude, depth + 1)
                         {
                             self.mark_source(&mut node, el);
@@ -1030,8 +1039,7 @@ impl<'a> HtmlParser<'a> {
                             None if is_transparent_container(child_el.value().name()) => {
                                 // A wrapper inside inline content (a card's `<div>`s
                                 // inside its `<a>`) is flattened, never dropped.
-                                let name = child_el.value().name();
-                                let block = name != "span" && !is_custom_element(name);
+                                let block = !is_inline_wrapper(child_el.value().name());
                                 if block {
                                     push_separator(&mut nodes);
                                 }
@@ -1422,6 +1430,18 @@ fn collapse_whitespace(s: &str) -> String {
 /// leaks a leading space into the next line, so: when the list holds any block,
 /// drop whitespace-only inline runs and wrap the remaining inline runs in a
 /// `Paragraph` (edge whitespace trimmed). Pure-inline lists are returned as is.
+/// [`normalize_blocks`], also when every node is inline: the run becomes its own
+/// paragraph instead of joining the caller's run.
+fn normalize_blocks_always(nodes: Vec<Node>) -> Vec<Node> {
+    if nodes.iter().all(Node::is_inline) {
+        let mut run = nodes;
+        let mut out = Vec::with_capacity(1);
+        flush_inline_run(&mut run, &mut out);
+        return out;
+    }
+    normalize_blocks(nodes)
+}
+
 fn normalize_blocks(nodes: Vec<Node>) -> Vec<Node> {
     if nodes.iter().all(Node::is_inline) {
         return nodes;
@@ -1508,6 +1528,11 @@ fn push_separator(nodes: &mut Vec<Node>) {
     if !ends_with_space {
         nodes.push(Node::Text(" ".into()));
     }
+}
+
+/// Transparent containers that may sit inside running text (`a <span>b</span> c`).
+fn is_inline_wrapper(tag: &str) -> bool {
+    tag == "span" || is_custom_element(tag)
 }
 
 /// Custom element names (web components, `<app-root>`) always contain a hyphen.

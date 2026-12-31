@@ -96,7 +96,8 @@ as if the container were not present.
 | `<noscript>` | Same as div when it holds at least 50 words (Discourse serves whole threads there); smaller ones (tracking pixels, "enable JavaScript") dropped. |
 
 In block context these containers are transparent: their children are converted in
-place, so a `<span>` or `<form>` wrapping a whole article keeps its headings and
+place, and a block-level one (all but `span` and custom elements) keeps its inline text
+as its own paragraph (`<div>a</div><div>b</div>` is two paragraphs), so a `<span>` or `<form>` wrapping a whole article keeps its headings and
 paragraphs (HubSpot's `<span class="hs_cos_wrapper">`). In inline context (inside a
 link, emphasis or table cell) they are flattened, with a space between block-level
 ones: a listing card `<a><div><img></div><div><h2>Title</h2><p>Seller</p></div></a>`

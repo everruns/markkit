@@ -85,6 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   longer vanishes: listing cards (`<a>` around an image box and a title box)
   kept only the image. Blocks flattened into inline content are now set off by
   one space ("a b", not "ab").
+- Sibling `<div>`s holding only text no longer run together:
+  `<div>a</div><div>b</div>` is two paragraphs, not "ab".
 - `<noscript>` holding at least 50 words is now content (Discourse serves whole
   threads there), and HTML is parsed with scripting disabled, as no JavaScript
   runs. Smaller `<noscript>` blocks are still dropped.
