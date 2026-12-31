@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-31
+
+### Highlights
+
+- New inputs: legacy Word (`.doc`) and PowerPoint (`.ppt`), RTF, OpenDocument presentations, DocLang; equations in DOCX, PPTX and ODT become TeX.
+- PDF: Standard-handler encrypted PDFs decrypt (empty or supplied password), links and outlines carry into Markdown, older CJK PDFs without `ToUnicode` extract.
+- CLI is now `mk` (and `markkit`), with prebuilt macOS/Linux binaries and `brew install everruns/tap/markkit`.
+- Fewer third-party parsers: Markkit's own ZIP, OLE2, MIME, URL, base64, spreadsheet and HTML DOM/selector code.
+- **Breaking:** `Error::PdfPassword`, HTML selector option changes, `max_spreadsheet_cells` counts non-empty cells, `noscript` no longer excluded by default. See below.
+
 ### Added
 
 - Formulas in OpenDocument text files (LibreOffice Math objects, MathML)
