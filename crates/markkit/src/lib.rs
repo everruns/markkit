@@ -248,7 +248,9 @@ struct GettingStartedDoctests;
 struct PdfGuideDoctests;
 
 pub use chunk::Chunk;
-pub use config::{MarkkitBuilder, PageSelection, PdfLayoutMode, PdfOcrBackend, PdfPassword};
+pub use config::{
+    MarkkitBuilder, PageSelection, PdfLayoutMode, PdfOcrBackend, PdfPassword, PdfRtl,
+};
 pub use error::Error;
 pub use extract::{
     Extraction, ExtractionStats, Markkit, Metadata, PageInfo, PageOutput, ParsedDocument, Warning,

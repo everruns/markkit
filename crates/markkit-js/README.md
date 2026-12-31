@@ -105,6 +105,7 @@ await extractUrl('https://docs.example.com/page', { allowedHosts: ['docs.example
 | `removeRepeatedHeaders` | `false` | Drop running headers/footers (PDF margins; repeated PPTX/PPT/ODP/ODT page paragraphs) |
 | `chunkWords` | `0` | Add retrieval `chunks` of at most this many words (1-8192; 0 = off) |
 | `pdfPassword` | none | User or owner password for encrypted PDFs (empty-password files open without it) |
+| `pdfRtl` | `"auto"` | Source order of right-to-left PDF text: `auto`, `logical`, `visual-rtl`, `visual-ltr`, `preserve` (see docs/pdf.md) |
 | `pdfOcr`, `pdfOcrLanguage` | `false`, `"eng"` | OCR textless PDF pages with Tesseract |
 | `pdfOcrBackend`, `pdfOcrDetectionModel`, `pdfOcrRecognitionModel` | `"tesseract"` | Rust `ocrs` backend (source builds) |
 | `allowPrivateNetworks` | `false` | Let `extractUrl` reach internal hosts (trusted URLs only) |

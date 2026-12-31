@@ -36,6 +36,8 @@ export interface MarkkitOptions {
   includeSlideNotes?: boolean;
   /** User or owner password for an encrypted PDF (empty-password files open without it). */
   pdfPassword?: string;
+  /** Source order of right-to-left PDF text (default "auto": decide per line, flag uncertain lines). */
+  pdfRtl?: "auto" | "logical" | "visual-rtl" | "visual-ltr" | "preserve";
   /** PDF pages rendered; later pages are truncated with a warning (default 10 000). */
   maxPdfPages?: number;
   /** Decoded bytes per PDF stream (default 64 MiB). */

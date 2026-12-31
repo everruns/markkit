@@ -89,6 +89,9 @@ pub enum WarningCode {
     PdfUnmappedFont,
     /// A PDF has no extractable text layer (scanned images, no OCR).
     PdfNoText,
+    /// Right-to-left PDF lines whose source order had no evidence of their
+    /// own; their order was inferred from the page or assumed visual.
+    PdfRtlUncertain,
     /// Input was not valid UTF-8 and was decoded lossily.
     InvalidUtf8,
     /// A CSV/TSV row was malformed (ragged or unterminated quote).
@@ -118,6 +121,7 @@ impl WarningCode {
             WarningCode::TruncatedPdf => "truncated_pdf",
             WarningCode::PdfUnmappedFont => "pdf_unmapped_font",
             WarningCode::PdfNoText => "pdf_no_text",
+            WarningCode::PdfRtlUncertain => "pdf_rtl_uncertain",
             WarningCode::InvalidUtf8 => "invalid_utf8",
             WarningCode::MalformedCsv => "malformed_csv",
             WarningCode::TruncatedTable => "truncated_table",

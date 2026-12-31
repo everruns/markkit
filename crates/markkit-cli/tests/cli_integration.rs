@@ -423,6 +423,29 @@ fn encrypted_pdf_password_flag() {
     );
 }
 
+#[test]
+fn pdf_rtl_flag() {
+    let file = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../markkit/tests/fixtures/pdf-rtl/visual-he.pdf"
+    );
+    let run = |extra: &[&str]| {
+        markkit_bin()
+            .args(["extract", "--file", file])
+            .args(extra)
+            .output()
+            .expect("failed to run markkit")
+    };
+    let auto = run(&[]);
+    assert!(auto.status.success());
+    assert_eq!(String::from_utf8_lossy(&auto.stdout).trim(), "שלום עולם");
+    let kept = run(&["--pdf-rtl", "preserve"]);
+    assert_eq!(String::from_utf8_lossy(&kept.stdout).trim(), "םלוע םולש");
+    let bad = run(&["--pdf-rtl", "sideways"]);
+    assert!(!bad.status.success());
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("visual-rtl"));
+}
+
 // The command ships as `mk` and as `markkit`: same program, usage follows argv[0],
 // `--version` keeps the product name (the Homebrew formula test matches it).
 #[test]

@@ -254,7 +254,7 @@ fn extract_bytes<'py>(
 /// Extract document bytes to a Python dictionary containing Markdown, metadata,
 /// optional PDF layout and optional retrieval `chunks` (`chunk_words > 0`). OCR is local and opt-in; helpers must be installed.
 #[pyfunction]
-#[pyo3(signature = (data, *, file_name=None, content_type=None, pdf_layout=false, remove_repeated_headers=false, chunk_words=0, pdf_pages=None, pdf_layout_mode="auto", split_pages=false, include_slide_notes=false, pdf_ocr=false, pdf_ocr_language="eng", pdf_ocr_backend="tesseract", pdf_ocr_detection_model=None, pdf_ocr_recognition_model=None, pdf_password=None, limits=None))]
+#[pyo3(signature = (data, *, file_name=None, content_type=None, pdf_layout=false, remove_repeated_headers=false, chunk_words=0, pdf_pages=None, pdf_layout_mode="auto", split_pages=false, include_slide_notes=false, pdf_ocr=false, pdf_ocr_language="eng", pdf_ocr_backend="tesseract", pdf_ocr_detection_model=None, pdf_ocr_recognition_model=None, pdf_password=None, pdf_rtl="auto", limits=None))]
 #[allow(clippy::too_many_arguments)]
 fn extract_document_sync<'py>(
     py: Python<'py>,
@@ -274,6 +274,7 @@ fn extract_document_sync<'py>(
     pdf_ocr_detection_model: Option<String>,
     pdf_ocr_recognition_model: Option<String>,
     pdf_password: Option<String>,
+    pdf_rtl: &str,
     limits: Option<PyRef<'py, Limits>>,
 ) -> PyResult<Bound<'py, PyAny>> {
     let mut config = builder(limits.as_deref())
@@ -285,7 +286,8 @@ fn extract_document_sync<'py>(
         .include_slide_notes(include_slide_notes)
         .pdf_ocr(pdf_ocr)
         .pdf_ocr_language(pdf_ocr_language)
-        .pdf_ocr_backend(pdf_ocr_backend.parse().map_err(PyValueError::new_err)?);
+        .pdf_ocr_backend(pdf_ocr_backend.parse().map_err(PyValueError::new_err)?)
+        .pdf_rtl(pdf_rtl.parse().map_err(PyValueError::new_err)?);
     if let Some(path) = pdf_ocr_detection_model {
         config = config.pdf_ocr_detection_model(path);
     }

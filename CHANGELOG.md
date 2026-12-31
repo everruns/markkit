@@ -29,6 +29,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `raw` (lines top to bottom, no column or table inference), `columns` (ruled
   tables only) and `tables` (aligned rows become tables without numeric
   evidence).
+- PDF right-to-left text (Arabic, Hebrew, Persian, Urdu) comes out in logical
+  order. Display-order text layers are reordered (embedded Latin and numbers
+  kept, marks kept with their letters, brackets restored), presentation forms
+  expand to base letters, and pages that are mostly right to left read their
+  right column first. New `pdf_rtl` option (`PdfRtl`; CLI `--pdf-rtl`, Python
+  `pdf_rtl`, Node/WASM `pdfRtl`): `auto` (default), `logical`, `visual-rtl`,
+  `visual-ltr`, `preserve`. Lines without order evidence raise the new
+  `pdf_rtl_uncertain` warning. Known-answer set: 184 of 188 lines exact, up
+  from 44. Previously such text came out reversed.
 
 ### Changed
 

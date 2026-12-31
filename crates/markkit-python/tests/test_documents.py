@@ -27,6 +27,14 @@ class Documents(unittest.TestCase):
         open_file = (ENCRYPTED / "rc4-128.pdf").read_bytes()
         self.assertEqual(markkit.extract_document_sync(open_file, file_name="a.pdf")["markdown"].strip(), "Encrypted hello")
 
+    def test_pdf_rtl(self):
+        data = (ENCRYPTED.parent / "pdf-rtl/visual-he.pdf").read_bytes()
+        self.assertEqual(markkit.extract_document_sync(data, file_name="a.pdf")["markdown"].strip(), "שלום עולם")
+        kept = markkit.extract_document_sync(data, file_name="a.pdf", pdf_rtl="preserve")
+        self.assertEqual(kept["markdown"].strip(), "םלוע םולש")
+        with self.assertRaisesRegex(ValueError, "visual-rtl"):
+            markkit.extract_document_sync(data, file_name="a.pdf", pdf_rtl="sideways")
+
     def test_retrieval_chunks(self):
         html = b"<h2>Install</h2><p>Run the installer now.</p><h2>Usage</h2><p>Call it.</p>"
         plain = markkit.extract_document_sync(html, content_type="text/html")

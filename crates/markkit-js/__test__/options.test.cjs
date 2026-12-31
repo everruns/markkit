@@ -146,6 +146,16 @@ test("encrypted PDFs open with the empty or supplied password", () => {
   assert.equal(m.extractDocumentSync(locked, hint, { pdfPassword: "secret" }).markdown.trim(), "Encrypted hello");
 });
 
+test("pdfRtl chooses the source order of right-to-left PDF text", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const rtl = fs.readFileSync(path.join(__dirname, "../../markkit/tests/fixtures/pdf-rtl/visual-he.pdf"));
+  const hint = { fileName: "a.pdf" };
+  assert.equal(m.extractDocumentSync(rtl, hint).markdown.trim(), "שלום עולם");
+  assert.equal(m.extractDocumentSync(rtl, hint, { pdfRtl: "preserve" }).markdown.trim(), "םלוע םולש");
+  assert.throws(() => m.extractDocumentSync(rtl, hint, { pdfRtl: "sideways" }), /visual-rtl/);
+});
+
 test("chunkWords adds retrieval chunks", () => {
   const html = "<h2>Install</h2><p>Run the installer now.</p><h2>Usage</h2><p>Call it.</p>";
   assert.deepEqual(m.extractDocumentSync(Buffer.from(html), { contentType: "text/html" }).chunks, []);

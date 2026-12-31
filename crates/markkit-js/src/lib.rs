@@ -63,6 +63,9 @@ pub struct MarkkitOptions {
     /// User or owner password for an encrypted PDF. Files with an empty user
     /// password open without it.
     pub pdf_password: Option<String>,
+    /// Source order of right-to-left PDF text: `"auto"` (default), `"logical"`,
+    /// `"visual-rtl"`, `"visual-ltr"` or `"preserve"`.
+    pub pdf_rtl: Option<String>,
     /// Keep link URLs as `[text](url)` (default true); false keeps the text only.
     pub preserve_links: Option<bool>,
     /// Keep images as `![alt](src)` (default true); false drops them.
@@ -367,6 +370,9 @@ fn markkit(options: Option<MarkkitOptions>) -> napi::Result<markkit::Markkit> {
     }
     if let Some(v) = o.pdf_password {
         b = b.pdf_password(v);
+    }
+    if let Some(v) = o.pdf_rtl {
+        b = b.pdf_rtl(v.parse().map_err(napi::Error::from_reason)?);
     }
     if let Some(v) = o.pdf_ocr_language {
         b = b.pdf_ocr_language(v);

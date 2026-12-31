@@ -98,6 +98,7 @@ Web Worker to keep a page responsive on large files.
 | `removeRepeatedHeaders` | `false` | Drop running headers/footers (PDF margins; repeated PPTX/PPT/ODP/ODT page paragraphs) |
 | `chunkWords` | `0` | Add retrieval `chunks` of at most this many words (1-8192; 0 = off) |
 | `pdfPassword` | none | User or owner password for encrypted PDFs (empty-password files open without it) |
+| `pdfRtl` | `"auto"` | Source order of right-to-left PDF text: `auto`, `logical`, `visual-rtl`, `visual-ltr`, `preserve` (see docs/pdf.md) |
 | `maxInputSize` | 50 MiB | Input bytes |
 | `maxOutputSize` | 128 MiB | Markdown output bytes |
 | `maxNodes` | 5 000 000 | Parsed nodes, retained PDF geometry |
