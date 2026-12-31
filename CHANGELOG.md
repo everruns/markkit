@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-31
+
+### Highlights
+
+- Faster: one-pass HTML tree builder (`html_renderer` `auto`, about 2.7x faster on 96% of WCXB pages, identical output) and streaming XML for DOCX, PPTX, ODT/ODP and XLSX/XLSB (20-45% less time).
+- Retrieval chunks for search and RAG (`chunk_words`, `--chunks`), with stable IDs and running header/footer removal for paged formats.
+- PDF: page selection (`--pages`), per-page output, layout modes, and right-to-left text (Arabic, Hebrew, Persian, Urdu) in logical order.
+- HTML event hook: `Markkit::parse_html_page` parses once, walks elements, then renders chosen nodes with filters (Rust).
+- **Breaking:** `pdf_remove_repeated_headers` is now `remove_repeated_headers`; PPTX/PPT/ODP speaker notes only with `include_slide_notes` (`--slide-notes`). See below.
+
 ### Added
 
 - `Markkit::parse_html_page`: parse HTML once, walk its elements and text

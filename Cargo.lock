@@ -1481,7 +1481,7 @@ checksum = "4050469837a6ff301cd14c1f8f24f88549e6d548f24f64e2148eb0f72cebc51f"
 
 [[package]]
 name = "markkit"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "aes",
  "anyhow",
@@ -1518,7 +1518,7 @@ dependencies = [
 
 [[package]]
 name = "markkit-bench"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1531,7 +1531,7 @@ dependencies = [
 
 [[package]]
 name = "markkit-cli"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1543,7 +1543,7 @@ dependencies = [
 
 [[package]]
 name = "markkit-eval"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "markkit",
  "mira-eval",
@@ -1555,7 +1555,7 @@ dependencies = [
 
 [[package]]
 name = "markkit-js"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "markkit",
  "napi",
@@ -1565,7 +1565,7 @@ dependencies = [
 
 [[package]]
 name = "markkit-python"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "markkit",
  "pyo3",
@@ -1575,7 +1575,7 @@ dependencies = [
 
 [[package]]
 name = "markkit-wasm"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "js-sys",
  "markkit",

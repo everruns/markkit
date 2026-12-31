@@ -86,7 +86,7 @@ both views as untrusted content. See the runnable [email example](examples/email
 
 ```toml
 [dependencies]
-markkit = { version = "0.4", features = ["pdf", "docx", "spreadsheet"] }
+markkit = { version = "0.5", features = ["pdf", "docx", "spreadsheet"] }
 ```
 
 ```rust,no_run
@@ -274,7 +274,7 @@ in the message).
 Office formats only, no HTML, no network:
 
 ```toml
-markkit = { version = "0.4", default-features = false, features = ["docx", "pptx", "spreadsheet"] }
+markkit = { version = "0.5", default-features = false, features = ["docx", "pptx", "spreadsheet"] }
 ```
 
 ## PDF

@@ -45,8 +45,8 @@ the latest minor line, published in sync to crates.io, PyPI and npm.
 
 | Version | Supported |
 |---------|-----------|
-| 0.4.x   | Yes       |
-| < 0.4   | No        |
+| 0.5.x   | Yes       |
+| < 0.5   | No        |
 
 ## Scope
 
