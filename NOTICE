@@ -26,7 +26,7 @@ by, or derived from any of the above projects.
 
 Markkit relies on permissively licensed crates, including:
 
-* scraper (ISC), html5ever (MIT/Apache-2.0) – HTML parsing
+* html5ever (MIT/Apache-2.0) – HTML parsing
 * quick-xml (MIT) – Office document XML
 * hayro-syntax / hayro (MIT/Apache-2.0) – PDF parsing and page rendering
 * ocrs, rten (MIT/Apache-2.0) – optional Rust OCR backend
@@ -38,8 +38,7 @@ Markkit relies on permissively licensed crates, including:
 The allowed license set is enforced by `cargo deny check licenses` (deny.toml).
 Binary packages (CLI, Python wheels, Node native addon, WebAssembly) statically
 link these crates; their license texts and copyright notices are in each
-crate's source on crates.io, pinned by Cargo.lock. cssparser and selectors
-(via scraper) are MPL-2.0; their unmodified source is available from crates.io.
+crate's source on crates.io, pinned by Cargo.lock.
 
 === Bundled Third-Party Data ===
 

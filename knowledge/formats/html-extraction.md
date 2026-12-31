@@ -159,7 +159,7 @@ nested `<div>`s, 20 000 unclosed nested tables, and script/style past the limit.
 
 ## Memory
 
-The scraper DOM (about 128 bytes per node) dominates peak heap. `parse_html5ever` pre-sizes
+The arena DOM (`html/dom.rs`, about 100 bytes per node: `u32` links plus the node) dominates peak heap. `parse_html5ever` pre-sizes
 the node arena from a byte scan (start tags plus text runs, clamped to `len / 4` and 2^18
 nodes) instead of letting it double, inline node lists are sized from the child count, and
 whitespace-only text nodes allocate nothing. Bench pages peak at 16-20x input (was 25x).
@@ -172,8 +172,19 @@ Default `exclude_selectors` in `MarkkitBuilder::default()`:
 nav, footer, header, script, style, noscript
 ```
 
-These are CSS selectors matched via scraper. Elements matching any exclude selector
-are skipped entirely (no children processed).
+These are CSS selectors matched by markkit's own matcher (`html/select.rs`). Elements
+matching any exclude selector are skipped entirely (no children processed).
+
+Supported selector syntax (anything else is a parse error: `html_rule` fails with
+`Error::HtmlParse`, an invalid include/exclude entry is skipped): type and `*`, `#id`,
+`.class`, `[attr]` and `=`, `~=`, `|=`, `^=`, `$=`, `*=` with optional `i`/`s` flag;
+descendant, `>`, `+`, `~`; selector lists; `:not()`, `:is()`, `:where()`; `:first-child`,
+`:last-child`, `:only-child`, `:first-of-type`, `:last-of-type`, `:only-of-type`,
+`:nth-child()`, `:nth-last-child()`, `:nth-of-type()`, `:nth-last-of-type()` (`an+b`, `odd`,
+`even`), `:empty`, `:root`. Not supported: namespaces, pseudo-elements, `:has()`, state
+pseudo-classes (`:hover`, `:checked`, ...). Element and attribute names match
+case-insensitively, values, classes and ids case-sensitively. Limits: 4 KiB, 256 compound
+selectors, 16 levels of `:not`/`:is`.
 
 Note: `script`, `style`, `noscript` are also in the non-content element list in the parser,
 providing defense-in-depth.

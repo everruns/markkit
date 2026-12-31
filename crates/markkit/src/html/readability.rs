@@ -1,4 +1,4 @@
-//! Main-content detection: a Mozilla Readability-style scorer over the scraper DOM.
+//! Main-content detection: a Mozilla Readability-style scorer over the arena DOM.
 //!
 //! Decisions:
 //! - Opt-in (`MarkkitBuilder::main_content`), third strategy next to include selectors (which
@@ -17,9 +17,8 @@
 
 use std::collections::HashMap;
 
-use ego_tree::NodeId;
-use ego_tree::iter::Edge;
-use scraper::{ElementRef, Node, Selector};
+use super::dom::{Edge, ElementRef, Node, NodeId};
+use super::select::Selector;
 
 /// Candidates whose link density is evaluated.
 const MAX_FINALISTS: usize = 10;
@@ -386,10 +385,10 @@ fn link_density(el: ElementRef<'_>) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use scraper::Html;
+    use crate::html::dom::Html;
 
     fn el_with(attrs: &str) -> bool {
-        let dom = Html::parse_fragment(&format!("<div {attrs}>x</div>"));
+        let dom = Html::parse_document(&format!("<div {attrs}>x</div>"));
         let sel = Selector::parse("div").unwrap();
         is_unlikely(dom.select(&sel).next().unwrap())
     }
@@ -411,14 +410,14 @@ mod tests {
 
     #[test]
     fn text_len_collapses_whitespace() {
-        let dom = Html::parse_fragment("<p>  a \n\n b  </p>");
+        let dom = Html::parse_document("<p>  a \n\n b  </p>");
         let p = dom.select(&Selector::parse("p").unwrap()).next().unwrap();
         assert_eq!(text_len(p), 4); // leading space suppressed: "a b "
     }
 
     #[test]
     fn link_density_counts_fragment_links_less() {
-        let dom = Html::parse_fragment(
+        let dom = Html::parse_document(
             r##"<div><a href="/x">aaaaa</a><a href="#y">bbbbbbbbbb</a>ccccc</div>"##,
         );
         let d = dom.select(&Selector::parse("div").unwrap()).next().unwrap();

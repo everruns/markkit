@@ -1487,7 +1487,6 @@ dependencies = [
  "anyhow",
  "cfb",
  "criterion",
- "ego-tree",
  "encoding_rs",
  "futures-core",
  "hayro",
