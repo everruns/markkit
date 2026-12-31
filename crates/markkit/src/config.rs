@@ -171,6 +171,68 @@ impl std::fmt::Display for PageSelection {
     }
 }
 
+/// Source order of right-to-left (Arabic, Hebrew, Persian, Urdu) text in a
+/// PDF text layer. Markdown/IR text is returned in logical order; layout
+/// spans and words keep the decoded strings.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum PdfRtl {
+    /// Decide per line from word shapes (joining forms, word-final letters,
+    /// function words, punctuation), then from the page, then assume visual
+    /// order. Lines without their own evidence raise `pdf_rtl_uncertain`.
+    #[default]
+    Auto,
+    /// The text layer is already logical: only expand presentation forms.
+    Logical,
+    /// Glyphs painted left to right in display order, RTL paragraphs.
+    VisualRtl,
+    /// Glyphs painted left to right in display order, LTR paragraphs with RTL spans.
+    VisualLtr,
+    /// Keep the decoded sequence and presentation forms.
+    Preserve,
+}
+
+impl PdfRtl {
+    /// The option spelling: `auto`, `logical`, `visual-rtl`, `visual-ltr`, `preserve`.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Auto => "auto",
+            Self::Logical => "logical",
+            Self::VisualRtl => "visual-rtl",
+            Self::VisualLtr => "visual-ltr",
+            Self::Preserve => "preserve",
+        }
+    }
+}
+
+impl serde::Serialize for PdfRtl {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for PdfRtl {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = <std::borrow::Cow<'de, str>>::deserialize(d)?;
+        s.parse().map_err(serde::de::Error::custom)
+    }
+}
+
+impl std::str::FromStr for PdfRtl {
+    type Err = String;
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "auto" => Ok(Self::Auto),
+            "logical" => Ok(Self::Logical),
+            "visual-rtl" => Ok(Self::VisualRtl),
+            "visual-ltr" => Ok(Self::VisualLtr),
+            "preserve" => Ok(Self::Preserve),
+            _ => Err(
+                "PDF RTL order must be auto, logical, visual-rtl, visual-ltr or preserve".into(),
+            ),
+        }
+    }
+}
+
 /// Password for encrypted PDFs. `Debug` never prints it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct PdfPassword(String);
@@ -243,6 +305,8 @@ pub struct MarkkitBuilder {
     /// Render presentation speaker notes (PPTX, PPT, ODP) under `### Notes`.
     /// Default: false: notes are presenter-only text an audience never sees.
     pub include_slide_notes: bool,
+    /// Source order of right-to-left PDF text. Default: [`PdfRtl::Auto`].
+    pub pdf_rtl: PdfRtl,
     /// Password for encrypted PDFs, tried as user then owner password.
     /// Default: none (the empty user password, which opens most encrypted
     /// PDFs, is always tried).
@@ -298,6 +362,7 @@ impl Default for MarkkitBuilder {
             pdf_layout_mode: PdfLayoutMode::Auto,
             split_pages: false,
             include_slide_notes: false,
+            pdf_rtl: PdfRtl::Auto,
             pdf_password: None,
             pdf_ocr: false,
             pdf_ocr_language: "eng".into(),
@@ -349,6 +414,12 @@ impl MarkkitBuilder {
 
     pub fn pdf_remove_repeated_headers(mut self, enabled: bool) -> Self {
         self.pdf_remove_repeated_headers = enabled;
+        self
+    }
+
+    /// Source order of right-to-left PDF text (Arabic, Hebrew, Persian, Urdu).
+    pub fn pdf_rtl(mut self, order: PdfRtl) -> Self {
+        self.pdf_rtl = order;
         self
     }
 

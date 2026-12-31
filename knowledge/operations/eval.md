@@ -447,6 +447,14 @@ PDF 0.574 (0.637 with `--layout auto`) vs Markkit 0.805, legacy XLS 0.506 vs 1.0
 ≈0.75 vs ≈0.999, PPTX 0.953 vs 0.995; level on DOCX/ODT/ODS/CSV/EPUB. Like anydoc it refuses
 image-only PDFs, but keeps the text pages of mixed ones.
 
+## Right-to-left PDF text
+
+`just eval-rtl` generates a known-answer set (`scripts/rtl_corpus.py`: ReportLab +
+FriBidi, Arabic/Hebrew/Persian/Urdu, logical / visual RTL / visual LTR / unshaped /
+isolated words, after Blood AnyDoc's RTL cases) and scores exact logical lines from
+`mk extract`. Recorded run: [pdf-rtl-2026-12-31](../../crates/markkit-eval/results/pdf-rtl-2026-12-31.md),
+184/188 (main before: 44/188); the misses are flagged isolated logical words.
+
 ## Planned evals
 
 - **`markkit_judge`**: LLM-as-judge grading each page's markdown against its

@@ -30,7 +30,7 @@ const doc = m.extractDocumentSync(buf, { fileName: 'report.docx' });
 
 Every function takes an optional trailing `options` object (`MarkkitOptions`):
 the camelCase builder fields shared with the [WASM Package](wasm-package.md)
-(`pdfLayout`, `pdfRemoveRepeatedHeaders`, `pdfPages`, `pdfLayoutMode`, `splitPages`, `includeSlideNotes`, `pdfOcr`, `pdfOcrLanguage`, `pdfOcrBackend`, `pdfOcrDetectionModel`, `pdfOcrRecognitionModel`, `pdfPassword`, `maxInputSize`, `maxOutputSize`, `maxNodes`, `maxNestingDepth`, `baseUrl`, `mainContent`, `preserveLinks`, `preserveImages`, `includeSelectors`,
+(`pdfLayout`, `pdfRemoveRepeatedHeaders`, `pdfPages`, `pdfLayoutMode`, `splitPages`, `includeSlideNotes`, `pdfOcr`, `pdfOcrLanguage`, `pdfOcrBackend`, `pdfOcrDetectionModel`, `pdfOcrRecognitionModel`, `pdfPassword`, `pdfRtl`, `maxInputSize`, `maxOutputSize`, `maxNodes`, `maxNestingDepth`, `baseUrl`, `mainContent`, `preserveLinks`, `preserveImages`, `includeSelectors`,
 `excludeSelectors`, archive and sheet limits, `includeHiddenSheets`) plus the URL
 policy fields `timeout` (seconds, float; whole call), `maxProcessingSecs`
 (whole-second alias, `timeout` wins), `allowPrivateNetworks`, `allowedHosts`,
@@ -53,6 +53,7 @@ Errors reject (or throw) with the Rust error's `Display` text as the reason.
 | PDF tables + optional source layout | `pdf_layout=True` | `pdfLayout: true` | `pdfLayout: true` |
 | Native PDF OCR | `pdf_ocr=True` | `pdfOcr: true` | no native processes |
 | Encrypted PDF password | `pdf_password="..."` | `pdfPassword` | `pdfPassword` |
+| PDF right-to-left source order | `pdf_rtl="auto"` | `pdfRtl` | `pdfRtl` |
 | PDF page selection, per-page output, layout mode | `pdf_pages="1,3-5"`, `split_pages=True`, `pdf_layout_mode="raw"` | `pdfPages`, `splitPages`, `pdfLayoutMode` | same as Node |
 | Slide speaker notes | `include_slide_notes=True` | `includeSlideNotes` | `includeSlideNotes` |
 | Agent tool | no | no | `MarkkitTool` |

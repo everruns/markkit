@@ -11,7 +11,8 @@
 use crate::ir::{ListItem, Node, Source, TableCell};
 use crate::layout::{PdfBlock, PdfCell, PdfLayout, PdfLine};
 use crate::limits::{Budget, LimitExceeded, LimitKind};
-use crate::{Error, MarkkitBuilder, PdfLayoutMode};
+use crate::{Error, MarkkitBuilder, PdfLayoutMode, PdfRtl};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Per-page inputs gathered during interpretation (indexed by page order).
@@ -100,6 +101,24 @@ struct Word {
     italic: bool,
     role: Option<String>,
     link: Option<String>,
+    /// OCR engine output: already logical, never reordered.
+    ocr: bool,
+    /// Right-to-left handling decided for this word's row.
+    bidi: Bidi,
+    /// Explicit space before this word (reordered text has no usable geometry).
+    sep: Option<bool>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Bidi {
+    Keep,
+    /// Logical text layer: expand presentation forms only.
+    Logical,
+    /// Visual order; `Some(true)` = RTL paragraph, `None` = from the line's
+    /// ends. `page`: the page's majority direction for undecided lines.
+    Visual {
+        base: Option<bool>,
+        page: bool,
+    },
 }
 #[derive(Clone, Debug)]
 struct Line {
@@ -142,11 +161,12 @@ fn ids(words: &[Word]) -> Vec<usize> {
         .collect()
 }
 fn plain(words: &[Word]) -> String {
+    let words = logical(words);
     let mut s = String::new();
     let mut prev: Option<&Word> = None;
-    for w in words {
+    for w in words.iter() {
         if let Some(p) = prev
-            && ((w.y - p.y).abs() > w.size * 0.4 || w.rect[0] - p.rect[2] > w.size * 0.15)
+            && gap(p, w)
         {
             s.push(' ');
         }
@@ -156,11 +176,65 @@ fn plain(words: &[Word]) -> String {
     s
 }
 fn gap(p: &Word, w: &Word) -> bool {
-    (w.y - p.y).abs() > w.size * 0.4 || w.rect[0] - p.rect[2] > w.size * 0.15
+    if let Some(sep) = w.sep {
+        return sep;
+    }
+    new_row(p, w) || w.rect[0] - p.rect[2] > w.size * 0.15
+}
+fn new_row(p: &Word, w: &Word) -> bool {
+    (w.y - p.y).abs() > w.size * 0.4
+}
+/// Words in logical order: each row of a visual-order slice is reordered on
+/// its own (a cell or paragraph never reorders across lines).
+fn logical(words: &[Word]) -> Cow<'_, [Word]> {
+    if words.iter().all(|w| w.bidi == Bidi::Keep) {
+        return Cow::Borrowed(words);
+    }
+    let mut out = Vec::with_capacity(words.len());
+    let mut start = 0;
+    while start < words.len() {
+        let end = (start + 1..words.len())
+            .find(|&i| new_row(&words[i - 1], &words[i]))
+            .unwrap_or(words.len());
+        let row = &words[start..end];
+        let visual = row.iter().find_map(|w| match w.bidi {
+            Bidi::Visual { base, page } => Some((base, page)),
+            _ => None,
+        });
+        match visual {
+            Some((base, page)) => {
+                let texts = row.iter().map(|w| w.text.as_str()).collect::<Vec<_>>();
+                let spaces = (0..row.len())
+                    .map(|i| i > 0 && gap(&row[i - 1], &row[i]))
+                    .collect::<Vec<_>>();
+                for (k, p) in super::rtl::reorder(&texts, &spaces, base, page)
+                    .into_iter()
+                    .enumerate()
+                {
+                    let mut w = row[p.word].clone();
+                    w.text = p.text;
+                    // A row's first word still breaks from the previous row on geometry.
+                    w.sep = (k > 0).then_some(p.space);
+                    out.push(w);
+                }
+            }
+            None => out.extend(row.iter().map(|w| {
+                let mut w = w.clone();
+                if w.bidi == Bidi::Logical {
+                    w.text = super::rtl::expand(&w.text).into_owned();
+                }
+                w
+            })),
+        }
+        start = end;
+    }
+    Cow::Owned(out)
 }
 /// Styled inline nodes; consecutive words under one link annotation become a
 /// single `Node::Link` (separating spaces stay outside the link).
 fn inline(words: &[Word]) -> Vec<Node> {
+    let words = logical(words);
+    let words = &words[..];
     let mut nodes = Vec::new();
     let mut start = 0;
     while start < words.len() {
@@ -305,12 +379,15 @@ impl Region {
     }
 }
 
+/// `(page, lines)` whose right-to-left order had no evidence of its own.
+pub(super) type UncertainRtl = Vec<(u32, usize)>;
+
 pub(super) fn analyze(
     layout: &mut PdfLayout,
     hints: &PageHints<'_>,
     cfg: &MarkkitBuilder,
     clock: &Budget,
-) -> Result<Vec<Node>, Error> {
+) -> Result<(Vec<Node>, UncertainRtl), Error> {
     let mut work = Work {
         remaining: cfg.limits.max_pdf_decoded_size,
         clock,
@@ -336,6 +413,7 @@ pub(super) fn analyze(
     heading_sizes.sort_unstable_by(|a, b| b.cmp(a));
     heading_sizes.dedup();
     let mut nodes = Vec::new();
+    let mut uncertain = Vec::new();
     for (pi, page) in layout.pages.iter_mut().enumerate() {
         work.tick(1)?;
         let mut angles = HashMap::<u16, usize>::new();
@@ -357,16 +435,30 @@ pub(super) fn analyze(
             .iter()
             .map(|e| (e, false))
             .collect::<Vec<_>>();
+        let flip = matches!(
+            cfg.pdf_rtl,
+            PdfRtl::Auto | PdfRtl::VisualRtl | PdfRtl::VisualLtr
+        );
         let words = page
             .spans
             .iter()
             .flat_map(|s| {
                 s.words.iter().map(move |w| Word {
+                    // A word whose glyphs advance leftwards (logical RTL
+                    // painting) reads right to left: flip it to visual order.
+                    text: if flip
+                        && !s.ocr
+                        && coords.point(w.baseline[1])[0] < coords.point(w.baseline[0])[0] - 0.01
+                        && super::rtl::has_rtl(&w.text)
+                    {
+                        super::rtl::reverse_clusters(&w.text)
+                    } else {
+                        w.text.clone()
+                    },
                     link: links
                         .iter()
                         .find(|l| l.contains(cx(w.bbox), cy(w.bbox)))
                         .map(|l| l.url.clone()),
-                    text: w.text.clone(),
                     rect: coords.rect(w.bbox),
                     display: w.bbox,
                     // OCR spans are engine lines: group their words by the
@@ -377,12 +469,20 @@ pub(super) fn analyze(
                     bold: s.bold,
                     italic: s.italic,
                     role: s.role.clone(),
+                    ocr: s.ocr,
+                    bidi: Bidi::Keep,
+                    sep: None,
                 })
             })
             .collect::<Vec<_>>();
+        let mut page_rows = rows(words);
+        let (uncertain_rows, rtl_page) = tag_rtl(&mut page_rows, cfg.pdf_rtl, &mut work)?;
+        if uncertain_rows > 0 {
+            uncertain.push((page.page, uncertain_rows));
+        }
         let mut removed = Vec::new();
         let mut active = Vec::new();
-        for row in rows(words) {
+        for row in page_rows {
             let text = margin_key(&row.text());
             let margin = row.words.iter().all(|w| w.display[3] < page.height * 0.08)
                 || row.words.iter().all(|w| w.display[1] > page.height * 0.92);
@@ -457,7 +557,7 @@ pub(super) fn analyze(
             }
             regions.extend(line_rows.into_iter().flatten().map(Region::line));
             regions.extend(removed);
-            order(regions, body, 0, &mut ordered, &mut work)?;
+            order(regions, body, 0, rtl_page, &mut ordered, &mut work)?;
         }
         let mut paras: Vec<Region> = Vec::new();
         let mut force = true;
@@ -661,7 +761,83 @@ pub(super) fn analyze(
         )
         .into());
     }
-    Ok(nodes)
+    Ok((nodes, uncertain))
+}
+
+/// Decide right-to-left order per row (see `rtl.rs`). Returns the rows decided
+/// without their own evidence and whether RTL is the page's majority script.
+fn tag_rtl(rows: &mut [Line], mode: PdfRtl, work: &mut Work<'_>) -> Result<(usize, bool), Error> {
+    use super::rtl;
+    let (mut strong_r, mut strong_l) = (0usize, 0usize);
+    let mut candidates = Vec::new();
+    let mut page = rtl::Votes::default();
+    for (i, row) in rows.iter().enumerate() {
+        if !row.words.iter().any(|w| rtl::has_rtl(&w.text)) {
+            strong_l += row.words.iter().map(|w| w.text.len()).sum::<usize>();
+            continue;
+        }
+        let text = plain(&row.words);
+        work.tick(text.len())?;
+        for c in text.chars() {
+            match rtl::class(c) {
+                rtl::Class::R => strong_r += 1,
+                rtl::Class::L => strong_l += 1,
+                _ => {}
+            }
+        }
+        if mode == PdfRtl::Preserve || row.words.iter().all(|w| w.ocr) {
+            continue;
+        }
+        let votes = if mode == PdfRtl::Auto {
+            rtl::evidence(&text)
+        } else {
+            rtl::Votes::default()
+        };
+        page.add(votes);
+        let blocked = text.len() > rtl::MAX_LINE_BYTES || rtl::has_controls(&text);
+        candidates.push((i, votes, blocked));
+    }
+    let mut uncertain = 0;
+    let rtl_page = strong_r > strong_l;
+    for (i, votes, blocked) in candidates {
+        let bidi = match mode {
+            _ if blocked => {
+                uncertain += 1;
+                Bidi::Logical
+            }
+            PdfRtl::Logical => Bidi::Logical,
+            PdfRtl::VisualRtl => Bidi::Visual {
+                base: Some(true),
+                page: true,
+            },
+            PdfRtl::VisualLtr => Bidi::Visual {
+                base: Some(false),
+                page: false,
+            },
+            _ => {
+                // No evidence of its own: follow the page when two or more
+                // votes separate its orders, else flag (visual if no evidence).
+                let visual = votes.decide().unwrap_or_else(|| {
+                    if page.visual.abs_diff(page.logical) < 2 {
+                        uncertain += 1;
+                    }
+                    page.decide().unwrap_or(true)
+                });
+                if visual {
+                    Bidi::Visual {
+                        base: None,
+                        page: rtl_page,
+                    }
+                } else {
+                    Bidi::Logical
+                }
+            }
+        };
+        for w in rows[i].words.iter_mut().filter(|w| !w.ocr) {
+            w.bidi = bidi;
+        }
+    }
+    Ok((uncertain, rtl_page))
 }
 fn is_heading(l: &Line, body: f64) -> bool {
     l.outline.is_some()
@@ -1464,10 +1640,12 @@ fn gutter_tables(
     Ok(out)
 }
 
+/// XY-cut reading order; `rtl` pages read the right column first.
 fn order(
     mut regions: Vec<Region>,
     body: f64,
     depth: usize,
+    rtl: bool,
     out: &mut Vec<Option<Region>>,
     work: &mut Work<'_>,
 ) -> Result<(), Error> {
@@ -1574,9 +1752,14 @@ fn order(
         for r in regions {
             let spanning = r.rect[0] <= cut && r.rect[2] >= cut;
             if spanning {
-                order(std::mem::take(&mut left), body, depth + 1, out, work)?;
+                let (first, second) = if rtl {
+                    (&mut right, &mut left)
+                } else {
+                    (&mut left, &mut right)
+                };
+                order(std::mem::take(first), body, depth + 1, rtl, out, work)?;
                 out.push(None);
-                order(std::mem::take(&mut right), body, depth + 1, out, work)?;
+                order(std::mem::take(second), body, depth + 1, rtl, out, work)?;
                 out.push(None);
                 out.push(Some(r));
                 out.push(None);
@@ -1586,9 +1769,10 @@ fn order(
                 right.push(r);
             }
         }
-        order(left, body, depth + 1, out, work)?;
+        let (first, second) = if rtl { (right, left) } else { (left, right) };
+        order(first, body, depth + 1, rtl, out, work)?;
         out.push(None);
-        order(right, body, depth + 1, out, work)?;
+        order(second, body, depth + 1, rtl, out, work)?;
         out.push(None);
     } else {
         let mut merged: Vec<Region> = Vec::new();

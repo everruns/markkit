@@ -29,6 +29,50 @@ PDF pages are positioned glyphs, not paragraphs. Markkit rebuilds:
 A page without a text layer produces a `pdf_no_text` warning, unless OCR is
 enabled.
 
+### Right-to-left text
+
+Arabic, Hebrew, Persian and Urdu come out in logical (reading) order. Most
+PDF producers paint shaped glyphs left to right in display order, so a raw
+text layer reads backwards; Markkit reverses right-to-left runs back while
+keeping embedded Latin words and numbers (`ملف PDF جديد`, `סכום 1,234.50`)
+in place, keeps combining marks with their letters, restores brackets, and
+expands Arabic/Hebrew presentation forms (`ﻡﻼﺴﻟﺍ` → `السلام`) to base
+letters. Pages whose text is mostly right to left read their right column
+first.
+
+Some PDFs already carry logical order. The default `auto` decides per line
+from the shape of its words (Arabic joining forms, word-final letters such as
+`ם` `ة` `ے`, the Arabic article, common function words, sentence punctuation),
+then from the rest of the page. A line that has no evidence on a page that
+has none either (a lone word, a number with one word) is assumed to be in
+display order and reported in a `pdf_rtl_uncertain` warning that names the
+pages. Lines with explicit bidi control characters (LRM, RLM, embeddings,
+overrides, isolates) or over 64 KiB keep their sequence and are reported too.
+Review flagged pages, or set the order when you know the producer:
+
+| `pdf_rtl` | Behaviour |
+|---|---|
+| `auto` (default) | Decide per line, then per page; flag lines without evidence |
+| `logical` | The text layer is already logical: only expand presentation forms |
+| `visual-rtl` | Display order, right-to-left paragraphs |
+| `visual-ltr` | Display order, left-to-right paragraphs with right-to-left spans |
+| `preserve` | Keep the decoded sequence and presentation forms |
+
+| Surface | Option |
+|---|---|
+| Rust | `Markkit::builder().pdf_rtl(PdfRtl::VisualRtl)` |
+| CLI | `mk extract --file report.pdf --pdf-rtl visual-rtl` |
+| Python | `extract_document_sync(data, file_name="report.pdf", pdf_rtl="visual-rtl")` |
+| Node.js / WASM | `{ pdfRtl: "visual-rtl" }` |
+
+Layout spans and words (`pdf_layout`) always keep the decoded strings, and
+OCR text is already logical. This is not a full Unicode Bidi engine: it can't
+undo arbitrary visual permutations, vertical writing or broken character maps,
+and table columns stay in page order (left to right). On the known-answer set
+(`python3 scripts/rtl_corpus.py`, 28 PDFs, 188 lines) Markkit returns 184
+lines exactly; the 4 misses are single unshaped words whose order no rule can
+tell, and all four are flagged.
+
 ### Pages and per-page output
 
 Select pages with a range list: `1,3-5`, `2-` (to the last page) or `3,1`

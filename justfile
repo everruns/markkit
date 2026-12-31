@@ -219,6 +219,12 @@ ocr-models *args:
 eval-ocr *args:
     target/public-benchmarks/venv/bin/python scripts/compare_pdf_ocr.py {{args}}
 
+# Right-to-left PDF known-answer set (Arabic/Hebrew/Persian/Urdu; needs ReportLab, libfribidi, fonts-noto-core).
+eval-rtl dir="target/rtl-corpus":
+    cargo build --release -p markkit-cli
+    python3 scripts/rtl_corpus.py generate {{dir}}
+    python3 scripts/rtl_corpus.py score {{dir}} target/release/mk
+
 # Markkit vs firecrawl/anydoc (pinned, built from crates.io) on AgentDocBench + LibreOffice re-saves.
 eval-anydoc *args:
     target/public-benchmarks/venv/bin/python scripts/compare_anydoc.py {{args}}

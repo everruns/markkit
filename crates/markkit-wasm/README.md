@@ -97,6 +97,7 @@ Web Worker to keep a page responsive on large files.
 | `pdfLayout` | `false` | Add PDF `layout` geometry |
 | `pdfRemoveRepeatedHeaders` | `false` | Drop running PDF headers/footers |
 | `pdfPassword` | none | User or owner password for encrypted PDFs (empty-password files open without it) |
+| `pdfRtl` | `"auto"` | Source order of right-to-left PDF text: `auto`, `logical`, `visual-rtl`, `visual-ltr`, `preserve` (see docs/pdf.md) |
 | `maxInputSize` | 50 MiB | Input bytes |
 | `maxOutputSize` | 128 MiB | Markdown output bytes |
 | `maxNodes` | 5 000 000 | Parsed nodes, retained PDF geometry |

@@ -303,6 +303,10 @@ enum Commands {
         /// Include presentation speaker notes (PPTX, PPT, ODP)
         #[arg(long)]
         slide_notes: bool,
+        /// Source order of right-to-left PDF text: auto, logical, visual-rtl,
+        /// visual-ltr or preserve [default: auto]
+        #[arg(long, value_name = "ORDER")]
+        pdf_rtl: Option<String>,
         /// Password for an encrypted PDF (user or owner). Files with an empty
         /// user password open without it. Visible in process listings.
         #[arg(long, value_name = "PASSWORD")]
@@ -464,6 +468,7 @@ async fn execute<H: CliHost>(cli: Cli, host: &H) -> Result<()> {
             split_pages,
             pdf_layout_mode,
             slide_notes,
+            pdf_rtl,
             pdf_password,
             base_url,
             main_content,
@@ -494,6 +499,9 @@ async fn execute<H: CliHost>(cli: Cli, host: &H) -> Result<()> {
                 builder = builder.pdf_layout_mode(mode.parse().map_err(anyhow::Error::msg)?);
             }
 
+            if let Some(order) = pdf_rtl {
+                builder = builder.pdf_rtl(order.parse().map_err(anyhow::Error::msg)?);
+            }
             if let Some(password) = pdf_password {
                 builder = builder.pdf_password(password);
             }

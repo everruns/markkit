@@ -246,7 +246,9 @@ struct GettingStartedDoctests;
 #[doc = include_str!("../../../docs/pdf.md")]
 struct PdfGuideDoctests;
 
-pub use config::{MarkkitBuilder, PageSelection, PdfLayoutMode, PdfOcrBackend, PdfPassword};
+pub use config::{
+    MarkkitBuilder, PageSelection, PdfLayoutMode, PdfOcrBackend, PdfPassword, PdfRtl,
+};
 pub use error::Error;
 pub use extract::{
     Extraction, ExtractionStats, Markkit, Metadata, PageInfo, PageOutput, ParsedDocument, Warning,

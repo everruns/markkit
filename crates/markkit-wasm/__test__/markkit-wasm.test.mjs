@@ -229,3 +229,12 @@ test("encrypted PDFs open with the empty or supplied password", () => {
   assert.throws(() => new Markkit().extractDocument(locked, hint), /PDF password/);
   assert.equal(new Markkit({ pdfPassword: "secret" }).extractDocument(locked, hint).markdown.trim(), "Encrypted hello");
 });
+
+test("pdfRtl chooses the source order of right-to-left PDF text", () => {
+  const file = new URL("../../markkit/tests/fixtures/pdf-rtl/visual-he.pdf", import.meta.url);
+  const rtl = new Uint8Array(readFileSync(file));
+  const hint = { fileName: "a.pdf" };
+  assert.equal(new Markkit().extractDocument(rtl, hint).markdown.trim(), "שלום עולם");
+  assert.equal(new Markkit({ pdfRtl: "preserve" }).extractDocument(rtl, hint).markdown.trim(), "םלוע םולש");
+  assert.throws(() => new Markkit({ pdfRtl: "sideways" }), /visual-rtl/);
+});

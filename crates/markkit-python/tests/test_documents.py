@@ -27,6 +27,14 @@ class Documents(unittest.TestCase):
         open_file = (ENCRYPTED / "rc4-128.pdf").read_bytes()
         self.assertEqual(markkit.extract_document_sync(open_file, file_name="a.pdf")["markdown"].strip(), "Encrypted hello")
 
+    def test_pdf_rtl(self):
+        data = (ENCRYPTED.parent / "pdf-rtl/visual-he.pdf").read_bytes()
+        self.assertEqual(markkit.extract_document_sync(data, file_name="a.pdf")["markdown"].strip(), "שלום עולם")
+        kept = markkit.extract_document_sync(data, file_name="a.pdf", pdf_rtl="preserve")
+        self.assertEqual(kept["markdown"].strip(), "םלוע םולש")
+        with self.assertRaisesRegex(ValueError, "visual-rtl"):
+            markkit.extract_document_sync(data, file_name="a.pdf", pdf_rtl="sideways")
+
     def test_pdf_layout_and_limits(self):
         data = pdf("BT /F1 10 Tf 10 100 Td (Hi) Tj ET")
         plain = markkit.extract_document_sync(data, file_name="a.pdf")

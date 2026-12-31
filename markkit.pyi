@@ -172,6 +172,7 @@ def extract_document_sync(
     pdf_ocr_detection_model: Optional[str] = None,
     pdf_ocr_recognition_model: Optional[str] = None,
     pdf_password: Optional[str] = None,
+    pdf_rtl: Literal["auto", "logical", "visual-rtl", "visual-ltr", "preserve"] = "auto",
     limits: Optional[Limits] = None,
 ) -> Extraction:
     """Convert document bytes of any supported format to Markdown plus
@@ -187,7 +188,10 @@ def extract_document_sync(
     ``pdf_ocr`` recognizes textless PDF pages (requires Tesseract and
     language data, e.g. ``pdf_ocr_language="eng+deu"``). Encrypted PDFs
     with an empty user password open as is; ``pdf_password`` supplies the
-    user or owner password for the others.
+    user or owner password for the others. ``pdf_rtl`` names the source
+    order of right-to-left PDF text; the default ``"auto"`` returns logical
+    Arabic/Hebrew/Persian/Urdu text and warns ``pdf_rtl_uncertain`` where a
+    line's order had no evidence.
 
     >>> r = extract_document_sync(b"a,b\\n1,2\\n", file_name="t.csv")
     >>> r["format"], r["markdown"].splitlines()[0]

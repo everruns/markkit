@@ -41,6 +41,8 @@ struct Options {
     include_slide_notes: Option<bool>,
     /// User or owner password for an encrypted PDF.
     pdf_password: Option<String>,
+    /// Source order of right-to-left PDF text (`auto`, `logical`, `visual-rtl`, `visual-ltr`, `preserve`).
+    pdf_rtl: Option<markkit::PdfRtl>,
     max_pdf_pages: Option<usize>,
     max_pdf_stream_size: Option<usize>,
     max_pdf_decoded_size: Option<usize>,
@@ -81,6 +83,7 @@ impl Options {
             split_pages,
             include_slide_notes,
             pdf_password,
+            pdf_rtl,
             max_pdf_pages,
             max_pdf_stream_size,
             max_pdf_decoded_size,

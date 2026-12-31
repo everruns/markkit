@@ -38,7 +38,7 @@ tool.toolDefinition(); await tool.execute(args);
 ```
 
 Options are camelCase builder fields (`maxInputSize`, `maxOutputSize`,
-`pdfLayout`, `pdfRemoveRepeatedHeaders`, `pdfPassword`, `maxPdfPages`, `maxPdfStreamSize`, `maxPdfDecodedSize`,
+`pdfLayout`, `pdfRemoveRepeatedHeaders`, `pdfPassword`, `pdfRtl`, `maxPdfPages`, `maxPdfStreamSize`, `maxPdfDecodedSize`,
 `maxNodes`, `maxNestingDepth`, `baseUrl`, `mainContent`, `preserveLinks`,
 `preserveImages`, `includeSelectors`, `excludeSelectors`, archive and sheet
 limits, `includeHiddenSheets`). Selectors add to the defaults, as in Python.

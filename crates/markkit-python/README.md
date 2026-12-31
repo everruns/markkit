@@ -15,7 +15,7 @@ time, nesting, nodes, archives, PDF streams) is bounded.
 - One call for every format, detected from file name, content type or bytes
 - Title, metadata, stats and structured warnings with every result
 - Main-content detection for web pages, CSS include/exclude selectors
-- PDF reading order, columns, tables, optional layout geometry and OCR
+- PDF reading order, columns, tables, right-to-left text in logical order (`pdf_rtl`), optional layout geometry and OCR
 - URL fetching with SSRF protection (private and metadata addresses refused)
 - Fully typed (`.pyi` stubs + `py.typed`), sync and `asyncio` APIs
 
@@ -52,7 +52,7 @@ print(result["markdown"])
 
 | Function | Returns | Use it for |
 |---|---|---|
-| `extract_document_sync(data, *, file_name=None, content_type=None, pdf_layout=False, pdf_remove_repeated_headers=False, pdf_ocr=False, pdf_ocr_language="eng", pdf_ocr_backend="tesseract", pdf_ocr_detection_model=None, pdf_ocr_recognition_model=None, pdf_password=None, limits=None)` | `dict` | Any format, with metadata |
+| `extract_document_sync(data, *, file_name=None, content_type=None, pdf_layout=False, pdf_remove_repeated_headers=False, pdf_ocr=False, pdf_ocr_language="eng", pdf_ocr_backend="tesseract", pdf_ocr_detection_model=None, pdf_ocr_recognition_model=None, pdf_password=None, pdf_rtl="auto", limits=None)` | `dict` | Any format, with metadata |
 | `extract_html_sync(html, *, limits=None)` | `str` | HTML string to Markdown |
 | `extract_html_sync_with_options(html, *, include_selectors=None, exclude_selectors=None, max_input_size=None, base_url=None, main_content=False, limits=None)` | `str` | HTML with selectors, link resolution, main content |
 | `await extract_html(html, *, limits=None)` | `str` | Async HTML |

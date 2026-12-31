@@ -32,6 +32,8 @@ mod layout;
 mod nav;
 #[cfg(all(feature = "pdf-ocr", not(target_arch = "wasm32")))]
 mod ocr;
+mod rtl;
+mod rtl_tables;
 mod tags;
 
 use std::collections::HashMap;
@@ -131,6 +133,7 @@ pub(crate) fn parse(
         clock,
     );
     interp.layout = Some(layout::Capture::new(cfg));
+    interp.rtl_ligatures = cfg.pdf_rtl != crate::PdfRtl::Preserve;
     interp.tag_roles = tags::roles(&pdf, cfg, clock)?;
     let mut page_rules = Vec::new();
     let mut page_links = Vec::new();
@@ -207,7 +210,7 @@ pub(crate) fn parse(
     }
     let outline = nav::outline(&pdf, &page_ids, cfg, clock)?;
     let capture = interp.layout.as_mut().unwrap();
-    let nodes = analyze::analyze(
+    let (nodes, uncertain) = analyze::analyze(
         &mut capture.output,
         &analyze::PageHints {
             rules: &page_rules,
@@ -227,6 +230,24 @@ pub(crate) fn parse(
             height: p.height,
         })
         .collect();
+    if !uncertain.is_empty() {
+        let lines: usize = uncertain.iter().map(|(_, n)| n).sum();
+        let mut list = uncertain
+            .iter()
+            .take(20)
+            .map(|(p, _)| p.to_string())
+            .collect::<Vec<_>>()
+            .join(", ");
+        if uncertain.len() > 20 {
+            list.push_str(&format!(" and {} more", uncertain.len() - 20));
+        }
+        warnings.push(crate::extract::Warning::new(
+            crate::extract::WarningCode::PdfRtlUncertain,
+            format!(
+                "{lines} right-to-left line(s) on page(s) {list} had no order evidence of their own; check their reading order (pdf_rtl)"
+            ),
+        ));
+    }
     if nodes.is_empty() && !selected.is_empty() {
         warnings.push(crate::extract::Warning::new(
             crate::extract::WarningCode::PdfNoText,
@@ -343,6 +364,8 @@ struct Interpreter<'c> {
     stream_cap: usize,
     budget: usize,
     form_stack: Vec<ObjectIdentifier>,
+    /// Keep a lam-alef glyph's two letters together for RTL reordering.
+    rtl_ligatures: bool,
     clock: &'c Budget,
 }
 
@@ -373,6 +396,7 @@ impl<'c> Interpreter<'c> {
             stream_cap,
             budget,
             form_stack: Vec::new(),
+            rtl_ligatures: false,
             clock,
         }
     }
@@ -789,7 +813,10 @@ impl<'c> Interpreter<'c> {
                 if word.is_empty() {
                     word_start = before;
                 }
-                push_clean(&mut word, t);
+                match rtl::ligature(t).filter(|_| self.rtl_ligatures) {
+                    Some(lig) => word.push(lig),
+                    None => push_clean(&mut word, t),
+                }
             }
             if let Some(t) = &g.text {
                 push_clean(&mut text, t);

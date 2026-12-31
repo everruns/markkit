@@ -672,6 +672,24 @@ decompression or content amplification, crashing the parser, or hiding text.
   of scanned PDFs are stored; white-on-white or off-page text is also extracted. Treat
   PDF text as untrusted content (prompt-injection vector), as with any source.
 
+#### T8f: Right-to-left reordering
+- Reordering (`pdf/rtl.rs`) only permutes and normalizes characters the text layer
+  already produced: no characters are invented except mirrored brackets and the base
+  letters of Unicode presentation forms (bounded table, ≤ 4 chars each). It runs after
+  table/column geometry, per row, and is linear in the row; evidence and reordering
+  are charged to the analyzer work budget (`max_pdf_decoded_size`), and output still
+  passes `max_output_size`/`timeout` and the renderer's escaping (S17).
+- Rows over 64 KiB or carrying explicit bidi controls (LRM/RLM/ALM, LRE–RLO, LRI–PDI)
+  keep their decoded sequence and raise `pdf_rtl_uncertain`; controls are never
+  synthesized. A mark flood stays one cluster with its base.
+- Residual: order is a heuristic. A hostile or merely ambiguous text layer can make a
+  line read in the wrong direction (flagged when the line and page carry no evidence);
+  bidi controls inside extracted text still reach the output, as before. Layout spans
+  keep the decoded strings for review.
+- Tests: `pdf_rtl::explicit_bidi_controls_keep_sequence_and_flag`,
+  `long_lines_and_mark_floods_are_bounded`, `output_limits_still_apply`,
+  `pdf::rtl::tests::empty_and_hostile_inputs`.
+
 #### T8e: Links and outlines
 - Link annotations are mapped geometrically, never executed. Only `/S /URI` actions with
   `http`/`https`/`mailto` URIs (≤ 8 KiB, no whitespace/controls, UTF-8) become links;

@@ -297,6 +297,9 @@ bold, italic and numbered lists, and uses tagged-PDF headings and
 - **OCR**: `pdf_ocr(true)` / `--ocr` recognizes pages without text using
   installed Tesseract, or the Rust `ocrs` backend with local ONNX models.
 
+- **Right-to-left text**: Arabic, Hebrew, Persian and Urdu come out in logical
+  order (`pdf_rtl`, default `auto`); lines whose order can't be told are
+  flagged with a `pdf_rtl_uncertain` warning.
 - **Encrypted PDFs**: Standard-handler encryption (RC4, AES-128/256) is
   decrypted; files with an empty user password open as is, others take
   `pdf_password("...")` / `--pdf-password` / `pdfPassword`.
