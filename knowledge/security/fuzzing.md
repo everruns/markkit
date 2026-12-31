@@ -50,6 +50,7 @@ long nightly runs that find what generators miss. See
 |--------|-------|--------|
 | `html` | Raw HTML | HTML parser, hidden content, renderer (T1, T2, T9) |
 | `html_renderer` | Raw HTML | Differential: `auto` and accepted `streaming` output equal `tree` (S23) |
+| `html_page` | Seed byte + raw HTML | `parse_html_page` events, random filter, Markdown/text/HTML renders (S24) |
 | `document` | Raw bytes, no hint | Format sniffing and every parser (T6) |
 | `docx_xml` | `word/document.xml` in a valid package | WordprocessingML walker |
 | `xlsx_xml` | Worksheet XML in a valid workbook | XLSX streaming reader |
@@ -73,7 +74,7 @@ long nightly runs that find what generators miss. See
 | `rtf` | Raw bytes, `.rtf` hint | RTF tokenizer, destinations, code pages, `\u` fallback skipping, tables, fields (T11) |
 
 Seeds: `fuzz/seeds/<target>/` (committed, small) plus `tests/fixtures/html`
-for `html` and `html_renderer`. `fuzz/seeds/pdf/` holds encrypted PDFs (RC4, AES) so mutations
+for `html`, `html_renderer` and `html_page`. `fuzz/seeds/pdf/` holds encrypted PDFs (RC4, AES) so mutations
 reach the decryption prescan. November 2026 regressions retain the HTML table-title, Markdown
 footnote-colon and direct-IR link/code crash seeds; `output_safety` also checks
 the minimized IR fixture deterministically. December 2026 `render_ir` seeds keep the leading-space

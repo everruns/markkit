@@ -21,6 +21,7 @@
 - [HTML Extraction](formats/html-extraction.md), [Threat Model](security/threat-model.md) T2c/T2d and S23, [Fuzzing](security/fuzzing.md), [Node.js Package](runtimes/node-package.md): `html_renderer` option (`tree` default, `streaming`, `auto`): one-pass tree builder (`html/stream.rs`) producing html5ever's arena for most real pages (doctype, head, scripts, forms, tables, select, SVG); `auto` falls back to html5ever with byte-identical output. Taken over from the Fetchkit project's design. WCXB PR slice: 56/70 pages streamed, 1.7x total.
 - [HTML Extraction](formats/html-extraction.md): `noembed`/`noframes` join the always-stripped elements; their raw-text bodies leaked as escaped markup.
 - [HTML Extraction](formats/html-extraction.md): streaming builder models `<template>` (contents fragment, in-template mode, scope boundary); WCXB PR slice 61/70 streamed.
+- [HTML Extraction](formats/html-extraction.md), [Threat Model](security/threat-model.md) S24, [Fuzzing](security/fuzzing.md): `parse_html_page` / `HtmlPage` (events, `HtmlFilter`, Markdown/text/sanitized HTML renders) for Fetchkit; target `html_page`.
 
 ## 2026-12-30
 

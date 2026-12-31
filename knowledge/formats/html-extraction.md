@@ -70,6 +70,35 @@ pages under four configurations (`tests/html_renderer.rs`), and the
 take the fast path; total 364 → 210 ms (1.7x), 2-3x per accepted page.
 With `template` support: 61 of 70.
 
+## Parsed Pages (`parse_html_page`)
+
+`Markkit::parse_html_page(html, base_url)` (Rust, `html` feature) parses once
+and returns an `HtmlPage` for embedders that pick and filter content
+themselves (Fetchkit; design agreed 2026-12-31). Module `html/page.rs`.
+
+- `title()`, `metadata()`: as `extract_document`.
+- `events()`: `Start`/`Text`/`End` over the finished arena from `<html>`
+  down, `<head>` included; comments, doctypes and template contents left
+  out. Same for every `html_renderer` (the `auto` fallback is invisible).
+- `ElementView`: `name`, `attr(s)`, `key` (`NodeKey`), `parent`,
+  `ancestors`, `depth`, `hidden()` (non-content, `head`, hidden by
+  attribute/style, or inside one), `matches(&CssSelector)`, `text_len()`
+  (rendered words; one pass on first use, cached).
+- `markdown`/`text`/`html(node, &RenderOptions, &mut dyn HtmlFilter)`:
+  render a node (`None`: body). The filter returns `Keep`, `Skip`, `Unwrap`
+  or `As(ElementAction)` where element rules act, after excludes and the
+  hidden check (it cannot reveal hidden content), once per element per
+  render. `RenderOptions::exclude_selectors` replaces the builder's for one
+  render. `html()` re-serializes: escaped, comments, non-content and hidden
+  elements dropped, `on*` attributes and `javascript:`/`vbscript:`/`data:`
+  URLs removed.
+- Limits: input size, `max_nodes`, nesting cap at parse; each render has a
+  fresh deadline and `max_output_size`.
+- `HtmlPage` is not `Send` (html5ever tendrils are non-atomic; no `unsafe`
+  in the crate): parse and render in one synchronous step.
+- Not yet: chunked input (whole page only, by choice), text rewriting in
+  the filter, bindings (Rust only).
+
 ## Element Mapping
 
 | HTML | Markdown |

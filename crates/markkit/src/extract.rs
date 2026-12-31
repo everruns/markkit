@@ -431,6 +431,49 @@ impl Markkit {
         self.parse_html_with(html, &Budget::new(&self.config.limits))
     }
 
+    /// Parse HTML once for content picking and filtered rendering: walk
+    /// [`crate::html::HtmlPage::events`], then render chosen nodes as
+    /// Markdown, text or sanitized HTML with an [`crate::html::HtmlFilter`].
+    /// Input size, node count and the nesting cap apply here
+    /// ([`Error::ResourceLimit`]); each render gets a fresh deadline and the
+    /// output cap. `base_url` overrides the builder's for this page; a
+    /// `<base href>` in the page still applies on top of it.
+    ///
+    /// ```
+    /// use markkit::html::{Action, RenderOptions};
+    /// let page = markkit::Markkit::builder()
+    ///     .build()
+    ///     .parse_html_page("<nav>menu</nav><article><h1>T</h1><p>Body</p><p class=ad>Buy</p></article>", None)
+    ///     .unwrap();
+    /// let article = page
+    ///     .events()
+    ///     .find_map(|e| match e {
+    ///         markkit::html::Event::Start(el) if el.name() == "article" => Some(el.key()),
+    ///         _ => None,
+    ///     })
+    ///     .unwrap();
+    /// let mut drop_ads = |el: &markkit::html::ElementView<'_>| {
+    ///     if el.attr("class") == Some("ad") { Action::Skip } else { Action::Keep }
+    /// };
+    /// let md = page.markdown(Some(article), &RenderOptions::new(), &mut drop_ads).unwrap();
+    /// assert_eq!(md, "# T\n\nBody\n");
+    /// ```
+    #[cfg(feature = "html")]
+    pub fn parse_html_page(
+        &self,
+        html: &str,
+        base_url: Option<&str>,
+    ) -> crate::Result<crate::html::HtmlPage> {
+        match base_url {
+            Some(base) => {
+                let mut config = self.config.clone();
+                config.base_url = Some(base.to_string());
+                crate::html::HtmlPage::parse(&config, html)
+            }
+            None => crate::html::HtmlPage::parse(&self.config, html),
+        }
+    }
+
     #[cfg(feature = "html")]
     fn parse_html_with(&self, html: &str, budget: &Budget) -> crate::Result<crate::ir::Document> {
         let mut doc = crate::html::HtmlParser::with_budget(&self.config, budget).parse(html)?;

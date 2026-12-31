@@ -153,6 +153,8 @@ pub struct HtmlParser<'a> {
     rule_error: Option<String>,
     /// Normalized document text outside `<noscript>`, built on first use.
     text_outside_noscript: std::cell::OnceCell<String>,
+    /// Embedder filter ([`super::HtmlPage`] renders), tried before rules.
+    hook: Option<&'a (dyn super::page::Decide + 'a)>,
 }
 
 /// Compile rule selectors; keep the first invalid one for `parse` to report.
@@ -186,6 +188,7 @@ impl<'a> HtmlParser<'a> {
             rules,
             rule_error,
             text_outside_noscript: std::cell::OnceCell::new(),
+            hook: None,
         }
     }
 
@@ -202,6 +205,7 @@ impl<'a> HtmlParser<'a> {
             rules,
             rule_error,
             text_outside_noscript: std::cell::OnceCell::new(),
+            hook: None,
         }
     }
 
@@ -220,7 +224,7 @@ impl<'a> HtmlParser<'a> {
     /// Element tree of `html` per `html_renderer`: the one-pass builder
     /// (`stream.rs`) when allowed and the input fits it, else html5ever.
     /// Both see the same nesting cap, so they build the same tree.
-    fn parse_tree(&self, html: &str) -> Result<Html, Error> {
+    pub(super) fn parse_tree(&self, html: &str) -> Result<Html, Error> {
         let cap = self.max_depth + NESTING_SLACK;
         match self.config.html_renderer {
             HtmlRenderer::Tree => {}
@@ -257,6 +261,52 @@ impl<'a> HtmlParser<'a> {
         ))
     }
 
+    /// Tree and page info for [`super::HtmlPage`]: node limit and deadline
+    /// checked, rule selectors validated.
+    pub(super) fn parse_for_page(&self, html: &str) -> Result<(Html, PageInfo), Error> {
+        if let Some(e) = &self.rule_error {
+            return Err(Error::HtmlParse(e.clone()));
+        }
+        let dom = self.parse_tree(html)?;
+        self.budget().check_time()?;
+        self.budget().add_nodes(dom.tree.len())?;
+        let base = urls::document_base(&dom, self.base.clone());
+        let info = super::metadata::extract(&dom, base.as_ref());
+        Ok((dom, info))
+    }
+
+    /// Convert the subtree at `root` with `hook` deciding per element.
+    pub(super) fn convert_from(
+        &self,
+        dom: &Html,
+        root: NodeId,
+        hook: &dyn super::page::Decide,
+    ) -> Result<Document, Error> {
+        let mut this = self.for_document(dom);
+        this.hook = Some(hook);
+        let el = dom
+            .tree
+            .get(root)
+            .and_then(ElementRef::wrap)
+            .ok_or_else(|| Error::HtmlParse("not an element".into()))?;
+        let exclude: Vec<Selector> = this
+            .config
+            .exclude_selectors
+            .iter()
+            .filter_map(|s| Selector::parse(s).ok())
+            .collect();
+        let mut nodes = Vec::new();
+        let name = el.value().name();
+        if name == "body" || name == "html" || is_transparent_container(name) {
+            this.convert_children(el, &exclude, &mut nodes, 0);
+        } else if let Some(mut node) = this.convert_element(el, &exclude, 1) {
+            this.mark_source(&mut node, el);
+            nodes.push(node);
+        }
+        this.budget().check_time()?;
+        Ok(Document::new(normalize_blocks(nodes)))
+    }
+
     fn parse_dom(&self, dom: &Html) -> Result<Document, Error> {
         if let Some(e) = &self.rule_error {
             return Err(Error::HtmlParse(e.clone()));
@@ -278,6 +328,7 @@ impl<'a> HtmlParser<'a> {
             rules: self.rules.clone(),
             rule_error: None,
             text_outside_noscript: std::cell::OnceCell::new(),
+            hook: self.hook,
         }
     }
 
@@ -741,14 +792,23 @@ impl<'a> HtmlParser<'a> {
         exclude: &[Selector],
         depth: usize,
     ) -> Option<RuleHit> {
-        if self.rules.is_empty() || depth >= self.max_depth {
+        if depth >= self.max_depth {
             return None;
         }
-        let action = self
-            .rules
-            .iter()
-            .find(|(sel, _)| sel.matches(&el))
-            .map(|(_, a)| a)?;
+        let decided;
+        let action = match self.hook.map(|h| h.decide(el)) {
+            Some(super::page::Action::Skip) => return Some(RuleHit::Skip),
+            Some(super::page::Action::Unwrap) => return Some(RuleHit::Unwrap),
+            Some(super::page::Action::As(a)) => {
+                decided = a;
+                &decided
+            }
+            _ => self
+                .rules
+                .iter()
+                .find(|(sel, _)| sel.matches(&el))
+                .map(|(_, a)| a)?,
+        };
         let inline = |wrap: fn(Vec<Node>) -> Node| {
             let mut children = self.collect_inline(el, exclude, depth);
             trim_edge_text(&mut children);
