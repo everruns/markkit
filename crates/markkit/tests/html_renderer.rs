@@ -114,7 +114,7 @@ fn streaming_reports_the_unsupported_construct() {
         .build();
     for (html, what) in [
         ("<template><tr><td>x</template>", "<tr> inside <template>"),
-        ("<table><caption>c</caption></table>", "<caption>"),
+        ("<marquee>x</marquee>", "<marquee>"),
         ("<object>x</object>", "<object>"),
         ("<svg><div>x</div></svg>", "<div>"),
         ("<p a\0b=1>x", "byte"),

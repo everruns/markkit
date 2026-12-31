@@ -56,6 +56,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `html_renderer` `auto`/`streaming` now stream tables with a `<caption>`.
+  WCXB dev set: 1,312 of 1,361 pages stream (96%), 2.7x faster than `tree`
+  overall, identical output.
 - `html_renderer` `auto`/`streaming` now stream misnested formatting
   (`<a>` inside `<a>`, `<b>x<p>y</b>`, an `<em>` closed by its block): the
   streaming builder models html5ever's active formatting elements and
