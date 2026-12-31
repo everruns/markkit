@@ -29,6 +29,16 @@ struct Options {
     main_content: Option<bool>,
     pdf_layout: Option<bool>,
     pdf_remove_repeated_headers: Option<bool>,
+    /// PDF pages in order: `"1,3-5"`, `"2-"`, `"3,1"`.
+    #[serde(default, deserialize_with = "parsed")]
+    pdf_pages: Option<markkit::PageSelection>,
+    /// `"auto"` (default), `"raw"`, `"columns"` or `"tables"`.
+    #[serde(default, deserialize_with = "parsed")]
+    pdf_layout_mode: Option<markkit::PdfLayoutMode>,
+    /// Per-page Markdown in `pages` (PDF).
+    split_pages: Option<bool>,
+    /// PPTX/PPT/ODP speaker notes (default false).
+    include_slide_notes: Option<bool>,
     /// User or owner password for an encrypted PDF.
     pdf_password: Option<String>,
     max_pdf_pages: Option<usize>,
@@ -66,6 +76,10 @@ impl Options {
             main_content,
             pdf_layout,
             pdf_remove_repeated_headers,
+            pdf_pages,
+            pdf_layout_mode,
+            split_pages,
+            include_slide_notes,
             pdf_password,
             max_pdf_pages,
             max_pdf_stream_size,
@@ -88,6 +102,17 @@ impl Options {
         }
         b
     }
+}
+
+/// A string option parsed with `FromStr`; errors become "invalid options".
+fn parsed<'de, D, T>(d: D) -> Result<Option<T>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+    T: std::str::FromStr<Err = String>,
+{
+    Option::<String>::deserialize(d)?
+        .map(|v| v.parse().map_err(serde::de::Error::custom))
+        .transpose()
 }
 
 /// Tool options: `locale`, `maxOutputChars`, plus every [`Options`] key.
@@ -243,8 +268,10 @@ impl Markkit {
             .map_err(js_err)?;
         let mut value = serde_json::to_value(&extraction).map_err(js_err)?;
         camel_case_keys(&mut value["metadata"]);
-        if let Some(layout) = value.get_mut("layout") {
-            camel_case_tree(layout);
+        for key in ["layout", "pages"] {
+            if let Some(v) = value.get_mut(key) {
+                camel_case_tree(v);
+            }
         }
         to_js(&value)
     }

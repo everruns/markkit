@@ -54,11 +54,21 @@ fn slides_titles_bullets_and_notes() {
         ),
         page("page2", &title("Only a title"))
     );
-    let e = extract(&odp_with(AUTO, &body, None));
+    let bytes = odp_with(AUTO, &body, None);
+    let e = try_extract_with(
+        &Markkit::builder().include_slide_notes(true).build(),
+        &bytes,
+    )
+    .unwrap();
     assert_eq!(e.format, Format::Odp);
     assert_eq!(
         e.markdown,
         "## Slide 1: Intro\n\n- First\n- Second **bold**\n\n### Notes\n\nSay hello.\n\n## Slide 2: Only a title\n"
+    );
+    // Speaker notes are presenter-only: off by default.
+    assert_eq!(
+        extract(&bytes).markdown,
+        "## Slide 1: Intro\n\n- First\n- Second **bold**\n\n## Slide 2: Only a title\n"
     );
     assert_eq!(e.stats.pages, Some(2));
     assert_eq!(e.title.as_deref(), Some("Intro"));
@@ -186,7 +196,11 @@ fn real_deck_converted_by_libreoffice() {
         env!("CARGO_MANIFEST_DIR")
     ))
     .unwrap();
-    let e = extract(&bytes);
+    let e = try_extract_with(
+        &Markkit::builder().include_slide_notes(true).build(),
+        &bytes,
+    )
+    .unwrap();
     assert_eq!(e.title.as_deref(), Some("Quarterly Review"));
     assert_eq!(
         e.markdown,

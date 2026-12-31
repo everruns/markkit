@@ -487,7 +487,10 @@ pub(crate) fn parse(
                 text: t.text.clone(),
             }));
             walker.texts(slide, 0, &mut texts)?;
-            if let Some(ne) = notes_ref.and_then(|id| notes_by_id.get(&id)) {
+            if let Some(ne) = notes_ref
+                .filter(|_| config.include_slide_notes)
+                .and_then(|id| notes_by_id.get(&id))
+            {
                 notes.extend(ne.texts.iter().map(|t| Text {
                     kind: t.kind,
                     text: t.text.clone(),

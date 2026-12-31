@@ -11,7 +11,7 @@
 use crate::ir::{ListItem, Node, Source, TableCell};
 use crate::layout::{PdfBlock, PdfCell, PdfLayout, PdfLine};
 use crate::limits::{Budget, LimitExceeded, LimitKind};
-use crate::{Error, MarkkitBuilder};
+use crate::{Error, MarkkitBuilder, PdfLayoutMode};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// Per-page inputs gathered during interpretation (indexed by page order).
@@ -410,22 +410,55 @@ pub(super) fn analyze(
                 b: coords.point(r.b),
             })
             .collect::<Vec<_>>();
-        let mut regions = ruled_tables(&active, &mut used, &rs, coords, cfg, &mut work)?;
+        let mode = cfg.pdf_layout_mode;
+        let mut regions = if mode == PdfLayoutMode::Raw {
+            Vec::new()
+        } else {
+            ruled_tables(&active, &mut used, &rs, coords, cfg, &mut work)?
+        };
         let remaining = active
             .into_iter()
             .enumerate()
             .filter_map(|(i, w)| (!used[i]).then_some(w))
             .collect::<Vec<_>>();
-        let mut line_rows = rows(remaining)
-            .into_iter()
-            .map(fragments)
-            .collect::<Vec<_>>();
-        regions.extend(borderless_tables(&mut line_rows, coords, cfg, &mut work)?);
-        regions.extend(gutter_tables(&mut line_rows, coords, cfg, &mut work)?);
-        regions.extend(line_rows.into_iter().flatten().map(Region::line));
-        regions.extend(removed);
         let mut ordered = Vec::new();
-        order(regions, body, 0, &mut ordered, &mut work)?;
+        if mode == PdfLayoutMode::Raw {
+            // Whole baselines, top to bottom: no fragments, tables or columns.
+            regions.extend(rows(remaining).into_iter().map(Region::line));
+            regions.extend(removed);
+            work.tick(regions.len())?;
+            regions.sort_by(|a, b| {
+                a.rect[1]
+                    .total_cmp(&b.rect[1])
+                    .then(a.rect[0].total_cmp(&b.rect[0]))
+            });
+            ordered.extend(regions.into_iter().map(Some));
+        } else {
+            let mut line_rows = rows(remaining)
+                .into_iter()
+                .map(fragments)
+                .collect::<Vec<_>>();
+            if mode != PdfLayoutMode::Columns {
+                let loose = mode == PdfLayoutMode::Tables;
+                regions.extend(borderless_tables(
+                    &mut line_rows,
+                    coords,
+                    loose,
+                    cfg,
+                    &mut work,
+                )?);
+                regions.extend(gutter_tables(
+                    &mut line_rows,
+                    coords,
+                    loose,
+                    cfg,
+                    &mut work,
+                )?);
+            }
+            regions.extend(line_rows.into_iter().flatten().map(Region::line));
+            regions.extend(removed);
+            order(regions, body, 0, &mut ordered, &mut work)?;
+        }
         let mut paras: Vec<Region> = Vec::new();
         let mut force = true;
         for atom in ordered {
@@ -551,7 +584,7 @@ pub(super) fn analyze(
                     Node::paragraph(children)
                 }
             };
-            if cfg.track_sources || cfg.pdf_layout {
+            if cfg.track_sources || cfg.pdf_layout || cfg.split_pages {
                 let mut source = Source::default().with_page(page.page);
                 source.layout_block = cfg.pdf_layout.then_some(block.id);
                 node.set_source(source);
@@ -1027,9 +1060,12 @@ fn numeric(s: &str) -> bool {
         && s.chars()
             .all(|c| c.is_ascii_digit() || c.is_whitespace() || ".,%$€£¥+-−()/:".contains(c))
 }
+/// `loose` (`PdfLayoutMode::Tables`) accepts aligned rows without numeric
+/// data or header styling.
 fn borderless_tables(
     rows: &mut [Vec<Line>],
     coords: Coords,
+    loose: bool,
     cfg: &MarkkitBuilder,
     work: &mut Work<'_>,
 ) -> Result<Vec<Region>, Error> {
@@ -1090,7 +1126,7 @@ fn borderless_tables(
                 .iter()
                 .any(|w| w.bold || w.role.as_deref() == Some("TH"))
         });
-        if n < 3 || !compact || (!data && !explicit) {
+        if n < 3 || !compact || (!data && !explicit && !loose) {
             i += 1;
             continue;
         }
@@ -1226,9 +1262,11 @@ fn column_of(cols: &[[f64; 2]], rect: [f64; 4]) -> usize {
 /// least three rows, two data rows (a numeric cell outside the first column)
 /// making up a third of the rows, and short cells, so prose columns (long
 /// lines, no numbers) never qualify.
+/// `loose` (`PdfLayoutMode::Tables`) drops the numeric data-row requirement.
 fn gutter_tables(
     rows: &mut [Vec<Line>],
     coords: Coords,
+    loose: bool,
     cfg: &MarkkitBuilder,
     work: &mut Work<'_>,
 ) -> Result<Vec<Region>, Error> {
@@ -1333,7 +1371,7 @@ fn gutter_tables(
         cell_words.sort_unstable();
         let median = cell_words.get(cell_words.len() / 2).copied().unwrap_or(0);
         let short = median <= 4 && cell_words.last().is_some_and(|&m| m <= 16);
-        if grid.len() < 3 || data_rows < 2 || data_rows * 3 < grid.len() || !short {
+        if grid.len() < 3 || (!loose && (data_rows < 2 || data_rows * 3 < grid.len())) || !short {
             i += 1;
             continue;
         }

@@ -1065,7 +1065,10 @@ impl Ctx<'_> {
             let mut blocks = Vec::new();
             self.shapes(page, &mut title, &mut blocks)?;
             let mut notes = Vec::new();
-            if let Some(n) = page.child("notes") {
+            if let Some(n) = page
+                .child("notes")
+                .filter(|_| self.config.include_slide_notes)
+            {
                 for frame in n.elements().filter(|e| e.name == "frame") {
                     if frame.attr("class") == Some("notes")
                         && let Some(tb) = frame.child("text-box")

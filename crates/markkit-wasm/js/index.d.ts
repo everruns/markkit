@@ -24,6 +24,14 @@ export interface MarkkitOptions {
   pdfLayout?: boolean;
   /** Drop margin headers/footers repeated across PDF pages (default false). */
   pdfRemoveRepeatedHeaders?: boolean;
+  /** PDF pages to extract, in order: `"1,3-5"`, `"2-"` (to the end), `"3,1"`. */
+  pdfPages?: string;
+  /** PDF reading order and tables (default `"auto"`). */
+  pdfLayoutMode?: "auto" | "raw" | "columns" | "tables";
+  /** Add per-page Markdown, size and text flag in `Extraction.pages` (PDF). */
+  splitPages?: boolean;
+  /** Render PPTX/PPT/ODP speaker notes under `### Notes` (default false). */
+  includeSlideNotes?: boolean;
   /** User or owner password for an encrypted PDF (empty-password files open without it). */
   pdfPassword?: string;
   /** PDF pages rendered; later pages are truncated with a warning (default 10 000). */
@@ -88,8 +96,24 @@ export interface Warning {
   detail: string;
 }
 
+/** One extracted page (`splitPages: true`). */
+export interface PageOutput {
+  /** One-based page number in the original PDF. */
+  page: number;
+  /** Display width in points. */
+  width: number;
+  /** Display height in points. */
+  height: number;
+  /** Markdown of the blocks that start on this page. */
+  markdown: string;
+  /** False for a blank page, a scan without OCR or unmapped text. */
+  hasText: boolean;
+}
+
 export interface Extraction {
   layout?: PdfLayout;
+  /** Per-page Markdown in extraction order; only with `splitPages: true` on PDF input. */
+  pages?: PageOutput[];
   markdown: string;
   title: string | null;
   format: string;

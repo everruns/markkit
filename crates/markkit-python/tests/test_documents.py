@@ -52,6 +52,20 @@ class Documents(unittest.TestCase):
         self.assertIn("| Apples | 3 |", e["markdown"])
         self.assertEqual(e["layout"]["pages"][0]["blocks"][0]["kind"], "table")
 
+    def test_pdf_pages_split_and_layout_mode(self):
+        content = "\n".join(f"BT /F1 10 Tf 10 {y} Td ({a}) Tj ET BT /F1 10 Tf 150 {y} Td ({b}) Tj ET" for y, a, b in [(300, "Item", "Qty"), (280, "Apples", "3"), (260, "Pears", "2")])
+        e = markkit.extract_document_sync(pdf(content), file_name="a.pdf", pdf_pages="1", split_pages=True)
+        self.assertEqual(len(e["pages"]), 1)
+        page = e["pages"][0]
+        self.assertEqual((page["page"], page["width"], page["height"], page["has_text"]), (1, 300.0, 400.0, True))
+        self.assertIn("| Apples | 3 |", page["markdown"])
+        raw = markkit.extract_document_sync(pdf(content), file_name="a.pdf", pdf_layout_mode="raw")
+        self.assertNotIn("|", raw["markdown"])
+        self.assertNotIn("pages", raw)
+        for bad in [dict(pdf_pages="2"), dict(pdf_pages="0"), dict(pdf_layout_mode="grid")]:
+            with self.assertRaises((ValueError, RuntimeError)):
+                markkit.extract_document_sync(pdf(content), file_name="a.pdf", **bad)
+
 
 if __name__ == "__main__":
     unittest.main()

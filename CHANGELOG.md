@@ -7,8 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- PDF page selection: `pdf_pages("1,3-5")` (`--pages`, `pdf_pages=`,
+  `pdfPages`) extracts only those pages, in the given order (`2-` runs to the
+  last page, `3,1` reorders). Page numbers in layout and `Source::page` stay
+  the original ones. A page past the end or selected twice is an error.
+- Per-page PDF output: `split_pages(true)` (`--split-pages` with `--json`,
+  `split_pages=`, `splitPages`) adds `Extraction::pages`, each with page
+  number, width, height, Markdown and `has_text`. Page Markdown counts
+  against `max_output_size`.
+- PDF layout modes: `pdf_layout_mode` (`--pdf-layout-mode`) `auto` (default),
+  `raw` (lines top to bottom, no column or table inference), `columns` (ruled
+  tables only) and `tables` (aligned rows become tables without numeric
+  evidence).
+
 ### Changed
 
+- **Breaking:** presentation speaker notes (PPTX, PPT, ODP) are no longer
+  rendered by default. Opt in with `include_slide_notes(true)`
+  (`--slide-notes`, `include_slide_notes=True`, `includeSlideNotes`). Notes
+  are presenter-only text, like hidden slides.
 - Faster Office/OpenDocument/EPUB extraction (about 20% less time per
   document): O(1) name/value interning in the XML reader, ZIP entries inflated
   into a buffer sized from the declared size (still capped by the archive

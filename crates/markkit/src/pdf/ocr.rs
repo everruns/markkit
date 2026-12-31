@@ -211,8 +211,11 @@ pub(super) fn recognize(
             continue;
         }
         clock.check_time()?;
-        let (raster, width, height) =
-            rasterize(&pdf.pages()[index], cfg.limits.max_pdf_stream_size, clock)?;
+        let (raster, width, height) = rasterize(
+            &pdf.pages()[capture.output.pages[index].page as usize - 1],
+            cfg.limits.max_pdf_stream_size,
+            clock,
+        )?;
         let spans = if cfg.pdf_ocr_backend == PdfOcrBackend::Ocrs {
             #[cfg(feature = "pdf-ocr-ocrs")]
             {
