@@ -109,6 +109,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   build: 78 → 51 crates; WASM package: 125 → 98). Output matches the
   previous resolver except that internationalized hosts stay Unicode
   instead of Punycode.
+- `.eml` messages are parsed by Markkit's own MIME reader; `mail-parser`
+  (~26k lines with 113 `unsafe` blocks, not interruptible by the
+  deadline) is gone. The reader polls the deadline per part, charges parts
+  to `max_nodes`, caps nesting at 50 and decodes only text bodies. Output
+  matches mail-parser on its own 208-message corpus except where it now
+  does better: Shift-JIS/GB18030/Big5/EUC-KR bodies decode, multipart
+  digest entries are listed as messages, and multiparts with broken
+  delimiters show their text instead of an empty attachment.
 - Spreadsheets (XLSX/XLSM, XLS, ODS) are read by Markkit's own readers;
   the calamine dependency is gone (RUSTSEC-2026-0436, RUSTSEC-2026-0628:
   panics and unbounded allocations in its XLS/XLSB/ODS readers). Every

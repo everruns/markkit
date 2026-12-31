@@ -1,23 +1,21 @@
-//! Email (`.eml`, RFC 5322 / MIME) input via mail-parser.
+//! Email (`.eml`, RFC 5322 / MIME) input via the in-crate reader in `mime.rs`.
 //!
 //! Decisions:
-//! - Behind the `email` feature (mail-parser 1.0, no default features: UTF-*,
-//!   Latin and other single-byte charsets, QP/base64, RFC 2047 words).
-//!   Selected by `message/rfc822` or `.eml`, never sniffed.
+//! - Behind the `email` feature (charsets via `encoding_rs`, QP/base64,
+//!   RFC 2047 words, RFC 2231 parameters). Selected by `message/rfc822` or
+//!   `.eml`, never sniffed.
 //! - Output: `# Subject`, a header paragraph (From, To, Cc, Date as RFC 3339),
 //!   then the body, then an `## Attachments` list (name, type, size). The body
 //!   follows RFC 8621 `textBody`: text/plain when present, otherwise the HTML
 //!   alternative. Plain parts go through the plain-text path; HTML parts
-//!   through the HTML parser (`html` feature) or mail-parser's HTML-to-text.
+//!   through the HTML parser (`html` feature) or a tag-stripping fallback.
 //! - Attachments, including nested `message/rfc822`, are listed, never parsed,
 //!   so extraction cost does not compound with nesting.
 //! - Header values are text: control characters dropped and newlines folded.
-//! - Shares the call's `Budget`: the deadline is checked after mail-parser
-//!   (not interruptible) and per attachment; body parts use the same budget.
+//! - Shares the call's `Budget`: the deadline is polled per MIME part and per
+//!   attachment; parts count as nodes; body parts use the same budget.
 
-use std::borrow::Cow;
-
-use mail_parser::{AddressList, Mailbox, MessageParser, PartKind};
+mod mime;
 
 use crate::config::MarkkitBuilder;
 use crate::error::Error;
@@ -39,26 +37,30 @@ pub(crate) fn parse(
     config: &MarkkitBuilder,
     budget: &Budget,
 ) -> Result<EmailOutput, Error> {
-    let msg = MessageParser::default()
-        .parse(bytes)
-        .filter(|m| m.root().parts().next().is_some())
-        .ok_or_else(|| Error::EmailExtract("not an RFC 5322 message".into()))?;
+    let root = mime::parse(bytes, budget)?;
     budget.check_time()?;
-    budget.add_nodes(msg.root().parts().count())?;
     let mut nodes = Vec::new();
     let mut warnings = Vec::new();
 
-    let title = msg.subject().map(header_text).filter(|s| !s.is_empty());
+    let title = root
+        .header_text("subject")
+        .map(|s| header_text(&s))
+        .filter(|s| !s.is_empty());
     if let Some(subject) = &title {
         nodes.push(Node::heading(1, vec![Node::Text(subject.clone())]));
     }
 
+    let list = |name: &str| root.header(name).map(|v| addresses(&mime::unfold_bytes(v)));
     let mut header = Vec::new();
     for (label, value) in [
-        ("From", msg.from().map(addresses)),
-        ("To", msg.to().map(addresses)),
-        ("Cc", msg.cc().map(addresses)),
-        ("Date", msg.date().map(|d| d.to_rfc3339())),
+        ("From", list("from")),
+        ("To", list("to")),
+        ("Cc", list("cc")),
+        (
+            "Date",
+            root.header("date")
+                .and_then(|v| mime::rfc3339(&mime::unfold(v))),
+        ),
     ] {
         let Some(value) = value.filter(|v| !v.is_empty()) else {
             continue;
@@ -75,46 +77,52 @@ pub(crate) fn parse(
         nodes.push(Node::paragraph(header));
     }
 
-    for (i, part) in msg.text_body().enumerate() {
-        if !part.decoded_checked().1.is_empty() {
+    let (text_body, attachment_parts) = mime::body_structure(&root);
+    for part in text_body {
+        if budget.expired() {
+            return Err(budget.timeout_error());
+        }
+        let is_plain = part.ctype.is("text", "plain");
+        if !is_plain && !part.ctype.is("text", "html") {
+            continue;
+        }
+        let (text, problem) = part.text();
+        if problem {
             warnings.push(Warning::new(
                 WarningCode::EncodingProblem,
                 "a body part could not be fully decoded",
             ));
         }
-        match part.kind() {
-            PartKind::Text => {
-                let text = part.text().unwrap_or(Cow::Borrowed(""));
-                let decoded = crate::text::decode(text.as_bytes());
-                nodes.extend(crate::text::plain_to_ir(&decoded.text, budget)?.0.nodes);
-            }
-            PartKind::Html => {
-                let html = part.text().unwrap_or(Cow::Borrowed(""));
-                nodes.extend(html_nodes(&html, &msg, i, config, budget)?);
-            }
-            _ => {}
+        if is_plain {
+            let decoded = crate::text::decode(text.as_bytes());
+            nodes.extend(crate::text::plain_to_ir(&decoded.text, budget)?.0.nodes);
+        } else {
+            nodes.extend(html_nodes(&text, config, budget)?);
         }
     }
 
     let mut items = Vec::new();
-    for part in msg.attachments() {
+    for part in attachment_parts {
         if budget.expired() {
             return Err(budget.timeout_error());
         }
-        let name = part
-            .nested()
-            .and_then(|m| m.subject())
-            .map(|s| format!("{} (message)", header_text(s)))
-            .or_else(|| part.attachment_name().map(header_text))
+        let nested_subject = part.ctype.is("message", "rfc822").then(|| {
+            let body = part.decoded().0;
+            mime::nested_headers(&body)
+                .into_iter()
+                .rev()
+                .find(|(n, _)| n == "subject")
+                .map(|(_, v)| header_text(&mime::decode_words(&mime::unfold_bytes(v))))
+        });
+        let name = nested_subject
+            .flatten()
+            .filter(|s| !s.is_empty())
+            .map(|s| format!("{s} (message)"))
+            .or_else(|| part.file_name().map(|n| header_text(&n)))
             .filter(|n| !n.is_empty())
             .unwrap_or_else(|| "unnamed".to_string());
-        let ctype = part
-            .content_type()
-            .map(|ct| match ct.subtype() {
-                Some(sub) => format!("{}/{}", ct.ctype(), sub),
-                None => ct.ctype().to_string(),
-            })
-            .map(|t| header_text(&t))
+        let ctype = Some(header_text(&part.ctype.full()))
+            .filter(|t| !t.is_empty())
             .unwrap_or_else(|| "application/octet-stream".into());
         items.push(ListItem::new(vec![Node::Text(format!(
             "{name} ({ctype}, {})",
@@ -141,27 +149,15 @@ pub(crate) fn parse(
 }
 
 #[cfg(feature = "html")]
-fn html_nodes(
-    html: &str,
-    _msg: &mail_parser::Message<'_>,
-    _pos: usize,
-    config: &MarkkitBuilder,
-    budget: &Budget,
-) -> Result<Vec<Node>, Error> {
+fn html_nodes(html: &str, config: &MarkkitBuilder, budget: &Budget) -> Result<Vec<Node>, Error> {
     Ok(crate::html::HtmlParser::with_budget(config, budget)
         .parse(html)?
         .nodes)
 }
 
 #[cfg(not(feature = "html"))]
-fn html_nodes(
-    _html: &str,
-    msg: &mail_parser::Message<'_>,
-    pos: usize,
-    _config: &MarkkitBuilder,
-    budget: &Budget,
-) -> Result<Vec<Node>, Error> {
-    let text = msg.body_text(pos).unwrap_or(Cow::Borrowed(""));
+fn html_nodes(html: &str, _config: &MarkkitBuilder, budget: &Budget) -> Result<Vec<Node>, Error> {
+    let text = mime::html_to_text(html);
     Ok(
         crate::text::plain_to_ir(&crate::text::decode(text.as_bytes()).text, budget)?
             .0
@@ -175,19 +171,19 @@ fn header_text(s: &str) -> String {
     t.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-fn addresses(addr: AddressList<'_>) -> String {
-    let one = |mailbox: Mailbox<'_>| {
-        let name = mailbox.name().map(header_text).filter(|n| !n.is_empty());
-        let address = mailbox.address().map(header_text).filter(|a| !a.is_empty());
-        match (name, address) {
-            (Some(n), Some(a)) if n != a => format!("{n} <{a}>"),
-            (_, Some(a)) => a,
-            (Some(n), None) => n,
-            (None, None) => String::new(),
-        }
-    };
-    addr.mailboxes()
-        .map(one)
+fn addresses(raw: &[u8]) -> String {
+    mime::addresses(raw)
+        .into_iter()
+        .map(|m| {
+            let name = Some(header_text(&m.name)).filter(|n| !n.is_empty());
+            let address = Some(header_text(&m.address)).filter(|a| !a.is_empty());
+            match (name, address) {
+                (Some(n), Some(a)) if n != a => format!("{n} <{a}>"),
+                (_, Some(a)) => a,
+                (Some(n), None) => n,
+                (None, None) => String::new(),
+            }
+        })
         .filter(|s| !s.is_empty())
         .collect::<Vec<_>>()
         .join(", ")

@@ -16,6 +16,7 @@
 - [Format Support](formats/format-support.md), [Threat Model](security/threat-model.md) T6/T6b/T6c: calamine replaced by own XLSX (streamed SpreadsheetML), XLS (BIFF3–8 on `cfb`) and ODS (streamed `content.xml`) readers sharing value/number-format code with XLSB (`spreadsheet/value.rs`). `max_spreadsheet_cells` now counts yielded cells; only referenced ZIP parts are read. [Fuzzing](security/fuzzing.md): calamine findings marked historical.
 - [Threat Model](security/threat-model.md) T6a, [Format Support](formats/format-support.md): ZIP containers read by markkit's own `archive.rs` (central directory, stored/deflate via `miniz_oxide`, ZIP64, CRC-32 check, local/central name agreement, duplicate names rejected); `zip` crate kept only as a dev/bench fixture writer.
 - [HTML Extraction](formats/html-extraction.md): relative URL resolution moved to an in-crate RFC 3986/WHATWG resolver; `url` (and its ICU4X/IDNA tree) dropped from runtime dependencies, kept as a dev-only differential oracle.
+- [Format Support](formats/format-support.md) Email, [Threat Model](security/threat-model.md), [Native Dependencies](security/native-dependencies.md): `.eml` parsed by the in-crate MIME reader (`eml/mime.rs`, budget-polled, no unsafe); mail-parser removed. Checked against mail-parser's 208-file corpus: same output except deliberate fixes (CJK charsets, digest defaults, malformed multiparts shown as text).
 
 ## 2026-12-29
 
