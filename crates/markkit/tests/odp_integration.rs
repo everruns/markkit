@@ -225,3 +225,39 @@ fn zero_width_spaces_are_dropped() {
     let e = extract(&odp_with(AUTO, &body, None));
     assert_eq!(e.markdown, "## Slide 1: Plan\n\n- Step\n- Done\n");
 }
+
+#[test]
+fn frame_text_box_wins_over_earlier_table() {
+    // A frame's first text box is used even when a table precedes it; the
+    // table must leave no output, count or warning behind.
+    let frame = r#"<draw:frame><table:table><table:table-row><table:table-cell><text:p>TBL</text:p></table:table-cell></table:table-row></table:table><draw:text-box><text:p>Box</text:p></draw:text-box></draw:frame>"#;
+    let e = extract(&odp_with(
+        "",
+        &format!("<draw:page>{frame}</draw:page>"),
+        None,
+    ));
+    assert!(e.markdown.contains("Box"), "{}", e.markdown);
+    assert!(!e.markdown.contains("TBL"), "{}", e.markdown);
+}
+
+#[test]
+fn security_deep_groups_fit_small_stack_at_max_depth() {
+    let k = 490;
+    let body = format!(
+        "<draw:page>{}<draw:frame><draw:text-box><text:p>deep</text:p></draw:text-box></draw:frame>{}</draw:page>",
+        "<draw:g>".repeat(k),
+        "</draw:g>".repeat(k)
+    );
+    let bytes = odp_with("", &body, None);
+    let md = std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(move || {
+            let m = Markkit::builder().max_nesting_depth(512).build();
+            try_extract_with(&m, &bytes).map(|e| e.markdown)
+        })
+        .unwrap()
+        .join()
+        .expect("no stack overflow")
+        .unwrap();
+    assert!(md.contains("deep"), "{md}");
+}

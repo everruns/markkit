@@ -388,3 +388,89 @@ fn split_lists_continue_but_restarted_numbering_does_not() {
     let out = extract(&odt_with(auto, body, None, None)).markdown;
     assert_eq!(out, "- a\n  - a1\n- b\n\n1. one\n\n1. again\n2. two\n");
 }
+
+#[test]
+fn security_streaming_recursion_fits_small_stack_at_max_depth() {
+    // Sections, spans, links and lists recurse in the streaming walker; at
+    // the hard depth cap they must fit a 1 MiB (Wasm default) stack.
+    let n = 490;
+    for (open, close, per) in [
+        ("<text:section>", "</text:section>", 1),
+        ("<text:span>", "</text:span>", 1),
+        (r#"<text:a xlink:href="https://e.x">"#, "</text:a>", 1),
+        (
+            "<text:list><text:list-item>",
+            "</text:list-item></text:list>",
+            2,
+        ),
+    ] {
+        let k = n / per;
+        let inline = open.starts_with("<text:span") || open.starts_with("<text:a");
+        let inner = if inline {
+            format!("<text:p>{}deep{}</text:p>", open.repeat(k), close.repeat(k))
+        } else {
+            format!("{}<text:p>deep</text:p>{}", open.repeat(k), close.repeat(k))
+        };
+        let bytes = odt(&inner);
+        let md = std::thread::Builder::new()
+            .stack_size(1 << 20)
+            .spawn(move || {
+                Markkit::builder()
+                    .max_nesting_depth(512)
+                    .build()
+                    .extract_document_sync(&bytes, DocumentHint::file_name("doc.odt"))
+                    .map(|e| e.markdown)
+            })
+            .unwrap()
+            .join()
+            .expect("no stack overflow")
+            .unwrap();
+        assert!(md.contains("deep"), "{open}: {md}");
+    }
+}
+
+#[test]
+fn styles_defined_after_body_still_apply() {
+    // content.xml is streamed; a style that follows the body (non-conforming
+    // but seen in the wild) must still be honoured, as with a tree walk, and
+    // the extra pass must not charge the node budget twice.
+    let ns = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0""#;
+    let body = r#"<office:body><office:text><text:p><text:span text:style-name="Late">bold</text:span> plain</text:p></office:text></office:body>"#;
+    let auto = r#"<office:automatic-styles><style:style style:name="Late" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles>"#;
+    let doc = |first: &str, second: &str| {
+        let content = format!(
+            r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content {ns}>{first}{second}</office:document-content>"#
+        );
+        zip_bytes(&[
+            ("mimetype", ODT_MIME.as_bytes()),
+            ("content.xml", content.as_bytes()),
+        ])
+    };
+    let (late, early) = (doc(body, auto), doc(auto, body));
+    assert_eq!(extract(&late).markdown.trim(), "**bold** plain");
+    let min_nodes = |bytes: &[u8]| {
+        (1..200)
+            .find(|&n| {
+                Markkit::builder()
+                    .max_nodes(n)
+                    .build()
+                    .extract_document_sync(bytes, DocumentHint::file_name("doc.odt"))
+                    .is_ok()
+            })
+            .unwrap()
+    };
+    assert_eq!(min_nodes(&late), min_nodes(&early));
+}
+
+#[test]
+fn content_styles_override_styles_xml_and_first_definition_wins() {
+    let auto = r#"<style:style style:name="X" style:family="text"><style:text-properties fo:font-style="italic"/></style:style><style:style style:name="X" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>"#;
+    let shared = r#"<style:style style:name="X" style:family="text"><style:text-properties style:text-line-through-style="solid"/></style:style>"#;
+    let bytes = odt_with(
+        auto,
+        r#"<text:p><text:span text:style-name="X">t</text:span></text:p>"#,
+        Some(shared),
+        None,
+    );
+    assert_eq!(extract(&bytes).markdown.trim(), "*t*");
+}

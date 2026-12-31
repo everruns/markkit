@@ -16,6 +16,7 @@
 - [Format Support](formats/format-support.md) PDF, [Threat Model](security/threat-model.md) T8f, [Node.js Package](runtimes/node-package.md), [WASM Package](runtimes/wasm-package.md), [Python Package](runtimes/python-package.md): right-to-left PDF text (Arabic, Hebrew, Persian, Urdu) in logical order (`pdf/rtl.rs`), `pdf_rtl` option (`auto`/`logical`/`visual-rtl`/`visual-ltr`/`preserve`), `pdf_rtl_uncertain` warning, RTL pages read the right column first; known-answer set `scripts/rtl_corpus.py` 184/188.
 - [Format Support](formats/format-support.md) DOCX, [Threat Model](security/threat-model.md) T6a: DOCX parts stream through `xml::Pull` (no tree); same depth/node/deadline limits as `xml::parse`, checked by a differential test; `xml::parse_split` removed.
 - [Threat Model](security/threat-model.md) T6a (PPTX): PPTX parts stream through `xml::Pull`; slide `.rels` are read at the `p:sld` start tag, so a doubly malformed slide reports the `.rels` part.
+- [Format Support](formats/format-support.md) ODT: ODT/ODP parts stream through `xml::Pull`; late style definitions trigger a second body pass; formula objects read lazily; `styles.xml` read before `content.xml`.
 
 ## 2026-12-30
 

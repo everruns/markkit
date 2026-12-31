@@ -60,6 +60,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   unchanged.
 - PPTX extraction streams every XML part too (about 45% less time on small
   decks). Output and limits are unchanged.
+- ODT and ODP extraction stream every XML part too (about 30-45% less time).
+  Output and limits are unchanged; when a file breaks a limit in both
+  `styles.xml` and `content.xml`, the error now names `styles.xml`.
 - DOCX extraction streams every XML part instead of building a tree for it:
   about 30% less time on small documents and memory that no longer grows with
   markup size. Output and limits are unchanged.

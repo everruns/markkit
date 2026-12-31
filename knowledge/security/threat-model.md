@@ -347,8 +347,13 @@ process, or smuggling content past a human reviewer.
   DIMENSIONS and formula token streams are never read. XLSX worksheets and shared strings,
   and ODS `content.xml`, are streamed with quick-xml (no tree, no recursion); `text:s`
   spaces capped at 1024 per cell.
-- ODP reuses the ODT stack (one `content.xml` through `ZipGuard`, depth-capped tree); group
-  shapes recurse only as deep as the XML tree. Tests: `odp_integration.rs::security_*`.
+- ODP reuses the ODT stack (one `content.xml` through `ZipGuard`, streamed by the
+  depth-capped `xml::Pull`); group shapes, sections, lists and spans recurse only as deep as
+  the nesting cap, and a 1 MiB stack holds the 512-level maximum. A style defined after the
+  body costs at most one extra pass over `content.xml`, under the same deadline; its nodes
+  are charged once.
+  Tests: `odp_integration.rs::security_*`,
+  `odt_integration.rs::security_streaming_recursion_fits_small_stack_at_max_depth`.
 - Found and kept fixed by nightly fuzzing ([Fuzzing](fuzzing.md), `xls_biff` target). ODT, ODP (`odp_xml`),
   PPTX and EPUB have structure-aware targets (`odt_xml`, `pptx_xml`, `epub_xhtml`).
 - XML: depth capped at 256, tree built iteratively, unclosed elements tolerated.
