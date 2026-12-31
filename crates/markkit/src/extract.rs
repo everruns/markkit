@@ -32,6 +32,38 @@ pub struct Extraction {
     /// Retrieval chunks when [`MarkkitBuilder::chunk_words`] is set; empty otherwise.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub chunks: Vec<crate::chunk::Chunk>,
+    /// Per-page Markdown in extraction order (PDF with `split_pages(true)`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pages: Option<Vec<PageOutput>>,
+}
+
+/// Size of one extracted page (see [`ParsedDocument::pages`]).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[non_exhaustive]
+pub struct PageInfo {
+    /// One-based page number in the original document.
+    pub page: u32,
+    /// Display width in points after cropping, rotation and UserUnit.
+    pub width: f64,
+    /// Display height in points.
+    pub height: f64,
+}
+
+/// One page of [`Extraction::pages`].
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[non_exhaustive]
+pub struct PageOutput {
+    /// One-based page number in the original document.
+    pub page: u32,
+    /// Display width in points after cropping, rotation and UserUnit.
+    pub width: f64,
+    /// Display height in points.
+    pub height: f64,
+    /// Markdown of the blocks that start on this page.
+    pub markdown: String,
+    /// Whether the page produced any text. A blank page, a scan without OCR
+    /// or text in an unmapped font all give `false`.
+    pub has_text: bool,
 }
 
 /// Stable code of a [`Warning`]. Serialized (and displayed) in `snake_case`.
@@ -198,6 +230,10 @@ pub struct ParsedDocument {
     pub stats: ExtractionStats,
     /// Document metadata (see [`Extraction::metadata`]).
     pub metadata: Metadata,
+    /// Extracted pages and sizes in output order (PDF with `split_pages(true)`).
+    /// Top-level IR blocks carry [`crate::ir::Source::page`] to match them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pages: Option<Vec<PageInfo>>,
 }
 
 impl ParsedDocument {
@@ -212,20 +248,29 @@ impl ParsedDocument {
             warnings: Vec::new(),
             stats: ExtractionStats::default(),
             metadata: Metadata::default(),
+            pages: None,
         }
     }
 
     /// Render to Markdown, keeping the metadata.
-    pub fn render(self) -> Extraction {
+    pub fn render(mut self) -> Extraction {
         let markdown = crate::render::MarkdownRenderer::new().render(&self.document);
-        self.into_extraction(markdown)
+        let pages = self.pages.take().map(|info| {
+            self.render_pages(info, |doc| {
+                Ok(crate::render::MarkdownRenderer::new().render(doc))
+            })
+            .unwrap_or_default()
+        });
+        let mut out = self.into_extraction(markdown);
+        out.pages = pages;
+        out
     }
 
     /// [`ParsedDocument::render`] with `max_output_size` and the deadline
     /// enforced. With `chunk_words > 0` also chunks; chunk text shares the
     /// output budget with the Markdown.
     fn render_bounded(
-        self,
+        mut self,
         max_output: usize,
         chunk_words: usize,
         budget: &Budget,
@@ -235,23 +280,73 @@ impl ParsedDocument {
             max_output,
             budget,
         )?;
+        let mut remaining = max_output - markdown.len();
+        // Chunk before per-page rendering, which moves blocks out of the IR.
         let chunks = if chunk_words > 0 {
-            crate::chunk::chunk_bounded(
-                &self.document,
-                chunk_words,
-                max_output - markdown.len(),
-                budget,
-            )?
+            let chunks =
+                crate::chunk::chunk_bounded(&self.document, chunk_words, remaining, budget)?;
+            remaining -= chunks.iter().map(|c| c.text.len()).sum::<usize>();
+            chunks
         } else {
             Vec::new()
         };
+        let pages = match self.pages.take() {
+            Some(info) => Some(self.render_pages(info, |doc| {
+                let md = crate::render::MarkdownRenderer::new()
+                    .render_bounded(doc, remaining, budget)?;
+                remaining -= md.len();
+                Ok(md)
+            })?),
+            None => None,
+        };
         let mut out = self.into_extraction(markdown);
         out.chunks = chunks;
+        out.pages = pages;
+        Ok(out)
+    }
+
+    /// Render each page's top-level blocks. Blocks move out of the IR (it is
+    /// not returned), so no copy is made; a block without a page (added by a
+    /// transform) stays with the page before it. Pages are unique, so a page
+    /// number names one slot.
+    fn render_pages(
+        &mut self,
+        info: Vec<PageInfo>,
+        mut render: impl FnMut(&Document) -> crate::Result<String>,
+    ) -> crate::Result<Vec<PageOutput>> {
+        let slots: std::collections::HashMap<u32, usize> =
+            info.iter().enumerate().map(|(i, p)| (p.page, i)).collect();
+        let mut groups: Vec<Vec<crate::ir::Node>> = vec![Vec::new(); info.len()];
+        let mut slot = 0;
+        for node in std::mem::take(&mut self.document.nodes) {
+            if let Some(i) = node
+                .source()
+                .and_then(|s| s.page)
+                .and_then(|p| slots.get(&p))
+            {
+                slot = *i;
+            }
+            if let Some(g) = groups.get_mut(slot) {
+                g.push(node);
+            }
+        }
+        let mut out = Vec::with_capacity(info.len());
+        for (p, nodes) in info.into_iter().zip(groups) {
+            let markdown = render(&Document::new(nodes))?;
+            out.push(PageOutput {
+                page: p.page,
+                width: p.width,
+                height: p.height,
+                has_text: !markdown.trim().is_empty(),
+                markdown,
+            });
+        }
         Ok(out)
     }
 
     fn into_extraction(self, markdown: String) -> Extraction {
         Extraction {
+            pages: None,
             layout: self.layout,
             markdown,
             title: self.title,
@@ -451,9 +546,9 @@ impl Markkit {
             Format::Pdf | Format::Pptx | Format::Ppt | Format::Odp | Format::Odt
         );
         let wants_pages = self.config.chunk_words > 0 || self.config.remove_repeated_headers;
-        // PDF records pages anyway when keeping layout.
-        let has_pages =
-            self.config.track_sources || (format == Format::Pdf && self.config.pdf_layout);
+        // PDF records pages anyway when keeping layout or splitting pages.
+        let has_pages = self.config.track_sources
+            || (format == Format::Pdf && (self.config.pdf_layout || self.config.split_pages));
         let forced = paged && wants_pages && !has_pages;
         let owned;
         let this = if forced {
@@ -907,6 +1002,9 @@ impl Markkit {
                 .count(),
         );
         p.stats.pages = Some(out.pages);
+        if self.config.split_pages {
+            p.pages = Some(out.page_sizes);
+        }
         Ok(p)
     }
 

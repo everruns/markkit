@@ -29,6 +29,37 @@ PDF pages are positioned glyphs, not paragraphs. Markkit rebuilds:
 A page without a text layer produces a `pdf_no_text` warning, unless OCR is
 enabled.
 
+### Pages and per-page output
+
+Select pages with a range list: `1,3-5`, `2-` (to the last page) or `3,1`
+(reordered). Page numbers in the output stay the original ones. A page past
+the end, or a page selected twice, is an error. With split pages, the result
+also has one entry per extracted page: `page`, `width` and `height` (display
+points), the page's `markdown` and `has_text` (false for a blank page, a
+scan without OCR, or text in an unmapped font). Page Markdown counts against
+`max_output_size` together with the whole-document Markdown.
+
+| Surface | Pages 1 and 3-5, per page |
+|---|---|
+| Rust | `Markkit::builder().pdf_pages("1,3-5".parse()?).split_pages(true)` |
+| CLI | `mk extract --file report.pdf --pages 1,3-5 --split-pages --json` |
+| Python | `extract_document_sync(data, file_name="report.pdf", pdf_pages="1,3-5", split_pages=True)` |
+| Node.js / WASM | `{ pdfPages: "1,3-5", splitPages: true }` |
+
+### Layout modes
+
+`pdf_layout_mode` changes how lines become reading order and tables:
+
+| Mode | Behaviour |
+|---|---|
+| `auto` (default) | Columns from gutters, ruled tables, borderless tables backed by numbers or header styling |
+| `raw` | One line per baseline, top to bottom; no column or table inference. For rotated content, ragged tables or doubtful column order |
+| `columns` | Column reading order; only ruled (drawn) tables |
+| `tables` | Aligned rows (three or more) become tables even without numbers |
+
+CLI `--pdf-layout-mode raw`, Python `pdf_layout_mode="raw"`, Node.js / WASM
+`{ pdfLayoutMode: "raw" }`.
+
 ### Encrypted PDFs
 
 Files encrypted with the Standard security handler (RC4 40/128-bit, AES-128,

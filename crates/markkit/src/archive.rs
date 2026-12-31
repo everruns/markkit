@@ -281,14 +281,11 @@ impl<'a> ZipGuard<'a> {
                 }
                 data.to_vec()
             }
-            8 => {
-                use miniz_oxide::inflate::{TINFLStatus, decompress_to_vec_with_limit};
-                match decompress_to_vec_with_limit(data, lim) {
-                    Ok(v) => v,
-                    Err(err) if err.status == TINFLStatus::HasMoreOutput => return Err(over()),
-                    Err(_) => return Err(bad("corrupt deflate data")),
-                }
-            }
+            8 => match inflate(data, lim, e.size) {
+                Ok(v) => v,
+                Err(Inflate::TooLarge) => return Err(over()),
+                Err(Inflate::Corrupt) => return Err(bad("corrupt deflate data")),
+            },
             m => return Err(bad(&format!("unsupported compression method {m}"))),
         };
         if out.len() as u64 > cap {
@@ -333,12 +330,57 @@ const CP437_HIGH: [char; 128] = [
     '≡', '±', '≥', '≤', '⌠', '⌡', '÷', '≈', '°', '∙', '·', '√', 'ⁿ', '²', '■', '\u{a0}',
 ];
 
-/// CRC-32 (IEEE 802.3, reflected), table-driven.
+enum Inflate {
+    TooLarge,
+    Corrupt,
+}
+
+/// Raw deflate into at most `lim` bytes. The output buffer starts at the
+/// declared size, which is untrusted: it is clamped to `lim` and to 16x the
+/// compressed size (+4 KiB), so a lying header can make us zero at most 16
+/// bytes per input byte up front. Honest entries (XML compresses well under
+/// 16:1) inflate in one pass with no regrowth; others double up to `lim`.
+fn inflate(data: &[u8], lim: usize, declared: u64) -> Result<Vec<u8>, Inflate> {
+    use miniz_oxide::inflate::TINFLStatus;
+    use miniz_oxide::inflate::core::{DecompressorOxide, decompress, inflate_flags};
+    let ratio_cap = data.len().saturating_mul(16).saturating_add(4096);
+    let declared = usize::try_from(declared).unwrap_or(usize::MAX);
+    let first = declared
+        .max(data.len().saturating_mul(2))
+        .min(ratio_cap)
+        .min(lim)
+        .max(1);
+    let mut out = vec![0u8; first];
+    let mut decomp = Box::<DecompressorOxide>::default();
+    let flags = inflate_flags::TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF;
+    let (mut input, mut pos) = (data, 0usize);
+    loop {
+        let (status, used, written) = decompress(&mut decomp, input, &mut out, pos, flags);
+        pos += written;
+        match status {
+            TINFLStatus::Done => {
+                out.truncate(pos);
+                return Ok(out);
+            }
+            TINFLStatus::HasMoreOutput => {
+                input = input.get(used..).ok_or(Inflate::Corrupt)?;
+                if out.len() >= lim {
+                    return Err(Inflate::TooLarge);
+                }
+                let next = out.len().saturating_mul(2).min(lim);
+                out.resize(next, 0);
+            }
+            _ => return Err(Inflate::Corrupt),
+        }
+    }
+}
+
+/// CRC-32 (IEEE 802.3, reflected), slicing-by-8 tables.
 fn crc32(data: &[u8]) -> u32 {
-    static TABLE: std::sync::OnceLock<[u32; 256]> = std::sync::OnceLock::new();
-    let table = TABLE.get_or_init(|| {
-        let mut t = [0u32; 256];
-        for (i, slot) in t.iter_mut().enumerate() {
+    static TABLES: std::sync::OnceLock<[[u32; 256]; 8]> = std::sync::OnceLock::new();
+    let t = TABLES.get_or_init(|| {
+        let mut t = [[0u32; 256]; 8];
+        for (i, slot) in t[0].iter_mut().enumerate() {
             let mut c = i as u32;
             for _ in 0..8 {
                 c = if c & 1 != 0 {
@@ -349,11 +391,31 @@ fn crc32(data: &[u8]) -> u32 {
             }
             *slot = c;
         }
+        for k in 1..8 {
+            for i in 0..256 {
+                let prev = t[k - 1][i];
+                t[k][i] = t[0][(prev & 0xFF) as usize] ^ (prev >> 8);
+            }
+        }
         t
     });
-    !data.iter().fold(!0u32, |c, &b| {
-        table[((c ^ u32::from(b)) & 0xFF) as usize] ^ (c >> 8)
-    })
+    let mut c = !0u32;
+    let (chunks, rest) = data.as_chunks::<8>();
+    for b in chunks {
+        let lo = c ^ u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+        c = t[7][(lo & 0xFF) as usize]
+            ^ t[6][((lo >> 8) & 0xFF) as usize]
+            ^ t[5][((lo >> 16) & 0xFF) as usize]
+            ^ t[4][(lo >> 24) as usize]
+            ^ t[3][usize::from(b[4])]
+            ^ t[2][usize::from(b[5])]
+            ^ t[1][usize::from(b[6])]
+            ^ t[0][usize::from(b[7])];
+    }
+    for &b in rest {
+        c = t[0][((c ^ u32::from(b)) & 0xFF) as usize] ^ (c >> 8);
+    }
+    !c
 }
 
 #[cfg(test)]
@@ -387,6 +449,43 @@ mod tests {
     fn crc32_known_value() {
         assert_eq!(crc32(b"123456789"), 0xCBF4_3926);
         assert_eq!(crc32(b""), 0);
+        // Slicing-by-8 agrees with the bytewise definition at every length/alignment.
+        let data: Vec<u8> = (0..1000u32)
+            .map(|i| (i.wrapping_mul(2654435761) >> 13) as u8)
+            .collect();
+        let bytewise = |d: &[u8]| {
+            !d.iter().fold(!0u32, |mut c, &b| {
+                c ^= u32::from(b);
+                for _ in 0..8 {
+                    c = if c & 1 != 0 {
+                        0xEDB8_8320 ^ (c >> 1)
+                    } else {
+                        c >> 1
+                    };
+                }
+                c
+            })
+        };
+        for (s, e) in [(0, 0), (0, 7), (1, 9), (3, 64), (5, 1000), (0, 1000)] {
+            assert_eq!(crc32(&data[s..e]), bytewise(&data[s..e]), "{s}..{e}");
+        }
+    }
+
+    #[test]
+    fn inflate_ignores_lying_declared_size() {
+        let raw = vec![42u8; 50_000];
+        let packed = miniz_oxide::deflate::compress_to_vec(&raw, 6);
+        for declared in [0, 10, 50_000, 1 << 40] {
+            assert_eq!(inflate(&packed, 50_001, declared).ok().unwrap(), raw);
+            assert!(matches!(
+                inflate(&packed, 49_999, declared),
+                Err(Inflate::TooLarge)
+            ));
+        }
+        assert!(matches!(
+            inflate(&[0xFF, 0xFF, 0xFF], 100, 3),
+            Err(Inflate::Corrupt)
+        ));
     }
 
     #[test]

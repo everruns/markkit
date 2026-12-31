@@ -297,6 +297,18 @@ enum Commands {
         /// chunk per line (JSON Lines)
         #[arg(long, value_name = "WORDS", value_parser = clap::value_parser!(u16).range(1..=8192))]
         chunks: Option<u16>,
+        /// PDF pages to extract, in this order: e.g. 1,3-5 or 2- (to the end)
+        #[arg(long, value_name = "PAGES", value_parser = parse_pages)]
+        pages: Option<markkit::PageSelection>,
+        /// Add per-page Markdown, size and text flag to JSON output (PDF)
+        #[arg(long, requires = "json")]
+        split_pages: bool,
+        /// PDF reading order and tables: auto (default), raw, columns or tables
+        #[arg(long, value_name = "MODE", value_parser = ["auto", "raw", "columns", "tables"])]
+        pdf_layout_mode: Option<String>,
+        /// Include presentation speaker notes (PPTX, PPT, ODP)
+        #[arg(long)]
+        slide_notes: bool,
         /// Password for an encrypted PDF (user or owner). Files with an empty
         /// user password open without it. Visible in process listings.
         #[arg(long, value_name = "PASSWORD")]
@@ -455,6 +467,10 @@ async fn execute<H: CliHost>(cli: Cli, host: &H) -> Result<()> {
             ocr_recognition_model,
             remove_headers,
             chunks,
+            pages,
+            split_pages,
+            pdf_layout_mode,
+            slide_notes,
             pdf_password,
             base_url,
             main_content,
@@ -475,7 +491,16 @@ async fn execute<H: CliHost>(cli: Cli, host: &H) -> Result<()> {
                 .pdf_ocr_language(ocr_language.unwrap_or_else(|| "eng".into()))
                 .remove_repeated_headers(remove_headers)
                 .chunk_words(chunks.map_or(0, usize::from))
+                .split_pages(split_pages)
+                .include_slide_notes(slide_notes)
                 .main_content(main_content);
+
+            if let Some(pages) = pages {
+                builder = builder.pdf_pages(pages);
+            }
+            if let Some(mode) = pdf_layout_mode {
+                builder = builder.pdf_layout_mode(mode.parse().map_err(anyhow::Error::msg)?);
+            }
 
             if let Some(password) = pdf_password {
                 builder = builder.pdf_password(password);
@@ -546,6 +571,9 @@ async fn execute<H: CliHost>(cli: Cli, host: &H) -> Result<()> {
                 if chunks.is_some() {
                     output["chunks"] = serde_json::to_value(&extraction.chunks)?;
                 }
+                if let Some(pages) = extraction.pages {
+                    output["pages"] = serde_json::to_value(pages)?;
+                }
                 write_out(
                     host,
                     &format!("{}\n", serde_json::to_string_pretty(&output)?),
@@ -564,6 +592,10 @@ async fn execute<H: CliHost>(cli: Cli, host: &H) -> Result<()> {
     }
 
     Ok(())
+}
+
+fn parse_pages(value: &str) -> Result<markkit::PageSelection, String> {
+    value.parse()
 }
 
 /// Write to stdout. A closed pipe ends the command quietly (exit 0).

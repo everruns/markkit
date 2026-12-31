@@ -116,6 +116,16 @@ trailer << /Root 1 0 R >>
   assert.deepEqual(result.layout.pages[0].spans[0].baseline, [[10, 300], [20, 300]]);
   assert.throws(() => m.extractDocumentSync(data, hint, { pdfLayout: true, maxNodes: 1 }), /max_nodes/);
   assert.throws(() => m.extractDocumentSync(data, hint, { pdfLayout: true, maxOutputSize: 50 }), /max_output_size/);
+  const split = m.extractDocumentSync(data, hint, { pdfPages: "1", splitPages: true, pdfLayoutMode: "raw" });
+  assert.equal(split.pages.length, 1);
+  assert.equal(split.pages[0].page, 1);
+  assert.equal(split.pages[0].width, 300);
+  assert.equal(split.pages[0].markdown, "Hi\n");
+  assert.equal(split.pages[0].hasText, true);
+  assert.ok(plain.pages == null);
+  assert.throws(() => m.extractDocumentSync(data, hint, { pdfPages: "2" }), /out of range/);
+  assert.throws(() => m.extractDocumentSync(data, hint, { pdfPages: "0" }), /numbered from 1/);
+  assert.throws(() => m.extractDocumentSync(data, hint, { pdfLayoutMode: "grid" }), /auto, raw/);
 });
 
 

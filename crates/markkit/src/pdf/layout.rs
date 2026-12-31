@@ -54,7 +54,8 @@ impl Capture {
         Ok(())
     }
 
-    pub fn page(&mut self, page: &Page<'_>, clock: &Budget) -> Result<(), Error> {
+    /// Start page `number` (one-based, in the original document).
+    pub fn page(&mut self, page: &Page<'_>, number: u32, clock: &Budget) -> Result<(), Error> {
         clock.add_nodes(1)?;
         self.charge(std::mem::size_of::<PdfPageLayout>())?;
         self.space = Space::new(page)?;
@@ -64,7 +65,7 @@ impl Capture {
             (self.space.width, self.space.height)
         };
         self.output.pages.push(PdfPageLayout {
-            page: self.output.pages.len() as u32 + 1,
+            page: number,
             width,
             height,
             rotation: self.space.rotation,

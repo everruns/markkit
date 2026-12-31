@@ -53,13 +53,13 @@ One engine, every runtime:
 | PDF | `pdf` | Text layer, reading order, columns, ruled and borderless tables, optional [layout geometry](docs/pdf.md) |
 | PDF OCR | `pdf-ocr` | Textless pages via installed Tesseract; optional Rust `ocrs` backend |
 | DOCX | `docx` | Headings, lists, tables, links, emphasis, footnotes |
-| PPTX, PPTM, PPSX | `pptx` | One section per slide: titles, bullets, tables, links, speaker notes |
+| PPTX, PPTM, PPSX | `pptx` | One section per slide: titles, bullets, tables, links, speaker notes (opt-in) |
 | XLSX, XLSM, XLSB, XLS, ODS | `spreadsheet` | One Markdown table per sheet; hidden sheets skipped |
 | ODT | `odt` | OpenDocument text |
-| ODP | `odt` | OpenDocument presentations: one section per slide, titles, bullets, text boxes, tables, speaker notes |
+| ODP | `odt` | OpenDocument presentations: one section per slide, titles, bullets, text boxes, tables, speaker notes (opt-in) |
 | EPUB | `epub` | Chapters in reading order, title from package metadata |
 | DOC (Word 97-2003) | `doc` | Paragraphs, headings, lists, tables, links, emphasis |
-| PPT (PowerPoint 97-2003) | `ppt` | One section per slide: titles, text as bullets, text boxes, speaker notes |
+| PPT (PowerPoint 97-2003) | `ppt` | One section per slide: titles, text as bullets, text boxes, speaker notes (opt-in) |
 | RTF | `rtf` | Paragraphs, headings, lists, tables, links, emphasis; legacy code pages |
 | DocLang (`.dclg`) | `doclang` | VLM document markup (Granite Docling): text, lists, OTSL tables, code, formulas, pictures, form fields, transcripts; page furniture dropped |
 | Email (EML) | `email` | Headers, body (plain preferred, HTML converted), attachment list |
@@ -288,6 +288,12 @@ bold, italic and numbered lists, and uses tagged-PDF headings and
   pages, positioned text spans and semantic blocks with bounding boxes.
 - **Repeated headers**: `remove_repeated_headers(true)` /
   `--remove-headers` drops running headers and footers.
+- **Pages**: `pdf_pages("1,3-5")` / `--pages 1,3-5` / `pdfPages` extracts
+  selected pages in order; `split_pages(true)` / `--split-pages` adds
+  per-page Markdown with page sizes.
+- **Layout mode**: `pdf_layout_mode` / `--pdf-layout-mode` `auto`, `raw`,
+  `columns` or `tables` when the default reading order or table detection
+  does not fit a document.
 - **OCR**: `pdf_ocr(true)` / `--ocr` recognizes pages without text using
   installed Tesseract, or the Rust `ocrs` backend with local ONNX models.
 

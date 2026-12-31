@@ -68,7 +68,9 @@ pub(super) fn roles(pdf: &Pdf, cfg: &MarkkitBuilder, clock: &Budget) -> Result<R
                     {
                         return Ok(());
                     }
-                    let page = d.get::<Dict<'_>>(b"Pg").and_then(|d| d.obj_id()).or(page);
+                    // The page is identified by its reference; resolving and parsing the
+                    // page dict for every structure element is not needed.
+                    let page = d.get_ref(b"Pg").map(ObjectIdentifier::from).or(page);
                     let mut role = d
                         .get::<Name<'_>>(b"S")
                         .map(|n| super::font::name_of(Some(n)))

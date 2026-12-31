@@ -510,7 +510,7 @@ pub(crate) fn parse(
             .filter(|(_, r)| !r.external && r.rel_type.ends_with("/notesSlide"))
             .map(|(_, r)| resolve_target(split_dir(&path).0, &r.target))
             .min();
-        let notes = match notes_path {
+        let notes = match notes_path.filter(|_| config.include_slide_notes) {
             Some(p) => {
                 let notes_rels = zip.part_rels(&p)?;
                 zip.read_xml(&p)?

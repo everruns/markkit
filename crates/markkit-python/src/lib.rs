@@ -254,7 +254,7 @@ fn extract_bytes<'py>(
 /// Extract document bytes to a Python dictionary containing Markdown, metadata,
 /// optional PDF layout and optional retrieval `chunks` (`chunk_words > 0`). OCR is local and opt-in; helpers must be installed.
 #[pyfunction]
-#[pyo3(signature = (data, *, file_name=None, content_type=None, pdf_layout=false, remove_repeated_headers=false, chunk_words=0, pdf_ocr=false, pdf_ocr_language="eng", pdf_ocr_backend="tesseract", pdf_ocr_detection_model=None, pdf_ocr_recognition_model=None, pdf_password=None, limits=None))]
+#[pyo3(signature = (data, *, file_name=None, content_type=None, pdf_layout=false, remove_repeated_headers=false, chunk_words=0, pdf_pages=None, pdf_layout_mode="auto", split_pages=false, include_slide_notes=false, pdf_ocr=false, pdf_ocr_language="eng", pdf_ocr_backend="tesseract", pdf_ocr_detection_model=None, pdf_ocr_recognition_model=None, pdf_password=None, limits=None))]
 #[allow(clippy::too_many_arguments)]
 fn extract_document_sync<'py>(
     py: Python<'py>,
@@ -264,6 +264,10 @@ fn extract_document_sync<'py>(
     pdf_layout: bool,
     remove_repeated_headers: bool,
     chunk_words: usize,
+    pdf_pages: Option<&str>,
+    pdf_layout_mode: &str,
+    split_pages: bool,
+    include_slide_notes: bool,
     pdf_ocr: bool,
     pdf_ocr_language: &str,
     pdf_ocr_backend: &str,
@@ -276,6 +280,9 @@ fn extract_document_sync<'py>(
         .pdf_layout(pdf_layout)
         .remove_repeated_headers(remove_repeated_headers)
         .chunk_words(chunk_words)
+        .pdf_layout_mode(pdf_layout_mode.parse().map_err(PyValueError::new_err)?)
+        .split_pages(split_pages)
+        .include_slide_notes(include_slide_notes)
         .pdf_ocr(pdf_ocr)
         .pdf_ocr_language(pdf_ocr_language)
         .pdf_ocr_backend(pdf_ocr_backend.parse().map_err(PyValueError::new_err)?);
@@ -287,6 +294,9 @@ fn extract_document_sync<'py>(
     }
     if let Some(password) = pdf_password {
         config = config.pdf_password(password);
+    }
+    if let Some(pages) = pdf_pages {
+        config = config.pdf_pages(pages.parse().map_err(PyValueError::new_err)?);
     }
     let e = config
         .build()

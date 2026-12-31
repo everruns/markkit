@@ -207,6 +207,46 @@ fn pdf_layout_requires_json_and_is_returned_for_pdf() {
 }
 
 #[test]
+fn pdf_pages_split_pages_and_layout_mode_flags() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("pages.pdf");
+    // Two textless pages of different sizes.
+    std::fs::write(&path, b"%PDF-1.7\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >> endobj\n3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 300 400] >> endobj\n4 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 500 600] >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF").unwrap();
+    let run = |extra: &[&str]| {
+        let mut args = vec!["extract", "--file", path.to_str().unwrap()];
+        args.extend_from_slice(extra);
+        markkit_bin().args(&args).output().unwrap()
+    };
+    let output = run(&[
+        "--json",
+        "--split-pages",
+        "--pages",
+        "2",
+        "--pdf-layout-mode",
+        "raw",
+    ]);
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let value: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+    assert_eq!(value["pages"].as_array().unwrap().len(), 1);
+    assert_eq!(value["pages"][0]["page"], 2);
+    assert_eq!(value["pages"][0]["width"], 500.0);
+    assert_eq!(value["pages"][0]["has_text"], false);
+    // Invalid selections and modes are usage errors; --split-pages needs --json.
+    for bad in [
+        &["--pages", "0"][..],
+        &["--pages", "3"],
+        &["--pdf-layout-mode", "grid"],
+        &["--split-pages"],
+    ] {
+        assert!(!run(bad).status.success(), "{bad:?}");
+    }
+}
+
+#[test]
 fn extract_with_include_selector() {
     let mut child = markkit_bin()
         .args(["extract", "--stdin", "-i", "article"])

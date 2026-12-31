@@ -19,6 +19,7 @@ __all__ = [
     "Extraction",
     "ExtractionStats",
     "Metadata",
+    "PageOutput",
     "Warning",
     "extract_document_sync",
     "extract_html",
@@ -137,6 +138,19 @@ class Chunk(TypedDict, total=False):
     """A single unsplittable block exceeds the budget."""
     continued: bool
     """Starts with a piece of a block split across chunks."""
+class PageOutput(TypedDict):
+    """One page of :attr:`Extraction.pages`."""
+
+    page: int
+    """One-based page number in the original PDF."""
+    width: float
+    """Display width in points."""
+    height: float
+    """Display height in points."""
+    markdown: str
+    """Markdown of the blocks that start on this page."""
+    has_text: bool
+    """False for a blank page, a scan without OCR or unmapped text."""
 
 class Extraction(TypedDict, total=False):
     """Result of :func:`extract_document_sync`."""
@@ -154,6 +168,9 @@ class Extraction(TypedDict, total=False):
     metadata: Metadata
     chunks: list[Chunk]
     """Retrieval chunks, only with ``chunk_words > 0``."""
+    pages: list[PageOutput]
+    """Per-page Markdown, only with ``split_pages=True`` on PDF input, in
+    extraction order."""
     layout: dict[str, Any]
     """PDF geometry, only with ``pdf_layout=True`` on PDF input:
     ``{"version": 1, "pages": [{"page", "width", "height", "rotation",
@@ -167,6 +184,10 @@ def extract_document_sync(
     pdf_layout: bool = False,
     remove_repeated_headers: bool = False,
     chunk_words: int = 0,
+    pdf_pages: Optional[str] = None,
+    pdf_layout_mode: Literal["auto", "raw", "columns", "tables"] = "auto",
+    split_pages: bool = False,
+    include_slide_notes: bool = False,
     pdf_ocr: bool = False,
     pdf_ocr_language: str = "eng",
     pdf_ocr_backend: Literal["tesseract", "ocrs"] = "tesseract",
@@ -183,6 +204,10 @@ def extract_document_sync(
     ``remove_repeated_headers`` drops running page headers/footers (PDF,
     PPTX, PPT, ODP, ODT), ``chunk_words`` adds retrieval ``chunks`` of at
     most that many words (1-8192; 0 = off),
+    ``pdf_pages`` selects PDF pages in order (``"1,3-5"``, ``"2-"``),
+    ``pdf_layout_mode`` picks the reading-order/table strategy,
+    ``split_pages`` adds per-page Markdown in ``pages``,
+    ``include_slide_notes`` renders PPTX/PPT/ODP speaker notes,
     ``pdf_ocr`` recognizes textless PDF pages (requires Tesseract and
     language data, e.g. ``pdf_ocr_language="eng+deu"``). Encrypted PDFs
     with an empty user password open as is; ``pdf_password`` supplies the

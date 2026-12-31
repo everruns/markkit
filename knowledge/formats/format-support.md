@@ -182,7 +182,7 @@ trees intern element names and attribute values per part.
 | `a:tbl` in a graphic frame | GFM table, first row = header, `gridSpan`/`rowSpan` kept, `hMerge`/`vMerge` continuation cells dropped |
 | `p:grpSp`, `mc:AlternateContent` | Walked in document order (first branch) |
 | `mc:AlternateContent` in `a:p` whose `mc:Choice` holds `a14:m` Office Math | Inline `Math` (TeX, same mapping as DOCX); the picture fallback is dropped |
-| Notes slide body placeholder | `### Notes` section after the slide |
+| Notes slide body placeholder | `### Notes` section after the slide, only with `include_slide_notes(true)` (default off: presenter-only text) |
 | `p:sld@show="0"` | Skipped with `hidden_slide_skipped` unless `include_hidden_content(true)` |
 | U+200B zero-width space, U+FEFF in run text | Dropped (PowerPoint leaves them at paragraph ends; invisible, break exact matching) |
 | Pictures, charts, SmartArt, media, comments, masters/layouts | Skipped |
@@ -276,7 +276,7 @@ draft PR #92) were not adopted: IR stays format-neutral.
 | Text type Title / CenterTitle (first one) | Slide title (paragraphs joined with spaces) |
 | Text type Body / CenterBody / HalfBody / QuarterBody | Bulleted list, one item per paragraph (`\r`); level 0 (`StyleTextPropAtom` not read) |
 | Other text (slide list or text boxes in the slide drawing) | Paragraphs |
-| `SlideAtom.notesIdRef` → notes list → `NotesContainer` Notes text | `### Notes` paragraphs |
+| `SlideAtom.notesIdRef` → notes list → `NotesContainer` Notes text | `### Notes` paragraphs, only with `include_slide_notes(true)` |
 | `TextCharsAtom` / `TextBytesAtom` | UTF-16LE / Latin-1; `\x0b` → hard break; controls dropped |
 | `SlideShowSlideInfoAtom.fHidden` | Skipped with `hidden_slide_skipped` unless `include_hidden_content(true)` |
 | `\u{5}SummaryInformation` title | Extraction title |
@@ -315,7 +315,7 @@ paragraphs, lists, tables, links, hidden text and limits behave as in ODT.
 | `draw:frame` > `table:table` | GFM table, as in ODT |
 | `draw:custom-shape`, `draw:rect`, `draw:ellipse`, ... with text | Paragraphs |
 | `draw:g` | Walked in order (depth bounded by the XML cap) |
-| `presentation:notes` > `notes` frame | `### Notes` section after the slide |
+| `presentation:notes` > `notes` frame | `### Notes` section after the slide, only with `include_slide_notes(true)` |
 | Page style with `presentation:visibility="hidden"` | Skipped with `hidden_slide_skipped` unless `include_hidden_content(true)` |
 | U+200B zero-width space, U+FEFF in text (ODT too) | Dropped, as in PPTX |
 | Header/footer/date/page-number placeholders, images, charts, media, master pages | Skipped |
@@ -379,6 +379,9 @@ Text and spatial structure (`crates/markkit/src/pdf/`); optional native OCR. Bas
 | Line starting `•`, `●`, `▪`, `◦`, `‣`, `∙`, `■` or `–` + space | Unordered list item (consecutive items merge) |
 | Form XObjects (`Do`) | Followed with their matrix and resources; depth 8, cycles skipped |
 | Pages | Paragraphs never cross pages; no page separators |
+| `pdf_pages("1,3-5")` | Only those pages, in the order given (`2-` = to the end, `3,1` reorders); numbers stay the original ones in `Source::page` and layout. Past the end or a repeated page: `Error::PdfExtract`. Ranges are never expanded beyond `max_pdf_pages`; text form capped at 4 KiB |
+| `split_pages(true)` | `Extraction::pages`: per page `page`, `width`, `height` (display points), `markdown` (top-level blocks starting on that page), `has_text`. Page Markdown shares `max_output_size` with the whole-document Markdown |
+| `pdf_layout_mode` | `auto` (default): everything above. `raw`: one line per baseline top to bottom, no column or table inference. `columns`: column order and ruled tables only. `tables`: borderless/gutter tables without numeric or header evidence. Modes only switch passes off or loosen them, so limits are unchanged |
 | `/Info /Title` | `Extraction::title` (UTF-16BE / PDFDocEncoding decoded) |
 | `track_sources(true)` | `Source::page` (1-based) on each top-level block |
 | `/Link` annotation with `/A << /S /URI >>` (`http`, `https`, `mailto` only) | Words whose centre lies in a `/QuadPoints` quad (else `/Rect`) become `[text](url)`; a link wrapped across lines stays one link |

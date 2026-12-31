@@ -2,6 +2,7 @@
 
 ## 2026-12-31
 
+- [Threat Model](security/threat-model.md) T6a: XML name/value interning is a direct-mapped cache (O(1) per lookup, no hash-flooding path); ZIP inflate presizes from the declared size, clamped to the entry/total caps and 16x the compressed size + 4 KiB.
 - [Evaluation Harness](operations/eval.md): Blood AnyDoc comparison: `just eval-anydoc --blood DIR` (AgentDocBench quality) and `just bench-blood-anydoc` (Wasm speed, Blood's method, Markkit Oz/O3); `markkit-wasm` gains bench-only `bench-all-formats`. First results recorded.
 - [Format Support](formats/format-support.md), [Threat Model](security/threat-model.md) T13: DOC files with only a `FibBase` (no CLX) read from `fcMin..fcMac` in the `lid` code page; XLSB sheet data may start at the first `BrtRowHdr` without `BrtBeginSheetData`. Both found by anydoc's hand-made fixtures in the Blood AnyDoc benchmark.
 - [Tool Contract](integrations/tool-contract.md): `content_base64` decoded by the in-crate strict decoder (`base64.rs`, shared with the lenient MIME decoder); `base64` crate dropped.
@@ -10,6 +11,7 @@
 - [HTML Extraction](formats/html-extraction.md), [Threat Model](security/threat-model.md) T2i, [Native Dependencies](security/native-dependencies.md): scraper/selectors/ego-tree replaced by an own html5ever `TreeSink` arena (`html/dom.rs`) and CSS selector matcher (`html/select.rs`, documented subset, bounded); scraper kept as a dev-only differential oracle. Output identical on 500 WCXB pages and all HTML fixtures.
 - [HTML Extraction](formats/html-extraction.md): `form`, `span`, sectioning and custom elements are transparent containers; `noscript` with 50+ words is content, parsed with scripting off, and left the default excludes (unless it repeats page text); `aside` joined the default excludes; wrappers in inline context (listing cards inside `<a>`) are flattened with single-space separators instead of dropped. Found by fetchkit's WCXB backend comparison, where these wrappers emptied real pages.
 - [Retrieval Chunks](formats/chunking.md): new `chunk_words` / `--chunks N` / `chunkWords` adds structure-aware, content-addressed retrieval chunks to extractions (Blood AnyDoc parity). **Breaking:** `pdf_remove_repeated_headers` → `remove_repeated_headers` (`--remove-headers`, `removeRepeatedHeaders`), now also dropping repeated first/last paragraphs on PPTX/PPT/ODP/ODT pages. [Threat Model](security/threat-model.md) T2j, S22.
+- [Format Support](formats/format-support.md): PDF page selection (`pdf_pages`, `1,3-5` / `2-` / reordering; repeats and past-the-end pages rejected), per-page output (`split_pages` → `Extraction::pages` with size, Markdown, `has_text`; shares `max_output_size`) and `pdf_layout_mode` (`auto`, `raw`, `columns`, `tables`). Speaker notes in PPTX, PPT and ODP are now opt-in (`include_slide_notes`), as presenter-only text like hidden slides. Modelled on Blood AnyDoc's page API, layout modes and notes option.
 
 ## 2026-12-30
 
