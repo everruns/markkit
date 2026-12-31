@@ -56,6 +56,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `html_renderer` `auto`/`streaming` now stream raw pages with common
+  tokenizer parse errors (quotes or `<` in tag and attribute names, a stray
+  `/` in a tag, `</ x>`, character references without `;`, out-of-range
+  numeric references) instead of falling back to html5ever, with identical
+  output. WCXB dev set: 1,220 of 1,361 pages stream, up from 1,125.
+  `HtmlPage::html()` unwraps elements whose tag name has such characters.
 - `HtmlPage` caches each element's hidden decision in its one-pass index:
   `ElementView::hidden()` is O(1) instead of re-checking every ancestor's
   attributes, and the index counts words without decoding every char.

@@ -158,6 +158,16 @@ fn html_output_is_sanitized() {
     );
 }
 
+/// THREAT[T1]: malformed tag and attribute names (`"`, `'`, `<`, `=` are
+/// kept in names by the tokenizer) are never re-serialized.
+#[test]
+fn html_output_drops_malformed_names() {
+    let p = page(r#"<div id=r><a"b c'd=1 e=2>x</a"b><p<q onclick=y>z</p<q><i =j>k</i></div>"#);
+    let div = find(&p, "div").key();
+    let html = p.html(Some(div), &RenderOptions::new(), &mut keep).unwrap();
+    assert_eq!(html, "<div id=\"r\">xz<i>k</i></div>");
+}
+
 #[test]
 fn auto_and_tree_give_the_same_page() {
     for html in [

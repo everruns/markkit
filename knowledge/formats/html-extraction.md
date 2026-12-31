@@ -58,8 +58,7 @@ directly inside `template` and a `template` left open at the end,
 framesets, `plaintext`, `applet`/`marquee`/`object`, ruby, MathML, HTML tags
 inside SVG and tags inside SVG `title`/`desc`/`foreignObject`, foster-parented
 table content, `caption`, `<!--` then `<script` inside a script, `\0`,
-malformed tags and attributes, character references html5ever decodes with a
-parse error, other doctypes when a table opens inside `p`, and input whose
+a tag cut off by the end of input, other doctypes when a table opens inside `p`, and input whose
 nesting `cap_nesting` would cut. The cap is replayed on a shadow stack, so
 streaming never needs the pre-pass.
 
@@ -69,6 +68,17 @@ pages under four configurations (`tests/html_renderer.rs`), and the
 `html_renderer` fuzz target. Speed on the 70-page WCXB PR slice: 56 pages
 take the fast path; total 364 → 210 ms (1.7x), 2-3x per accepted page.
 With `template` support: 61 of 70.
+
+Tokenizer parse errors are accepted the way html5ever's tokenizer recovers:
+`"`/`'`/`<`/`=` kept inside tag and attribute names, `"`/`'`/`<`/`=`/`` ` ``
+inside unquoted values, a leading `=` in an attribute name, a stray `/` in a
+tag ignored, `</>` dropped, `</` + non-letter as a bogus comment, numeric
+references without `;` or out of range (U+FFFD, C1 → Windows-1252, other
+controls kept) and legacy named references without `;` (not in attributes
+before an alphanumeric or `=`). On the 1,361-page WCXB dev set this took
+streaming from 1,125 to 1,220 pages. `HtmlPage::html()` never re-serializes
+an element or attribute name outside `[A-Za-z0-9-_:.]` (the element is
+unwrapped, the attribute dropped).
 
 ## Parsed Pages (`parse_html_page`)
 
