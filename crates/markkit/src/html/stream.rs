@@ -106,6 +106,7 @@ enum Kind {
     Ignored,
     Html,
     Body,
+    Template,
     Ordinary,
 }
 
@@ -149,8 +150,9 @@ fn classify(name: &str) -> (Kind, u8) {
         // Templates, framesets, plaintext, markers (applet, marquee, object),
         // tables, select, ruby and foreign content.
         "svg" => (Svg, FOREIGN),
-        "template" | "frameset" | "plaintext" | "applet" | "marquee" | "object" | "rb" | "rtc"
-        | "rp" | "rt" | "math" => (Unsupported, 0),
+        "template" => (Template, SPECIAL),
+        "frameset" | "plaintext" | "applet" | "marquee" | "object" | "rb" | "rtc" | "rp" | "rt"
+        | "math" => (Unsupported, 0),
         _ => (Ordinary, 0),
     }
 }
@@ -172,15 +174,15 @@ enum Scope {
 
 impl Scope {
     /// Scope boundaries (html5ever 0.40 `html_default_scope` and friends;
-    /// applet, marquee, object, template and foreign elements never are on
-    /// the stack here).
+    /// applet, marquee, object and foreign elements never are on the stack
+    /// here).
     fn bounds(self, name: &LocalName) -> bool {
         match self {
-            Scope::Table => matches!(&**name, "html" | "table"),
+            Scope::Table => matches!(&**name, "html" | "table" | "template"),
             _ => {
                 matches!(
                     &**name,
-                    "html" | "table" | "td" | "th" | "caption" | "select"
+                    "html" | "table" | "td" | "th" | "caption" | "select" | "template"
                 ) || match self {
                     Scope::Button => *name == local_name!("button"),
                     Scope::ListItem => *name == local_name!("ol") || *name == local_name!("ul"),
@@ -206,6 +208,8 @@ enum Mode {
     InTableBody,
     InRow,
     InCell,
+    /// "In template" (before the template's first ordinary start tag).
+    InTemplate,
     AfterBody,
     AfterAfterBody,
 }
@@ -237,6 +241,9 @@ struct Builder<'a> {
     shadow_foreign: usize,
     cap: usize,
     ignore_lf: bool,
+    /// Open templates, innermost last: the template insertion mode and the
+    /// contents fragment nodes go into while the template is current.
+    templates: Vec<(Mode, NodeId)>,
     /// Element whose raw content follows the current tag.
     raw: Option<(NodeId, LocalName, Raw)>,
     /// Scratch for decoded text.
@@ -257,6 +264,7 @@ pub(crate) fn build(html: &str, cap: usize, capacity: usize) -> R<Html> {
         shadow_foreign: 0,
         cap,
         ignore_lf: false,
+        templates: Vec::new(),
         raw: None,
         buf: String::new(),
     };
@@ -312,6 +320,9 @@ impl Builder<'_> {
         }
         self.text(&src[text_start..])
             .map_err(|e| e.at(text_start))?;
+        if !self.templates.is_empty() {
+            return unsupported("unclosed <template>").map_err(|e| e.at(src.len()));
+        }
         self.ensure_body();
         Ok(())
     }
@@ -590,19 +601,19 @@ impl Builder<'_> {
                     let rest = s.trim_start_matches(HTML_WS);
                     let ws = &s[..s.len() - rest.len()];
                     if !ws.is_empty() {
-                        let parent = self.current();
+                        let parent = self.target();
                         self.tree.append_text(parent, ws);
                     }
                     s = rest;
                 }
-                Mode::InBody | Mode::InCell => break,
+                Mode::InBody | Mode::InCell | Mode::InTemplate => break,
                 // Table text: whitespace stays where it is; anything else
                 // would be foster-parented.
                 Mode::InTable | Mode::InTableBody | Mode::InRow | Mode::InColumnGroup => {
                     if !s.trim_start_matches(HTML_WS).is_empty() {
                         return unsupported("text directly inside a table");
                     }
-                    let parent = self.current();
+                    let parent = self.target();
                     self.tree.append_text(parent, s);
                     return Ok(());
                 }
@@ -630,7 +641,7 @@ impl Builder<'_> {
             s = rest;
         }
         if !s.is_empty() {
-            let parent = self.current();
+            let parent = self.target();
             self.tree.append_text(parent, s);
         }
         Ok(())
@@ -638,8 +649,54 @@ impl Builder<'_> {
 
     // ---- tree construction -----------------------------------------------
 
-    fn current(&self) -> NodeId {
-        self.stack.last().expect("html is open").id
+    /// Where children of the current node go: a template's contents
+    /// fragment when the current node is a template.
+    fn target(&self) -> NodeId {
+        let o = self.stack.last().expect("html is open");
+        match self.templates.last() {
+            Some(&(_, contents)) if o.name == local_name!("template") && o.flags & FOREIGN == 0 => {
+                contents
+            }
+            _ => o.id,
+        }
+    }
+
+    fn template_open(&self) -> bool {
+        !self.templates.is_empty()
+    }
+
+    /// In-head rules for `<template>`: element, contents fragment, and the
+    /// "in template" mode.
+    fn open_template(&mut self, tag: Tag, flags: u8) {
+        let id = self.insert(tag, flags, true);
+        let contents = self.tree.orphan(Node::Fragment);
+        self.tree.append(id, contents);
+        self.templates.push((Mode::InTemplate, contents));
+        self.mode = Mode::InTemplate;
+    }
+
+    /// In-head rules for `</template>` with a template open.
+    fn close_template(&mut self) {
+        // Generate all implied end tags thoroughly.
+        while let Some(o) = self.stack.last() {
+            let table_part = matches!(
+                &*o.name,
+                "caption" | "colgroup" | "tbody" | "td" | "tfoot" | "th" | "thead" | "tr"
+            );
+            if o.flags & IMPLIED == 0 && !table_part {
+                break;
+            }
+            self.stack.pop();
+        }
+        // Pop through the template; formatting elements opened inside it
+        // go with their marker, so no reconstruction can follow.
+        while let Some(o) = self.stack.pop() {
+            if o.name == local_name!("template") && o.flags & FOREIGN == 0 {
+                break;
+            }
+        }
+        self.templates.pop();
+        self.mode = self.reset_mode();
     }
 
     /// One "anything else" step of the modes before body: creates the
@@ -695,7 +752,7 @@ impl Builder<'_> {
         let parent = match self.mode {
             Mode::Initial | Mode::BeforeHtml | Mode::AfterAfterBody => Tree::DOCUMENT,
             Mode::AfterBody => self.stack[0].id,
-            _ => self.current(),
+            _ => self.target(),
         };
         let id = self.tree.orphan(Node::Comment);
         self.tree.append(parent, id);
@@ -709,7 +766,7 @@ impl Builder<'_> {
     }
 
     fn insert(&mut self, tag: Tag, flags: u8, push: bool) -> NodeId {
-        let parent = self.current();
+        let parent = self.target();
         let name = tag.name.clone();
         let id = self.element(tag.name, tag.attrs);
         self.tree.append(parent, id);
@@ -848,7 +905,7 @@ impl Builder<'_> {
             .map(|(n, v)| (adjust_svg_attr(n), v))
             .collect();
         let integration = matches!(&*name, "title" | "desc" | "foreignObject");
-        let parent = self.current();
+        let parent = self.target();
         let id = self.tree.orphan(Node::Element(Element {
             name: QualName::new(None, ns!(svg), name.clone()),
             attrs,
@@ -1001,6 +1058,10 @@ impl Builder<'_> {
                 "tbody" | "thead" | "tfoot" => return Mode::InTableBody,
                 "colgroup" => return Mode::InColumnGroup,
                 "table" => return Mode::InTable,
+                "template" if o.flags & FOREIGN == 0 => {
+                    return self.templates.last().map_or(Mode::InBody, |t| t.0);
+                }
+                "head" if i > 0 => return Mode::InHead,
                 "body" => return Mode::InBody,
                 "html" => return Mode::AfterHead,
                 _ => {}
@@ -1033,9 +1094,13 @@ impl Builder<'_> {
                 Ok(())
             }
             Kind::Form => {
-                if self.form.is_none() {
+                if self.form.is_none() && !self.template_open() {
                     self.form = Some(self.insert(tag, flags, false));
                 }
+                Ok(())
+            }
+            Kind::Template => {
+                self.open_template(tag, flags);
                 Ok(())
             }
             _ => unsupported(format!("<{}> directly inside a table", &*tag.name)),
@@ -1087,6 +1152,10 @@ impl Builder<'_> {
                         return Ok(());
                     }
                     Kind::Ignored if &*tag.name == "head" => return Ok(()),
+                    Kind::Template => {
+                        self.open_template(tag, flags);
+                        return Ok(());
+                    }
                     Kind::Html => break,
                     _ => self.advance(),
                 },
@@ -1108,7 +1177,7 @@ impl Builder<'_> {
                         self.open_body(tag.attrs);
                         return Ok(());
                     }
-                    Kind::HeadVoid | Kind::Script => {
+                    Kind::HeadVoid | Kind::Script | Kind::Template => {
                         return unsupported(format!("<{}> after </head>", &*tag.name));
                     }
                     Kind::RawText | Kind::Rcdata
@@ -1158,6 +1227,7 @@ impl Builder<'_> {
                 },
                 Mode::InColumnGroup => match kind {
                     Kind::Html => break,
+                    Kind::Template => return unsupported("<template> in a column group"),
                     _ if &*tag.name == "col" => {
                         self.insert(tag, flags, false);
                         return Ok(());
@@ -1210,6 +1280,20 @@ impl Builder<'_> {
                     }
                     _ => return self.table_other_start(tag, kind, flags),
                 },
+                Mode::InTemplate => match &*tag.name {
+                    // In-head elements: in body they get the same treatment.
+                    "base" | "basefont" | "bgsound" | "link" | "meta" | "noframes" | "script"
+                    | "style" | "template" | "title" => break,
+                    "caption" | "colgroup" | "col" | "tbody" | "tfoot" | "thead" | "tr" | "td"
+                    | "th" => return unsupported(format!("<{}> inside <template>", &*tag.name)),
+                    _ => {
+                        if let Some(t) = self.templates.last_mut() {
+                            t.0 = Mode::InBody;
+                        }
+                        self.mode = Mode::InBody;
+                        break;
+                    }
+                },
                 Mode::AfterBody | Mode::AfterAfterBody => {
                     if kind != Kind::Html {
                         self.mode = Mode::InBody;
@@ -1226,10 +1310,12 @@ impl Builder<'_> {
     fn in_body_start(&mut self, tag: Tag, kind: Kind, flags: u8) -> R {
         match kind {
             Kind::Unsupported => unreachable!(),
+            Kind::Html | Kind::Body if self.template_open() => {}
             Kind::Html => {
                 let html = self.stack[0].id;
                 self.tree.add_attrs_if_missing(html, tag.attrs);
             }
+            Kind::Template => self.open_template(tag, flags),
             Kind::Body => {
                 // The second open element is body once body exists.
                 if let Some(body) = self.stack.get(1).filter(|o| o.name == local_name!("body")) {
@@ -1254,6 +1340,11 @@ impl Builder<'_> {
                 self.close_p_in_button_scope()?;
                 self.insert(tag, flags, true);
                 self.ignore_lf = true;
+            }
+            Kind::Form if self.template_open() => {
+                // Inside a template the form pointer is left alone.
+                self.close_p_in_button_scope()?;
+                self.insert(tag, flags, true);
             }
             Kind::Form => {
                 if self.form.is_none() {
@@ -1390,12 +1481,17 @@ impl Builder<'_> {
 
     fn end_tag(&mut self, tag: &Tag) -> R {
         let name = &tag.name;
-        if &**name == "template" {
-            return unsupported("</template>");
-        }
         // `cap_nesting` sees every end tag, whatever the mode.
         self.shadow_end(name);
         if self.in_svg() && self.svg_end_tag(name)? {
+            return Ok(());
+        }
+        if &**name == "template" {
+            // In-head rules, reached from every mode this builder models.
+            if !self.template_open() {
+                return unsupported("</template> without an open template");
+            }
+            self.close_template();
             return Ok(());
         }
         loop {
@@ -1419,6 +1515,8 @@ impl Builder<'_> {
                 Mode::InHeadNoscript if &**name == "br" => self.advance(),
                 Mode::InHeadNoscript => return Ok(()),
                 Mode::InBody => break,
+                // Other end tags before the template's first start tag.
+                Mode::InTemplate => return Ok(()),
                 Mode::InTable => match &**name {
                     "table" => return self.close_table(),
                     "body" | "caption" | "col" | "colgroup" | "html" | "tbody" | "td" | "tfoot"
@@ -1513,6 +1611,8 @@ impl Builder<'_> {
     fn in_body_end(&mut self, tag: &Tag) -> R {
         let name = &tag.name;
         match &**name {
+            // Inside a template `body` is out of scope: ignored.
+            "body" | "html" if self.template_open() => Ok(()),
             // `body` is in scope whenever this builder is in body.
             "body" => {
                 self.mode = Mode::AfterBody;
@@ -1525,6 +1625,14 @@ impl Builder<'_> {
             // `</br>` is `<br>`.
             "br" => {
                 self.insert(Tag::new(local_name!("br"), Vec::new()), SPECIAL, false);
+                Ok(())
+            }
+            "form" if self.template_open() => {
+                let form = local_name!("form");
+                if self.named_in_scope(Scope::Default, &form) {
+                    self.generate_implied_end_tags(None);
+                    self.pop_until(|o| o.name == form)?;
+                }
                 Ok(())
             }
             "form" => {
@@ -1993,6 +2101,21 @@ mod tests {
     #[test]
     fn supported_inputs_match_html5ever() {
         let cases = [
+            "<template>x</template>",
+            "<html><head><template><meta charset=x><p>t</p></template><title>T</title></head><body>b",
+            "<body><p>a<template><div>x<p>y</template>b</p>",
+            "<template><b>x<i>y</template><p>after",
+            "<ul><li>a<template><li>b</template><li>c</ul>",
+            "<template><template><p>in</template>out</template>z",
+            "<form><template><form><input></form></template></form>",
+            "<template><body class=c><html lang=x><p>t</template>",
+            "<table><template><p>x</p></template><tr><td>c</table>",
+            "<table><tr><td><template>t</template></table>",
+            "<template><table><tr><td>x</td></tr></table></template>",
+            "<template></body></html></p>x</template>",
+            "<template><svg><path/></svg></template><p>q",
+            "<template><!--c-->  <script>s</script>x</template>",
+            "<div><template><p>a</div></template>z",
             "",
             "   \n ",
             "hello",
@@ -2095,7 +2218,9 @@ mod tests {
             "<svg></p>",
             "<math><mi>x</mi></math>",
             "</ x>",
-            "<template>x</template>",
+            "<template><tr><td>x</template>",
+            "<p>open<template>never closed",
+            "<template></template></template>",
             "<script><!--<script>x</script>y</script>",
             "<style>x</stylex>",
             "<!-->",
@@ -2287,6 +2412,8 @@ mod tests {
             "table",
             "td",
             "tr",
+            "template",
+            "template",
         ];
         const TEXT: &[&str] = &[
             "x",
@@ -2311,7 +2438,7 @@ mod tests {
             seed ^= seed << 17;
             (seed % n as u64) as usize
         };
-        let (mut ok, mut total, mut tables, mut selects) = (0, 0, 0, 0);
+        let (mut ok, mut total, mut tables, mut selects, mut templates) = (0, 0, 0, 0, 0);
         for round in 0..6000 {
             // Half the inputs close what they open, mostly in order (like
             // real pages); the rest is unconstrained soup.
@@ -2361,9 +2488,15 @@ mod tests {
             if good && s.contains("<select") {
                 selects += 1;
             }
+            if good && s.contains("<template") {
+                templates += 1;
+            }
         }
         // The subset must cover a real share of soup, or the test proves little.
         assert!(ok * 3 > total, "{ok}/{total}");
-        assert!(tables > 10 && selects > 100, "{tables} {selects}");
+        assert!(
+            tables > 10 && selects > 100 && templates > 50,
+            "{tables} {selects} {templates}"
+        );
     }
 }
