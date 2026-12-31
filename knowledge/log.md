@@ -3,6 +3,7 @@
 ## 2026-12-31
 
 - [Tool Contract](integrations/tool-contract.md): `content_base64` decoded by the in-crate strict decoder (`base64.rs`, shared with the lenient MIME decoder); `base64` crate dropped.
+- [Threat Model](security/threat-model.md) T6a, [Format Support](formats/format-support.md): OLE2 compound files (XLS, DOC, PPT) read by markkit's own MS-CFB reader (`ole.rs`); `cfb` kept only as a dev fixture writer and oracle. Checked against calamine's XLS tests and Apache POI's DOC/PPT test data (379 files): no regressions, eleven previously rejected files open. NOTICE drops crates no longer shipped.
 
 ## 2026-12-30
 

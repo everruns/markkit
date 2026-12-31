@@ -21,7 +21,6 @@
 //!   unless `include_hidden_content`. Encrypted and pre-Word 97 files are
 //!   rejected. Pictures, drawings, OLE objects and macros are never read.
 
-use std::io::{Cursor, Read, Seek};
 use std::rc::Rc;
 
 use crate::config::MarkkitBuilder;
@@ -29,7 +28,7 @@ use crate::error::Error;
 use crate::extract::{Warning, WarningCode};
 use crate::ir::{Document, Node};
 use crate::limits::{Budget, LimitExceeded, LimitKind};
-use crate::ole::{read_u16, read_u32};
+use crate::ole::{CfbError, CompoundFile, read_u16, read_u32};
 use crate::richtext::{
     Fmt, ListEntry, Seg, build_inline, build_list, heading_from_name, hyperlink, table,
 };
@@ -512,26 +511,14 @@ impl Builder<'_> {
 
 // ─── Entry point ────────────────────────────────────────────────────
 
-fn read_stream<F: Read + Seek>(
-    comp: &mut cfb::CompoundFile<F>,
-    path: &str,
-    cap: u64,
-) -> Result<Option<Vec<u8>>, Error> {
-    let Ok(stream) = comp.open_stream(path) else {
-        return Ok(None);
-    };
-    let mut data = Vec::new();
-    stream
-        .take(cap.saturating_add(1))
-        .read_to_end(&mut data)
-        .map_err(|e| err(format!("cannot read {path}: {e}")))?;
-    if data.len() as u64 > cap {
-        return Err(Error::ResourceLimit(LimitExceeded::new(
+fn read_stream(comp: &CompoundFile<'_>, path: &str, cap: u64) -> Result<Option<Vec<u8>>, Error> {
+    comp.read_stream(path, cap).map_err(|e| match e {
+        CfbError::TooLarge { .. } => Error::ResourceLimit(LimitExceeded::new(
             LimitKind::MaxArchiveEntrySize,
             format!("DOC stream {path} is larger than {cap} bytes"),
-        )));
-    }
-    Ok(Some(data))
+        )),
+        CfbError::Invalid(what) => err(format!("cannot read {path}: {what}")),
+    })
 }
 
 /// One text piece: CP range and byte offset in `WordDocument`.
@@ -589,10 +576,9 @@ pub(crate) fn parse(
     config: &MarkkitBuilder,
     budget: &Budget,
 ) -> Result<DocOutput, Error> {
-    let mut comp = cfb::CompoundFile::open(Cursor::new(bytes))
-        .map_err(|e| err(format!("invalid DOC container: {e}")))?;
+    let comp = CompoundFile::open(bytes).map_err(|e| err(format!("invalid DOC container: {e}")))?;
     let cap = config.limits.max_archive_entry_size;
-    let word = read_stream(&mut comp, "/WordDocument", cap)?
+    let word = read_stream(&comp, "/WordDocument", cap)?
         .ok_or_else(|| err("missing WordDocument stream"))?;
 
     // FIB.
@@ -631,7 +617,7 @@ pub(crate) fn parse(
         ))
     };
 
-    let tbl = read_stream(&mut comp, table_name, cap)?
+    let tbl = read_stream(&comp, table_name, cap)?
         .ok_or_else(|| err(format!("missing {} stream", &table_name[1..])))?;
     let slice = |i: usize| -> &[u8] {
         fc_lcb(i)
@@ -639,7 +625,7 @@ pub(crate) fn parse(
             .unwrap_or(&[])
     };
     let pieces = pieces(slice(FC_CLX))?;
-    let title = crate::ole::title(&mut comp);
+    let title = crate::ole::title(&comp);
     budget.check_time()?;
 
     let mut b = Builder {

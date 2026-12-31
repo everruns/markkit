@@ -121,6 +121,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   own base64 decoder; the `base64` crate (~9k lines, 22 `unsafe` blocks) is
   no longer a dependency of `tool` builds (CLI, WASM). Validation is
   unchanged: canonical padded standard-alphabet input only.
+- OLE2 containers (XLS, DOC, PPT) are read by Markkit's own read-only
+  compound-file reader; the `cfb` crate and its `uuid`, `web-time` and
+  `fnv` dependencies are gone. Chains are cycle-checked, stream sizes are
+  checked against `max_archive_entry_size` before copying, and memory is
+  bounded by the input. Files the old reader rejected now open when their
+  streams are intact: truncated final sectors, FAT sectors past the end,
+  mis-sorted or dangling directory links, odd name lengths.
 - Spreadsheets (XLSX/XLSM, XLS, ODS) are read by Markkit's own readers;
   the calamine dependency is gone (RUSTSEC-2026-0436, RUSTSEC-2026-0628:
   panics and unbounded allocations in its XLS/XLSB/ODS readers). Every

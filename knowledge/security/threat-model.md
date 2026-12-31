@@ -288,6 +288,15 @@ process, or smuggling content past a human reviewer.
   shared strings, styles, worksheets, core properties), each through the bounded reader.
   Unreferenced entries are never decompressed.
 
+- OLE2 compound files (XLS, DOC, PPT) go through markkit's own read-only MS-CFB reader
+  (`ole.rs`; the `cfb` crate is only a test fixture writer and oracle). Input is borrowed,
+  never copied whole. DIFAT, FAT and MiniFAT chains are walked at most once per sector
+  (loops are errors); a FAT sector past the end reads as free entries; directory sibling
+  trees are walked with a visited set; a stream's declared size is checked against
+  `max_archive_entry_size` before any copy, and a chain shorter than the declared size
+  fails. Memory is bounded by the input length. Tests: `ole::tests::*` (cfb-written v3/v4
+  round trips, FAT/DIFAT/sibling cycles, oversized and lying sizes, random corruption).
+
 #### T6b: Dense-grid amplification
 - No spreadsheet reader allocates from declared dimensions (`<dimension>`, DIMENSIONS,
   `BrtWsDim`) or the bounding box of cell positions: every reader streams cells into a

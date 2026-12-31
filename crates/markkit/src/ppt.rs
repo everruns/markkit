@@ -23,14 +23,13 @@
 //!   tables (grouped shapes) are not read.
 
 use std::collections::{HashMap, HashSet};
-use std::io::{Cursor, Read, Seek};
 
 use crate::config::MarkkitBuilder;
 use crate::error::Error;
 use crate::extract::{Warning, WarningCode};
 use crate::ir::{Document, ListItem, Node, Source};
 use crate::limits::{Budget, LimitExceeded, LimitKind};
-use crate::ole::{read_u16, read_u32};
+use crate::ole::{CfbError, CompoundFile, read_u16, read_u32};
 
 /// Result of parsing a PPT file.
 pub(crate) struct PptOutput {
@@ -261,26 +260,14 @@ fn persist_map(stream: &[u8], mut edit: usize) -> Option<(HashMap<u32, usize>, u
     Some((map, doc_ref?))
 }
 
-fn read_stream<F: Read + Seek>(
-    comp: &mut cfb::CompoundFile<F>,
-    path: &str,
-    cap: u64,
-) -> Result<Option<Vec<u8>>, Error> {
-    let Ok(stream) = comp.open_stream(path) else {
-        return Ok(None);
-    };
-    let mut data = Vec::new();
-    stream
-        .take(cap.saturating_add(1))
-        .read_to_end(&mut data)
-        .map_err(|e| err(format!("cannot read {path}: {e}")))?;
-    if data.len() as u64 > cap {
-        return Err(Error::ResourceLimit(LimitExceeded::new(
+fn read_stream(comp: &CompoundFile<'_>, path: &str, cap: u64) -> Result<Option<Vec<u8>>, Error> {
+    comp.read_stream(path, cap).map_err(|e| match e {
+        CfbError::TooLarge { .. } => Error::ResourceLimit(LimitExceeded::new(
             LimitKind::MaxArchiveEntrySize,
             format!("PPT stream {path} is larger than {cap} bytes"),
-        )));
-    }
-    Ok(Some(data))
+        )),
+        CfbError::Invalid(what) => err(format!("cannot read {path}: {what}")),
+    })
 }
 
 /// Clean one paragraph: controls dropped, vertical tab → line break.
@@ -407,16 +394,15 @@ pub(crate) fn parse(
     config: &MarkkitBuilder,
     budget: &Budget,
 ) -> Result<PptOutput, Error> {
-    let mut comp = cfb::CompoundFile::open(Cursor::new(bytes))
-        .map_err(|e| err(format!("invalid PPT container: {e}")))?;
+    let comp = CompoundFile::open(bytes).map_err(|e| err(format!("invalid PPT container: {e}")))?;
     if comp.exists("/EncryptedSummary") {
         return Err(err("encrypted presentations are not supported"));
     }
     let cap = config.limits.max_archive_entry_size;
-    let stream = read_stream(&mut comp, "/PowerPoint Document", cap)?
+    let stream = read_stream(&comp, "/PowerPoint Document", cap)?
         .ok_or_else(|| err("missing PowerPoint Document stream"))?;
-    let current = read_stream(&mut comp, "/Current User", MAX_CURRENT_USER)?;
-    let title = crate::ole::title(&mut comp);
+    let current = read_stream(&comp, "/Current User", MAX_CURRENT_USER)?;
+    let title = crate::ole::title(&comp);
     budget.check_time()?;
 
     let mut walker = Walker {
