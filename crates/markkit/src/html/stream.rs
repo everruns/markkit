@@ -18,12 +18,13 @@
 //!   attributes, and character references html5ever would decode with a
 //!   parse error. `</body>` and `</html>` are no-ops (body is always in
 //!   scope), `</br>` is `<br>`, a `</p>` without an open `p` an empty `p`.
-//! - Active formatting elements are modelled only while trivial: every
-//!   formatting element stays on the stack of open elements until its own end
-//!   tag closes it as the current node. Any implicit pop of one, an end tag
-//!   for one that is not the current node, `<a>` inside `<a>`, or a fourth
-//!   open same-name formatting element (Noah's ark) is unsupported. Under that
-//!   invariant "reconstruct the active formatting elements" is a no-op.
+//! - The list of active formatting elements is modelled as html5ever does it
+//!   (markers at cells and templates, Noah's ark, reconstruction before text
+//!   and the same start tags, the adoption agency algorithm for formatting
+//!   end tags and `<a>` inside `<a>`). Misnested formatting is the most common
+//!   parse error on raw pages. Bounds keep streaming linear: more than
+//!   `MAX_FORMATTING` entries, a reconstruction that would push the stack
+//!   past `2 * cap`, or an adoption that crosses SVG is unsupported.
 //! - The nesting cap (`nesting::cap_nesting`) is replayed exactly on a shadow
 //!   stack of tag names. When it would drop a tag the input is unsupported,
 //!   so the tree always equals html5ever's tree of the capped input (which is
@@ -69,6 +70,21 @@ const UNCOUNTED_TAG: u8 = 16;
 const FOREIGN: u8 = 32;
 /// SVG `title`, `desc`, `foreignObject`: HTML rules for start tags there.
 const INTEGRATION: u8 = 64;
+
+/// Entries the list of active formatting elements may hold before the
+/// input is unsupported (html5ever has no bound; real pages stay far below).
+const MAX_FORMATTING: usize = 64;
+
+/// An entry of the list of active formatting elements.
+#[derive(Debug, Clone)]
+enum Fmt {
+    Marker,
+    El {
+        id: NodeId,
+        name: LocalName,
+        attrs: Vec<(QualName, StrTendril)>,
+    },
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
@@ -246,6 +262,8 @@ struct Builder<'a> {
     templates: Vec<(Mode, NodeId)>,
     /// Element whose raw content follows the current tag.
     raw: Option<(NodeId, LocalName, Raw)>,
+    /// The list of active formatting elements.
+    afl: Vec<Fmt>,
     /// Scratch for decoded text.
     buf: String,
 }
@@ -266,6 +284,7 @@ pub(crate) fn build(html: &str, cap: usize, capacity: usize) -> R<Html> {
         ignore_lf: false,
         templates: Vec::new(),
         raw: None,
+        afl: Vec::new(),
         buf: String::new(),
     };
     b.run()?;
@@ -655,6 +674,7 @@ impl Builder<'_> {
             s = rest;
         }
         if !s.is_empty() {
+            self.reconstruct_for_text()?;
             let parent = self.target();
             self.tree.append_text(parent, s);
         }
@@ -682,6 +702,7 @@ impl Builder<'_> {
     /// In-head rules for `<template>`: element, contents fragment, and the
     /// "in template" mode.
     fn open_template(&mut self, tag: Tag, flags: u8) {
+        self.afl.push(Fmt::Marker);
         let id = self.insert(tag, flags, true);
         let contents = self.tree.orphan(Node::Fragment);
         self.tree.append(id, contents);
@@ -703,12 +724,13 @@ impl Builder<'_> {
             self.stack.pop();
         }
         // Pop through the template; formatting elements opened inside it
-        // go with their marker, so no reconstruction can follow.
+        // go with their marker.
         while let Some(o) = self.stack.pop() {
             if o.name == local_name!("template") && o.flags & FOREIGN == 0 {
                 break;
             }
         }
+        self.clear_formatting_to_marker();
         self.templates.pop();
         self.mode = self.reset_mode();
     }
@@ -813,14 +835,10 @@ impl Builder<'_> {
         self.in_scope(scope, |o| o.name == *name)
     }
 
-    /// Pop the current node; popping a formatting element any other way than
-    /// by its own end tag needs the active-formatting machinery.
+    /// Pop the current node (a formatting element stays in the list of
+    /// active formatting elements and is reconstructed later).
     fn pop(&mut self) -> R<Open> {
-        let o = self.stack.pop().expect("html stays open");
-        if o.flags & FORMATTING != 0 {
-            return unsupported(format!("<{}> closed implicitly", &*o.name));
-        }
-        Ok(o)
+        Ok(self.stack.pop().expect("html stays open"))
     }
 
     fn pop_until(&mut self, want: impl Fn(&Open) -> bool) -> R {
@@ -1051,6 +1069,7 @@ impl Builder<'_> {
     fn close_cell(&mut self) -> R {
         self.generate_implied_end_tags(None);
         self.pop_until(|o| matches!(&*o.name, "td" | "th"))?;
+        self.clear_formatting_to_marker();
         self.mode = Mode::InRow;
         Ok(())
     }
@@ -1282,6 +1301,7 @@ impl Builder<'_> {
                         self.clear_to(&["tr"])?;
                         self.insert(tag, flags, true);
                         self.mode = Mode::InCell;
+                        self.afl.push(Fmt::Marker);
                         return Ok(());
                     }
                     "caption" | "col" | "colgroup" | "tbody" | "tfoot" | "thead" | "tr" => {
@@ -1397,33 +1417,52 @@ impl Builder<'_> {
                     self.generate_implied_end_tags(None);
                     self.pop_until(|o| o.name == button)?;
                 }
+                self.reconstruct()?;
                 self.insert(tag, flags, true);
             }
-            Kind::A | Kind::Formatting | Kind::Nobr => {
-                let same = self
-                    .stack
-                    .iter()
-                    .filter(|o| o.flags & FORMATTING != 0 && o.name == tag.name)
-                    .count();
-                if kind == Kind::A && same > 0 {
-                    return unsupported("<a> inside <a>");
+            Kind::A => {
+                // `<a>` inside `<a>`: the adoption agency closes the old one.
+                let old = self.formatting_after_marker(|n| *n == local_name!("a"));
+                if let Some(old) = old {
+                    self.adoption_agency(&local_name!("a"))?;
+                    self.afl
+                        .retain(|e| !matches!(e, Fmt::El { id, .. } if *id == old));
+                    if let Some(pos) = self.stack.iter().rposition(|o| o.id == old) {
+                        self.stack.remove(pos);
+                    }
                 }
-                if kind == Kind::Nobr && self.named_in_scope(Scope::Default, &tag.name) {
-                    return unsupported("nested <nobr>");
+                self.reconstruct()?;
+                self.insert_formatting(tag, flags)?;
+            }
+            Kind::Formatting => {
+                self.reconstruct()?;
+                self.insert_formatting(tag, flags)?;
+            }
+            Kind::Nobr => {
+                self.reconstruct()?;
+                if self.named_in_scope(Scope::Default, &tag.name) {
+                    self.adoption_agency(&tag.name)?;
+                    self.reconstruct()?;
                 }
-                if same >= 3 {
-                    return unsupported(format!("fourth open <{}>", &*tag.name));
-                }
-                self.insert(tag, flags, true);
+                self.insert_formatting(tag, flags)?;
             }
             Kind::Void | Kind::HeadVoid => {
                 let select = local_name!("select");
                 if &*tag.name == "input" && self.named_in_scope(Scope::Default, &select) {
                     self.pop_until(|o| o.name == select)?;
                 }
+                if kind == Kind::Void
+                    && matches!(
+                        &*tag.name,
+                        "area" | "br" | "embed" | "img" | "keygen" | "wbr" | "input"
+                    )
+                {
+                    self.reconstruct()?;
+                }
                 self.insert(tag, flags, false);
             }
             Kind::Image => {
+                self.reconstruct()?;
                 let img = Tag::new(local_name!("img"), tag.attrs);
                 self.insert(img, SPECIAL, false);
             }
@@ -1449,6 +1488,7 @@ impl Builder<'_> {
                 {
                     self.pop()?;
                 }
+                self.reconstruct()?;
                 self.insert(tag, flags, true);
             }
             Kind::Select => {
@@ -1457,6 +1497,7 @@ impl Builder<'_> {
                     // Nested select: closes the open one.
                     self.pop_until(|o| o.name == select)?;
                 } else {
+                    self.reconstruct()?;
                     self.insert(tag, flags, true);
                 }
             }
@@ -1474,6 +1515,7 @@ impl Builder<'_> {
             Kind::RawText => {
                 if &*tag.name == "xmp" {
                     self.close_p_in_button_scope()?;
+                    self.reconstruct()?;
                 }
                 self.insert_raw(tag, Raw::Text);
             }
@@ -1485,8 +1527,12 @@ impl Builder<'_> {
             }
             Kind::Script => self.insert_raw(tag, Raw::Script),
             Kind::Ignored => {}
-            Kind::Svg => self.insert_svg(tag),
+            Kind::Svg => {
+                self.reconstruct()?;
+                self.insert_svg(tag);
+            }
             Kind::Ordinary => {
+                self.reconstruct()?;
                 self.insert(tag, flags, true);
             }
         }
@@ -1500,6 +1546,11 @@ impl Builder<'_> {
         if self.in_svg() && self.svg_end_tag(name)? {
             return Ok(());
         }
+        if self.in_svg() && matches!(&**name, "body" | "html") {
+            // After it html5ever still routes tokens to the open SVG
+            // element (foreign content wins over "after body").
+            return unsupported(format!("</{}> inside <svg>", &**name));
+        }
         if &**name == "template" {
             // In-head rules, reached from every mode this builder models.
             if !self.template_open() {
@@ -1512,6 +1563,8 @@ impl Builder<'_> {
             let boundary = matches!(&**name, "head" | "body" | "html" | "br");
             match self.mode {
                 Mode::Initial => self.advance(),
+                // After head, `</head>` is ignored like any other end tag.
+                Mode::AfterHead if &**name == "head" => return Ok(()),
                 Mode::BeforeHtml | Mode::BeforeHead | Mode::AfterHead if boundary => self.advance(),
                 Mode::BeforeHtml | Mode::BeforeHead | Mode::AfterHead => return Ok(()),
                 Mode::InHead if &**name == "head" => {
@@ -1599,6 +1652,7 @@ impl Builder<'_> {
                         if self.named_in_scope(Scope::Table, name) {
                             self.generate_implied_end_tags(None);
                             self.pop_until(|o| o.name == *name)?;
+                            self.clear_formatting_to_marker();
                             self.mode = Mode::InRow;
                         }
                         return Ok(());
@@ -1627,7 +1681,9 @@ impl Builder<'_> {
         match &**name {
             // Inside a template `body` is out of scope: ignored.
             "body" | "html" if self.template_open() => Ok(()),
-            // `body` is in scope whenever this builder is in body.
+            // `select` bounds the default scope: `body` is out of scope
+            // while one is open, and the end tag is ignored.
+            "body" | "html" if !self.named_in_scope(Scope::Default, &local_name!("body")) => Ok(()),
             "body" => {
                 self.mode = Mode::AfterBody;
                 Ok(())
@@ -1638,6 +1694,7 @@ impl Builder<'_> {
             }
             // `</br>` is `<br>`.
             "br" => {
+                self.reconstruct()?;
                 self.insert(Tag::new(local_name!("br"), Vec::new()), SPECIAL, false);
                 Ok(())
             }
@@ -1707,36 +1764,317 @@ impl Builder<'_> {
                 Ok(())
             }
             "a" | "b" | "big" | "code" | "em" | "font" | "i" | "nobr" | "s" | "small"
-            | "strike" | "strong" | "tt" | "u" => {
-                // Adoption agency, trivial case only: the element is the
-                // current node (no furthest block), or not open at all.
-                if self.stack.last().is_some_and(|o| o.name == *name) {
-                    self.stack.pop();
-                    Ok(())
-                } else if self.stack.iter().any(|o| o.name == *name) {
-                    unsupported(format!("misnested </{}>", &**name))
-                } else {
-                    Ok(())
-                }
+            | "strike" | "strong" | "tt" | "u" => self.adoption_agency(name),
+            _ => self.any_other_end_tag(name),
+        }
+    }
+
+    /// In-body "any other end tag".
+    fn any_other_end_tag(&mut self, name: &LocalName) -> R {
+        for idx in (0..self.stack.len()).rev() {
+            let o = &self.stack[idx];
+            if o.name == *name {
+                self.generate_implied_end_tags(Some(name));
+                self.stack.truncate(idx);
+                return Ok(());
             }
-            _ => {
-                // Any other end tag.
-                for idx in (0..self.stack.len()).rev() {
-                    let o = &self.stack[idx];
-                    if o.name == *name {
-                        self.generate_implied_end_tags(Some(name));
-                        while self.stack.len() > idx {
-                            self.pop()?;
-                        }
-                        return Ok(());
-                    }
-                    if o.flags & SPECIAL != 0 {
-                        return Ok(());
-                    }
+            if o.flags & SPECIAL != 0 {
+                return Ok(());
+            }
+        }
+        Ok(())
+    }
+
+    // ---- active formatting elements --------------------------------------
+
+    fn is_open(&self, id: NodeId) -> bool {
+        self.stack.iter().rev().any(|o| o.id == id)
+    }
+
+    fn is_marker_or_open(&self, e: &Fmt) -> bool {
+        match e {
+            Fmt::Marker => true,
+            Fmt::El { id, .. } => self.is_open(*id),
+        }
+    }
+
+    /// The last entry after the last marker whose name passes `want`.
+    fn formatting_after_marker(&self, want: impl Fn(&LocalName) -> bool) -> Option<NodeId> {
+        for e in self.afl.iter().rev() {
+            match e {
+                Fmt::Marker => return None,
+                Fmt::El { id, name, .. } if want(name) => return Some(*id),
+                Fmt::El { .. } => {}
+            }
+        }
+        None
+    }
+
+    fn clear_formatting_to_marker(&mut self) {
+        while let Some(e) = self.afl.pop() {
+            if matches!(e, Fmt::Marker) {
+                break;
+            }
+        }
+    }
+
+    /// Text in body: reconstruct, except in SVG outside an integration
+    /// point (foreign content), where html5ever does not.
+    fn reconstruct_for_text(&mut self) -> R {
+        match self.stack.last() {
+            Some(o) if o.flags & FOREIGN != 0 && o.flags & INTEGRATION == 0 => Ok(()),
+            Some(o) if o.flags & INTEGRATION != 0 => {
+                if self.afl.last().is_some_and(|e| !self.is_marker_or_open(e)) {
+                    return unsupported("formatting reopened inside svg title/desc/foreignObject");
                 }
                 Ok(())
             }
+            _ => self.reconstruct(),
         }
+    }
+
+    /// "Reconstruct the active formatting elements".
+    fn reconstruct(&mut self) -> R {
+        let Some(last) = self.afl.last() else {
+            return Ok(());
+        };
+        if self.is_marker_or_open(last) {
+            return Ok(());
+        }
+        let mut i = self.afl.len() - 1;
+        while i > 0 {
+            i -= 1;
+            if self.is_marker_or_open(&self.afl[i]) {
+                i += 1;
+                break;
+            }
+        }
+        if self.stack.len() + (self.afl.len() - i) > 2 * self.cap.max(32) {
+            return unsupported("formatting reconstruction past the nesting cap");
+        }
+        for k in i..self.afl.len() {
+            let Fmt::El { name, attrs, .. } = &self.afl[k] else {
+                unreachable!("markers stop the rewind");
+            };
+            let tag = Tag::new(name.clone(), attrs.clone());
+            let id = self.insert(tag, FORMATTING, true);
+            if let Fmt::El { id: slot, .. } = &mut self.afl[k] {
+                *slot = id;
+            }
+        }
+        Ok(())
+    }
+
+    /// Insert a formatting element and push it on the list (Noah's ark:
+    /// at most three equal ones after the last marker).
+    fn insert_formatting(&mut self, tag: Tag, flags: u8) -> R {
+        let mut sorted: Vec<(&str, &str)> =
+            tag.attrs.iter().map(|(n, v)| (&*n.local, &**v)).collect();
+        sorted.sort_unstable();
+        let mut first = None;
+        let mut matches = 0;
+        for (i, e) in self.afl.iter().enumerate().rev() {
+            let Fmt::El { name, attrs, .. } = e else {
+                break;
+            };
+            if *name != tag.name || attrs.len() != sorted.len() {
+                continue;
+            }
+            let mut other: Vec<(&str, &str)> =
+                attrs.iter().map(|(n, v)| (&*n.local, &**v)).collect();
+            other.sort_unstable();
+            if other == sorted {
+                first = Some(i);
+                matches += 1;
+            }
+        }
+        if matches >= 3 {
+            self.afl.remove(first.expect("counted"));
+        }
+        if self.afl.len() >= MAX_FORMATTING {
+            return unsupported("too many active formatting elements");
+        }
+        let name = tag.name.clone();
+        let attrs = tag.attrs.clone();
+        let id = self.insert(tag, flags, true);
+        self.afl.push(Fmt::El { id, name, attrs });
+        Ok(())
+    }
+
+    /// Where `insert_appropriately` with an override target puts a node
+    /// (no foster parenting: table text is unsupported here).
+    fn place_in(&self, at: usize) -> NodeId {
+        let o = &self.stack[at];
+        if o.name == local_name!("template") && o.flags & FOREIGN == 0 {
+            let k = self.stack[..=at]
+                .iter()
+                .filter(|o| o.name == local_name!("template") && o.flags & FOREIGN == 0)
+                .count();
+            return self.templates[k - 1].1;
+        }
+        o.id
+    }
+
+    /// The adoption agency algorithm (html5ever 0.40 `adoption_agency`).
+    fn adoption_agency(&mut self, subject: &LocalName) -> R {
+        // 1.
+        if let Some(cur) = self.stack.last()
+            && cur.name == *subject
+            && !self
+                .afl
+                .iter()
+                .any(|e| matches!(e, Fmt::El { id, .. } if *id == cur.id))
+        {
+            self.stack.pop();
+            return Ok(());
+        }
+        for _ in 0..8 {
+            // 5.
+            let found = self
+                .afl
+                .iter()
+                .enumerate()
+                .rev()
+                .find_map(|(i, e)| match e {
+                    Fmt::Marker => Some(None),
+                    Fmt::El { id, name, attrs } if name == subject => {
+                        Some(Some((i, *id, name.clone(), attrs.clone())))
+                    }
+                    Fmt::El { .. } => None,
+                });
+            let Some((fmt_index, fmt_id, fmt_name, fmt_attrs)) = found.flatten() else {
+                return self.any_other_end_tag(subject);
+            };
+            // 6.
+            let Some(fmt_stack) = self.stack.iter().rposition(|o| o.id == fmt_id) else {
+                self.afl.remove(fmt_index);
+                return Ok(());
+            };
+            // 7.
+            if !self.in_scope(Scope::Default, |o| o.id == fmt_id) {
+                return Ok(());
+            }
+            if self.stack[fmt_stack..]
+                .iter()
+                .any(|o| o.flags & FOREIGN != 0)
+            {
+                return unsupported(format!("misnested </{}> around svg", &**subject));
+            }
+            // 9.
+            let furthest = (fmt_stack..self.stack.len())
+                .find(|&i| self.stack[i].flags & (SPECIAL | INTEGRATION) != 0);
+            let Some(furthest_index) = furthest else {
+                // 10.
+                self.stack.truncate(fmt_stack);
+                self.afl.remove(fmt_index);
+                return Ok(());
+            };
+            let furthest_id = self.stack[furthest_index].id;
+            // 11.
+            let common = fmt_stack - 1;
+            // 12. Bookmark: `None` = replace the formatting element's entry,
+            // `Some(id)` = insert after the entry of `id`.
+            let mut bookmark: Option<NodeId> = None;
+            // 13.
+            let mut node_index = furthest_index;
+            let mut last_node = furthest_id;
+            let mut inner = 0;
+            loop {
+                inner += 1;
+                node_index -= 1;
+                let node_id = self.stack[node_index].id;
+                if node_id == fmt_id {
+                    break;
+                }
+                let pos = self
+                    .afl
+                    .iter()
+                    .position(|e| matches!(e, Fmt::El { id, .. } if *id == node_id));
+                if inner > 3 {
+                    if let Some(p) = pos {
+                        self.afl.remove(p);
+                    }
+                    self.stack.remove(node_index);
+                    continue;
+                }
+                let Some(pos) = pos else {
+                    self.stack.remove(node_index);
+                    continue;
+                };
+                let Fmt::El { name, attrs, .. } = &self.afl[pos] else {
+                    unreachable!("position matched an element");
+                };
+                let (name, attrs) = (name.clone(), attrs.clone());
+                let new = self.element(name.clone(), attrs.clone());
+                self.stack[node_index].id = new;
+                self.afl[pos] = Fmt::El {
+                    id: new,
+                    name,
+                    attrs,
+                };
+                if last_node == furthest_id {
+                    bookmark = Some(new);
+                }
+                self.tree.append(new, last_node);
+                last_node = new;
+            }
+            // 14.
+            let parent = self.place_in(common);
+            self.tree.append(parent, last_node);
+            // 15.-17.
+            let new = self.element(fmt_name.clone(), fmt_attrs.clone());
+            self.tree.reparent_children(furthest_id, new);
+            self.tree.append(furthest_id, new);
+            let entry = Fmt::El {
+                id: new,
+                name: fmt_name.clone(),
+                attrs: fmt_attrs,
+            };
+            // 18.
+            match bookmark {
+                None => {
+                    let at = self
+                        .afl
+                        .iter()
+                        .position(|e| matches!(e, Fmt::El { id, .. } if *id == fmt_id))
+                        .expect("formatting element listed");
+                    self.afl[at] = entry;
+                }
+                Some(after) => {
+                    let at = self
+                        .afl
+                        .iter()
+                        .position(|e| matches!(e, Fmt::El { id, .. } if *id == after))
+                        .expect("bookmark listed")
+                        + 1;
+                    self.afl.insert(at, entry);
+                    let old = self
+                        .afl
+                        .iter()
+                        .position(|e| matches!(e, Fmt::El { id, .. } if *id == fmt_id))
+                        .expect("formatting element listed");
+                    self.afl.remove(old);
+                }
+            }
+            // 19.
+            if let Some(pos) = self.stack.iter().rposition(|o| o.id == fmt_id) {
+                self.stack.remove(pos);
+            }
+            let fb = self
+                .stack
+                .iter()
+                .position(|o| o.id == furthest_id)
+                .expect("furthest block stays open");
+            self.stack.insert(
+                fb + 1,
+                Open {
+                    id: new,
+                    name: fmt_name,
+                    flags: FORMATTING,
+                },
+            );
+        }
+        Ok(())
     }
 }
 
@@ -2213,6 +2551,41 @@ mod tests {
             "<a\"b>x</a\"b><x'y z>w</x'y><p<q>r</p<q><di=v>t</di=v>",
             "</ x>a</>b</#c>d</ >e</",
             "<p>x</p>&#65<!-- c -->&copy",
+            // Active formatting elements: reconstruction, Noah's ark, the
+            // adoption agency, markers.
+            "<table><tr><td><b>x</td><td>y</tr></table>z",
+            "<b>x<p>y</b>z",
+            "<b><i>x</b></i>",
+            "<a>x<a>y",
+            "<a href=1>x<div>y<a href=2>z</a></div>w",
+            "<b><b><b><b>x</b></b>y",
+            "<b class=a><b class=a><b class=a><b class=a>x<p>y",
+            "<b a=1 c=2><b c=2 a=1><b a=1 c=2><b c=2 a=1><p>x",
+            "<div><b>x</div>y",
+            "<p><b><i>x</p><p>y</i>z</b>w",
+            "<b>1<p>2<i>3</b>4</i>5",
+            "<a><p>x<b>y</a>z</b>",
+            "<em><div><span>x</em>y</span></div>",
+            "<b><div><div><div><div>x</b>y",
+            "<b><div><i><u><s><em><span>x</b>y",
+            "<nobr>a<nobr>b<p>c</nobr>d",
+            "<b>x<button>y</b>z</button>",
+            "<b>x<table><tr><td>y</td></tr></table>z</b>",
+            "<b><li>x<li>y</b>z",
+            "<ul><li><b>x<li>y</ul>z",
+            "<b>x<template><i>y</template>z</b>",
+            "<template><b>x<div>y</b>z</template>",
+            "<b><h1>x</h1>y<br><img>z<input><hr>w</b>",
+            "<i><select><option>x</i>y</select>",
+            "<b><svg><g>x</g></svg>y</b>",
+            "<a><svg><title>t</title></svg></a>",
+            "<b>x</div>y</b>",
+            "<b>x<pre>\ny</b>z</pre>",
+            "<code><xmp>x</xmp></code><font>a<div>b</font>c",
+            "<b><form>x</b>y</form>",
+            "<p><b>x<p>y<p>z",
+            "<select><option>a</body>b</html>c</select>d",
+            "</head></head>\n<p>x",
         ];
         let mut supported = 0;
         for c in cases {
@@ -2231,12 +2604,7 @@ mod tests {
         for src in [
             "<table>x</table>",
             "<table><caption>c</caption></table>",
-            "<table><tr><td><b>x</td></tr></table>",
             "<table><div>x</div></table>",
-            "<b>x<p>y</b>z",
-            "<b><i>x</b></i>",
-            "<a>x<a>y",
-            "<b><b><b><b>x",
             "x\0y",
             "<div",
             "<svg><p>x</svg>",
@@ -2256,7 +2624,6 @@ mod tests {
             "<head></head><meta>",
             "<!DOCTYPE html PUBLIC \"a>b\">",
             "<pre>&#10;x</pre>",
-            "<div><b>x</div>",
             "<a b\0=c>",
             "<a\0>",
             "<a b=c\0>",

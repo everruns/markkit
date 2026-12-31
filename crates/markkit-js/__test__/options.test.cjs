@@ -49,7 +49,7 @@ test("htmlRenderer option", () => {
   for (const htmlRenderer of ["tree", "auto", "streaming"]) {
     assert.equal(m.extractHtmlSync(page, { htmlRenderer }), tree);
   }
-  const odd = "<b>1<p>2</b>3";
+  const odd = "<b>1<marquee>2</marquee>3";
   assert.equal(m.extractHtmlSync(odd, { htmlRenderer: "auto" }), m.extractHtmlSync(odd));
   assert.throws(() => m.extractHtmlSync(odd, { htmlRenderer: "streaming" }), /streaming HTML renderer/);
   assert.throws(() => m.extractHtmlSync(odd, { htmlRenderer: "fast" }), /tree, streaming or auto/);

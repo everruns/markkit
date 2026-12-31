@@ -114,9 +114,9 @@ fn streaming_reports_the_unsupported_construct() {
         .build();
     for (html, what) in [
         ("<template><tr><td>x</template>", "<tr> inside <template>"),
-        ("<b>x<p>y</b>", "</b>"),
-        ("<div><i>x</div>", "<i>"),
-        ("<a href=1>x<a href=2>y", "<a>"),
+        ("<table><caption>c</caption></table>", "<caption>"),
+        ("<object>x</object>", "<object>"),
+        ("<svg><div>x</div></svg>", "<div>"),
         ("<p a\0b=1>x", "byte"),
     ] {
         match m.extract_html_sync(html) {
@@ -176,6 +176,38 @@ fn many_templates_stream_in_linear_time() {
     assert_eq!(strict.extract_html_sync(&html).unwrap(), tree);
     assert!(t.elapsed() < Duration::from_secs(10));
     assert!(!tree.contains("hidden"));
+}
+
+/// THREAT[T2c]: misnested formatting (adoption agency, reconstruction) stays
+/// linear on the streaming path: the list of active formatting elements and
+/// reconstruction depth are bounded, beyond that `auto` falls back.
+#[test]
+fn misnested_formatting_streams_in_linear_time() {
+    let strict = Markkit::builder()
+        .html_renderer(HtmlRenderer::Streaming)
+        .build();
+    let auto = Markkit::builder().html_renderer(HtmlRenderer::Auto).build();
+    let tree = Markkit::builder().build();
+    for html in [
+        "<p><a href=x>link<a href=y>next</a></a></p>".repeat(20_000),
+        "<p><b>bold<i>both</b>italic</i></p>".repeat(20_000),
+        "<b><div>x</b>y</div>".repeat(20_000),
+        "<em><p>x</em>".repeat(20_000),
+    ] {
+        let t = Instant::now();
+        let fast = strict.extract_html_sync(&html).unwrap();
+        assert!(t.elapsed() < Duration::from_secs(10));
+        assert_eq!(fast, tree.extract_html_sync(&html).unwrap());
+    }
+    // Many distinct open formatting elements: past the bound, `auto` falls
+    // back (same output), `streaming` says why.
+    let wide: String = (0..20_000)
+        .map(|i| format!("<b class=c{i}><p>x</p>"))
+        .collect();
+    assert!(strict.extract_html_sync(&wide).is_err());
+    let t = Instant::now();
+    let _ = auto.extract_html_sync(&wide);
+    assert!(t.elapsed() < Duration::from_secs(60));
 }
 
 /// Node and input-size limits apply to the streaming tree as to html5ever's.
