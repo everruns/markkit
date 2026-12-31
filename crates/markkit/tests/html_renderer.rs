@@ -113,7 +113,7 @@ fn streaming_reports_the_unsupported_construct() {
         .html_renderer(HtmlRenderer::Streaming)
         .build();
     for (html, what) in [
-        ("<template><p>x</template>", "<template>"),
+        ("<template><tr><td>x</template>", "<tr> inside <template>"),
         ("<b>x<p>y</b>", "</b>"),
         ("<div><i>x</div>", "<i>"),
         ("<a href=1>x<a href=2>y", "<a>"),
@@ -141,13 +141,15 @@ fn streaming_reports_the_unsupported_construct() {
 fn nesting_cap_and_time_hold_for_all_renderers() {
     let deep = "<div>".repeat(200_000) + "x";
     let soup = "<span><i>".repeat(50_000);
+    // THREAT[T2c]: template contents nest like any element.
+    let templates = "<template><p>".repeat(100_000) + "x";
     for r in [
         HtmlRenderer::Tree,
         HtmlRenderer::Auto,
         HtmlRenderer::Streaming,
     ] {
         let m = Markkit::builder().html_renderer(r).build();
-        for html in [&deep, &soup] {
+        for html in [&deep, &soup, &templates] {
             let t = Instant::now();
             let out = m.extract_html_sync(html);
             assert!(t.elapsed() < Duration::from_secs(10), "{r:?}");
@@ -155,10 +157,25 @@ fn nesting_cap_and_time_hold_for_all_renderers() {
                 // Past the nesting cap the streaming builder declines.
                 assert!(matches!(out, Err(Error::HtmlParse(_))), "{r:?}");
             } else {
-                assert!(out.unwrap().contains('x') || html == &soup);
+                // Template contents never render.
+                assert!(out.unwrap().contains('x') || html != &deep);
             }
         }
     }
+}
+
+/// Many sibling templates stream in linear time with the same output.
+#[test]
+fn many_templates_stream_in_linear_time() {
+    let html = "<template><div><p>hidden</p></div></template><p>shown</p>".repeat(20_000);
+    let tree = Markkit::builder().build().extract_html_sync(&html).unwrap();
+    let strict = Markkit::builder()
+        .html_renderer(HtmlRenderer::Streaming)
+        .build();
+    let t = Instant::now();
+    assert_eq!(strict.extract_html_sync(&html).unwrap(), tree);
+    assert!(t.elapsed() < Duration::from_secs(10));
+    assert!(!tree.contains("hidden"));
 }
 
 /// Node and input-size limits apply to the streaming tree as to html5ever's.

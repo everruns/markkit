@@ -51,6 +51,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `html_renderer` `auto`/`streaming`: pages with `<template>` now take the
+  one-pass builder instead of falling back to html5ever (61 of 70 WCXB PR
+  pages, was 56).
+
 - **Breaking:** `pdf_remove_repeated_headers` is now `remove_repeated_headers`
   (CLI `--remove-pdf-headers` → `--remove-headers`, Node/WASM
   `pdfRemoveRepeatedHeaders` → `removeRepeatedHeaders`).
