@@ -424,6 +424,29 @@ on report/financial/form tables). PPTX/ODP are level since zero-width spaces are
 tables. Markkit is faster on PDF (35 vs 66 ms median). Development comparison only; no CI
 gate.
 
+## Blood AnyDoc comparison
+
+Blood AnyDoc (saravanan10393/blood-anydoc, MIT) is a zero-import Wasm port of anydoc written
+in the Blood language; its BENCHMARKS.md reports speed only, on anydoc's small hand-made
+fixtures, and times only files where its output equals anydoc's byte for byte. Two harnesses
+take a local checkout (nothing fetched or built from it; its prebuilt `docs/anydoc.wasm` runs
+under Node, imports checked to be empty):
+
+- Quality: `just eval-anydoc --blood DIR` adds `blood` and `blood_auto` (PDF `--layout auto`)
+  columns to the anydoc run; results go to `blood-anydoc-DATE.{md,json}`.
+- Speed: `just bench-blood-anydoc BLOOD ANYDOC_WASM_PKG` copies Blood's timing method
+  (`scripts/compare_blood_anydoc.mjs`) on every fixture plus its 10,000-row CSV, with Markkit
+  Wasm built twice (`wasm-release` Oz, `release` O3) and the `bench-all-formats` feature of
+  `markkit-wasm` (benchmarks only, not published).
+
+Recorded runs, 2026-12-31: [quality](../../crates/markkit-eval/results/blood-anydoc-2026-12-31.md),
+[speed](../../crates/markkit-eval/results/blood-anydoc-speed-2026-12-31.md). Blood is about
+3.5x faster than Markkit O3 per call on the fixtures (geomean 15.5 vs 54.0 µs; anydoc 108,
+Markkit Oz 115) and its module is smaller (1.0 vs 2.8 MB). On AgentDocBench it scores lower:
+PDF 0.574 (0.637 with `--layout auto`) vs Markkit 0.805, legacy XLS 0.506 vs 1.000, DOC/RTF
+≈0.75 vs ≈0.999, PPTX 0.953 vs 0.995; level on DOCX/ODT/ODS/CSV/EPUB. Like anydoc it refuses
+image-only PDFs, but keeps the text pages of mixed ones.
+
 ## Planned evals
 
 - **`markkit_judge`**: LLM-as-judge grading each page's markdown against its

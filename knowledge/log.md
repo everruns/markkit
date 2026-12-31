@@ -2,6 +2,7 @@
 
 ## 2026-12-31
 
+- [Evaluation Harness](operations/eval.md): Blood AnyDoc comparison: `just eval-anydoc --blood DIR` (AgentDocBench quality) and `just bench-blood-anydoc` (Wasm speed, Blood's method, Markkit Oz/O3); `markkit-wasm` gains bench-only `bench-all-formats`. First results recorded.
 - [Tool Contract](integrations/tool-contract.md): `content_base64` decoded by the in-crate strict decoder (`base64.rs`, shared with the lenient MIME decoder); `base64` crate dropped.
 - [Threat Model](security/threat-model.md) T6a, [Format Support](formats/format-support.md): OLE2 compound files (XLS, DOC, PPT) read by markkit's own MS-CFB reader (`ole.rs`); `cfb` kept only as a dev fixture writer and oracle. Checked against calamine's XLS tests and Apache POI's DOC/PPT test data (379 files): no regressions, eleven previously rejected files open. NOTICE drops crates no longer shipped.
 - [Format Support](formats/format-support.md) PDF, [Threat Model](security/threat-model.md) T8, [Native Dependencies](security/native-dependencies.md): `pdf-cjk` tables moved in-crate (`pdf/cmaps.bin`, deflated, own lookup in `pdf/cjk.rs`); hayro-cmap and its `brotli` dependency dropped from runtime, kept as generator source and code-by-code oracle. `Adobe-*-UCS2` named as a font encoding now maps no CIDs.

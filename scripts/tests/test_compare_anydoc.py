@@ -45,6 +45,25 @@ class SummaryTest(unittest.TestCase):
         self.assertIn("anydoc on pdf-0.6-0.0 (pdf): needs OCR", report)
         self.assertIn("| native | pdf | 1 | 0.600 | 0.000 | 0: - / - |", report)
 
+    def test_blood_columns_cover_its_formats_and_pdf_only_auto_layout(self):
+        tools = ["markkit", "anydoc", "blood", "blood_auto"]
+        results = [
+            {**doc("pdf", {"document_score": 0.8, "median_ms": 10}, {"document_score": 0.0, "error": "needs OCR"}),
+             "blood": {"document_score": 0.5, "median_ms": 40}, "blood_auto": {"document_score": 0.7, "median_ms": 50}},
+            {**doc("xls", {"document_score": 1.0, "median_ms": 2}, {"document_score": 0.9, "median_ms": 3}),
+             "blood": {"document_score": 0.0, "error": "bad"}, "blood_auto": {"unsupported": True}},
+        ]
+        pdf, xls = sorted(compare_anydoc.summary(results, tools), key=lambda r: r["format"])
+        self.assertAlmostEqual(pdf["blood_auto_score"], 0.7)
+        self.assertIsNone(xls["blood_auto_score"])
+        self.assertEqual(xls["blood_errors"], 1)
+        report = compare_anydoc.markdown_report(
+            [pdf, xls], results, {"date": "2026-12-31", "platform": "Linux x86_64", "markkit_revision": "0" * 40,
+                                  "blood_revision": "1" * 40}, tools)
+        self.assertIn("| native | xls | 1 | 1.000 | 0.900 | 0.000 | - | 1: 1.000 / 0.900 |", report)
+        self.assertIn("blood on xls-1.0-0.9 (xls): bad", report)
+        self.assertIn("|---|---|---:|---:|---:|---:|---:|---|---:|---:|---:|---:|---|", report)
+
 
 if __name__ == "__main__":
     unittest.main()
