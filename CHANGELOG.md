@@ -38,6 +38,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   longer copied a second time during line-ending normalization (10k-row CSV
   about 12% faster, small files about 30%). Row/column caps and output are
   unchanged.
+- ZIP-based formats reuse the inflate decompressor state across entries
+  instead of zeroing a fresh 11 KB state per entry (about 8% fewer instructions
+  on small DOCX files).
 
 ### Fixed
 

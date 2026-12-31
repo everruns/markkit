@@ -288,6 +288,8 @@ process, or smuggling content past a human reviewer.
   The inflate buffer starts at the declared size clamped to that budget and to 16x the
   compressed size + 4 KiB, so a lying size costs at most 16 bytes per input byte up front;
   nothing else is allocated from a declared size or count.
+  The fixed-size decompressor state (~11 KiB) is kept per thread and reset before each
+  entry; it holds no output and does not grow with input.
 - The central directory is authoritative: an entry whose local header name differs, whose
   data runs past the input, whose CRC-32 mismatches, or that is encrypted or uses another
   method fails when read; duplicate names fail the archive at open (no parser differential
