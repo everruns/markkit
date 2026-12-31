@@ -32,7 +32,7 @@ class Documents(unittest.TestCase):
         tree = markkit.extract_html_sync_with_options(page)
         for mode in ("tree", "auto", "streaming"):
             self.assertEqual(markkit.extract_html_sync_with_options(page, html_renderer=mode), tree)
-        odd = "<b>1<p>2</b>3"
+        odd = "<b>1<marquee>2</marquee>3"
         self.assertEqual(markkit.extract_html_sync_with_options(odd, html_renderer="auto"),
                          markkit.extract_html_sync_with_options(odd))
         with self.assertRaisesRegex(RuntimeError, "streaming HTML renderer"):

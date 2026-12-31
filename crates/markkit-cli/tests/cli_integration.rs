@@ -554,7 +554,7 @@ fn html_renderer_flag() {
         assert_eq!(out.stdout, tree.stdout, "{mode}");
     }
     // Outside the streaming subset: `auto` falls back, `streaming` errors.
-    let odd = "<b>1<p>2</b>3";
+    let odd = "<b>1<marquee>2</marquee>3";
     assert_eq!(
         run(&["--html-renderer", "auto"], odd).stdout,
         run(&[], odd).stdout

@@ -236,7 +236,7 @@ test("htmlRenderer option", () => {
   for (const htmlRenderer of ["tree", "auto", "streaming"]) {
     assert.equal(new Markkit({ htmlRenderer }).extractHtml(page), tree);
   }
-  const odd = "<b>1<p>2</b>3";
+  const odd = "<b>1<marquee>2</marquee>3";
   assert.equal(new Markkit({ htmlRenderer: "auto" }).extractHtml(odd), new Markkit().extractHtml(odd));
   assert.throws(() => new Markkit({ htmlRenderer: "streaming" }).extractHtml(odd), /streaming HTML renderer/);
   assert.throws(() => new Markkit({ htmlRenderer: "fast" }), /tree, streaming or auto/);
