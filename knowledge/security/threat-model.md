@@ -543,10 +543,9 @@ decompression or content amplification, crashing the parser, or hiding text.
   `Error::ResourceLimit`.
 - Streams markkit interprets (page content, form XObjects, ToUnicode and encoding CMaps) are decoded
   with the same bounded decoders, never hayro's `decoded()`.
-- Predefined CJK CMaps (`pdf-cjk`) come from hayro-cmap's compiled-in Adobe bundle. PDF input
-  only picks one by name (`usecmap` resolves to bundled names only, no chains from input) and
-  supplies codes; embedded CMap streams never reach hayro-cmap's parser (which also accepts
-  binary bcmap). Markkit's own CMap parser caps `cidrange`/`cidchar` entries at 65,536 and
+- Predefined CJK CMaps (`pdf-cjk`) are markkit's own compiled-in copy of the Adobe tables
+  (`pdf/cmaps.bin`, trusted data; no CMap parser at runtime). PDF input only picks one by
+  name (`usecmap` resolves to bundled names only, no chains from input) and supplies codes. Markkit's own CMap parser caps `cidrange`/`cidchar` entries at 65,536 and
   overflowing ranges yield CID 0. Tests: `pdf_cjk::hostile_embedded_encoding_cmaps_are_bounded`,
   CJK fixture in `pdf_security` truncation/mutation proptests, `pdf` fuzz target.
 - Refused instead of trusted: an indirect or repeated `/Filter` (`Error::PdfExtract`).

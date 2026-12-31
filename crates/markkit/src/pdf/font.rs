@@ -291,13 +291,13 @@ enum Cids {
     Unknown,
     /// A predefined Adobe CMap (`pdf-cjk`).
     #[cfg(feature = "pdf-cjk")]
-    Predefined(Arc<hayro_cmap::CMap>),
+    Predefined(Arc<cjk::CMap>),
     /// An embedded CMap stream: its own `cidrange`/`cidchar`s, then the
     /// predefined CMap it names in `usecmap` (`pdf-cjk`).
     Embedded {
         ranges: Vec<CidRange>,
         #[cfg(feature = "pdf-cjk")]
-        base: Option<Arc<hayro_cmap::CMap>>,
+        base: Option<Arc<cjk::CMap>>,
     },
 }
 
@@ -306,7 +306,7 @@ impl Cids {
         match self {
             Cids::Code | Cids::Unknown => code,
             #[cfg(feature = "pdf-cjk")]
-            Cids::Predefined(c) => cjk::cid(c, code, len).unwrap_or(0),
+            Cids::Predefined(c) => c.cid(code, len).unwrap_or(0),
             Cids::Embedded {
                 ranges,
                 #[cfg(feature = "pdf-cjk")]
@@ -317,7 +317,7 @@ impl Cids {
                 }
                 #[cfg(feature = "pdf-cjk")]
                 if let Some(base) = base {
-                    return cjk::cid(base, code, len).unwrap_or(0);
+                    return base.cid(code, len).unwrap_or(0);
                 }
                 // No cidranges at all: treat like Identity (previous behavior).
                 if ranges.is_empty() { code } else { 0 }
@@ -332,7 +332,7 @@ impl Cids {
             Cids::Embedded { base: Some(c), .. } => c,
             _ => return None,
         };
-        cjk::Ordering::from_family(&cjk::collection_of(cmap)?)
+        cjk::Ordering::from_family(cmap.family()?)
     }
 }
 
@@ -345,7 +345,7 @@ fn encoding(dict: &Dict<'_>, cap: usize) -> (Vec<CodeRange>, Cids) {
             "Identity-H" | "Identity-V" => (vec![(2, 0, 0xFFFF)], Cids::Code),
             #[cfg(feature = "pdf-cjk")]
             other => match cjk::predefined(other.as_bytes()) {
-                Some(c) => (cjk::codespace(&c), Cids::Predefined(c)),
+                Some(c) => (c.codespace(), Cids::Predefined(c)),
                 None => (Vec::new(), Cids::Unknown),
             },
             #[cfg(not(feature = "pdf-cjk"))]
@@ -363,7 +363,7 @@ fn encoding(dict: &Dict<'_>, cap: usize) -> (Vec<CodeRange>, Cids) {
     let base = cmap.usecmap.as_deref().and_then(cjk::predefined);
     #[cfg(feature = "pdf-cjk")]
     let codespace = match &base {
-        Some(base) if cmap.codespace.is_empty() => cjk::codespace(base),
+        Some(base) if cmap.codespace.is_empty() => base.codespace(),
         _ => cmap.codespace,
     };
     #[cfg(not(feature = "pdf-cjk"))]
