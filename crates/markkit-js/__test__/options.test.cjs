@@ -145,3 +145,13 @@ test("encrypted PDFs open with the empty or supplied password", () => {
   assert.throws(() => m.extractDocumentSync(locked, hint), /PDF password/);
   assert.equal(m.extractDocumentSync(locked, hint, { pdfPassword: "secret" }).markdown.trim(), "Encrypted hello");
 });
+
+test("chunkWords adds retrieval chunks", () => {
+  const html = "<h2>Install</h2><p>Run the installer now.</p><h2>Usage</h2><p>Call it.</p>";
+  assert.deepEqual(m.extractDocumentSync(Buffer.from(html), { contentType: "text/html" }).chunks, []);
+  const out = m.extractDocumentSync(Buffer.from(html), { contentType: "text/html" }, { chunkWords: 64 });
+  assert.deepEqual(out.chunks.map((c) => c.headings), [["Install"], ["Usage"]]);
+  assert.equal(out.chunks[0].text, "## Install\n\nRun the installer now.");
+  assert.equal(out.chunks[0].id.length, 16);
+  assert.equal(out.chunks[1].oversize, false);
+});

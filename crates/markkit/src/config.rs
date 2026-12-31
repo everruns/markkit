@@ -230,8 +230,14 @@ pub struct MarkkitBuilder {
     /// Retain PDF page dimensions and positioned text runs. Default: false.
     /// Source geometry is separate from the semantic IR and Markdown output.
     pub pdf_layout: bool,
-    /// Remove text repeated in page margins. Default: false.
-    pub pdf_remove_repeated_headers: bool,
+    /// Remove running headers and footers: PDF text repeated in page margins,
+    /// and for PPTX, PPT, ODP and ODT a short paragraph repeated first or last
+    /// on at least two thirds of three or more pages. Default: false.
+    pub remove_repeated_headers: bool,
+    /// Split extractions into retrieval chunks of at most this many words
+    /// ([`crate::Extraction::chunks`], see [`crate::chunk`]); clamped to
+    /// `1..=`[`crate::chunk::MAX_CHUNK_WORDS`]. Default: 0 (off).
+    pub chunk_words: usize,
     /// PDF pages to extract, in this order. Default: none (every page, up
     /// to `max_pdf_pages`).
     pub pdf_pages: Option<PageSelection>,
@@ -293,7 +299,8 @@ impl Default for MarkkitBuilder {
             base_url: None,
             track_sources: false,
             pdf_layout: false,
-            pdf_remove_repeated_headers: false,
+            remove_repeated_headers: false,
+            chunk_words: 0,
             pdf_pages: None,
             pdf_layout_mode: PdfLayoutMode::Auto,
             split_pages: false,
@@ -317,6 +324,18 @@ impl MarkkitBuilder {
     /// `Extraction::layout`. Has no effect on other formats or Markdown.
     pub fn pdf_layout(mut self, enabled: bool) -> Self {
         self.pdf_layout = enabled;
+        self
+    }
+
+    /// Remove running headers and footers (see the field docs).
+    pub fn remove_repeated_headers(mut self, enabled: bool) -> Self {
+        self.remove_repeated_headers = enabled;
+        self
+    }
+
+    /// Emit retrieval chunks of at most `words` words; 0 turns chunking off.
+    pub fn chunk_words(mut self, words: usize) -> Self {
+        self.chunk_words = words;
         self
     }
 
@@ -344,11 +363,6 @@ impl MarkkitBuilder {
     /// Render speaker notes of PPTX, PPT and ODP slides. Default: false.
     pub fn include_slide_notes(mut self, yes: bool) -> Self {
         self.include_slide_notes = yes;
-        self
-    }
-
-    pub fn pdf_remove_repeated_headers(mut self, enabled: bool) -> Self {
-        self.pdf_remove_repeated_headers = enabled;
         self
     }
 

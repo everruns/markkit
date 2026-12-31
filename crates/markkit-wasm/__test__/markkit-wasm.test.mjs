@@ -229,3 +229,13 @@ test("encrypted PDFs open with the empty or supplied password", () => {
   assert.throws(() => new Markkit().extractDocument(locked, hint), /PDF password/);
   assert.equal(new Markkit({ pdfPassword: "secret" }).extractDocument(locked, hint).markdown.trim(), "Encrypted hello");
 });
+
+test("chunkWords adds retrieval chunks", () => {
+  const html = "<h2>Install</h2><p>Run the installer now.</p><h2>Usage</h2><p>Call it.</p>";
+  const bytes = new TextEncoder().encode(html);
+  assert.equal(new Markkit().extractDocument(bytes, { contentType: "text/html" }).chunks, undefined);
+  const out = new Markkit({ chunkWords: 64 }).extractDocument(bytes, { contentType: "text/html" });
+  assert.deepEqual(out.chunks.map((c) => c.headings), [["Install"], ["Usage"]]);
+  assert.equal(out.chunks[0].text, "## Install\n\nRun the installer now.");
+  assert.equal(out.chunks[0].oversize, undefined);
+});

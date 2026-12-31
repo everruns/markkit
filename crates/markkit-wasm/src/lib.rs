@@ -28,7 +28,9 @@ struct Options {
     base_url: Option<String>,
     main_content: Option<bool>,
     pdf_layout: Option<bool>,
-    pdf_remove_repeated_headers: Option<bool>,
+    remove_repeated_headers: Option<bool>,
+    /// Retrieval chunk word budget (0 = off).
+    chunk_words: Option<usize>,
     /// PDF pages in order: `"1,3-5"`, `"2-"`, `"3,1"`.
     #[serde(default, deserialize_with = "parsed")]
     pdf_pages: Option<markkit::PageSelection>,
@@ -75,7 +77,8 @@ impl Options {
             base_url,
             main_content,
             pdf_layout,
-            pdf_remove_repeated_headers,
+            remove_repeated_headers,
+            chunk_words,
             pdf_pages,
             pdf_layout_mode,
             split_pages,

@@ -286,14 +286,14 @@ bold, italic and numbered lists, and uses tagged-PDF headings and
 
 - **Layout geometry**: `pdf_layout(true)` / `--layout` / `pdfLayout: true` adds
   pages, positioned text spans and semantic blocks with bounding boxes.
+- **Repeated headers**: `remove_repeated_headers(true)` /
+  `--remove-headers` drops running headers and footers.
 - **Pages**: `pdf_pages("1,3-5")` / `--pages 1,3-5` / `pdfPages` extracts
   selected pages in order; `split_pages(true)` / `--split-pages` adds
   per-page Markdown with page sizes.
 - **Layout mode**: `pdf_layout_mode` / `--pdf-layout-mode` `auto`, `raw`,
   `columns` or `tables` when the default reading order or table detection
   does not fit a document.
-- **Repeated headers**: `pdf_remove_repeated_headers(true)` /
-  `--remove-pdf-headers` drops running headers and footers.
 - **OCR**: `pdf_ocr(true)` / `--ocr` recognizes pages without text using
   installed Tesseract, or the Rust `ocrs` backend with local ONNX models.
 
@@ -303,6 +303,35 @@ bold, italic and numbered lists, and uses tagged-PDF headings and
 
 Details, coordinates, OCR setup and limits:
 [docs/pdf.md](docs/pdf.md).
+
+## Retrieval chunks
+
+`chunk_words(n)` / `--chunks N` / `chunkWords` splits an extraction into
+retrieval chunks for search and RAG: boundaries at headings, pages and the word
+budget, oversized tables split by rows with the header repeated, heading path and
+page on every chunk, and content-addressed IDs that stay stable when other parts
+of the document change.
+
+```rust
+use markkit::{DocumentHint, Markkit};
+
+let html = b"<h2>Install</h2><p>Run the installer.</p><h2>Usage</h2><p>Call extract.</p>";
+let e = Markkit::builder()
+    .chunk_words(128)
+    .build()
+    .extract_document_sync(html, DocumentHint::content_type("text/html"))
+    .unwrap();
+assert_eq!(e.chunks.len(), 2);
+assert_eq!(e.chunks[1].headings, ["Usage"]);
+```
+
+```bash
+mk extract --file report.pdf --chunks 256 --remove-headers   # JSON Lines
+```
+
+Chunk text counts toward `max_output_size` with the Markdown. Add
+`remove_repeated_headers(true)` to drop running headers and footers (PDF,
+PPTX, PPT, ODP, ODT) first.
 
 ## Agent tool
 

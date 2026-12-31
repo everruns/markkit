@@ -21,10 +21,10 @@ PDF pages are positioned glyphs, not paragraphs. Markkit rebuilds:
 
 | Surface | Remove repeated headers |
 |---|---|
-| Rust | `Markkit::builder().pdf_remove_repeated_headers(true)` |
-| CLI | `mk extract --file report.pdf --remove-pdf-headers` |
-| Python | `extract_document_sync(data, file_name="report.pdf", pdf_remove_repeated_headers=True)` |
-| Node.js / WASM | `{ pdfRemoveRepeatedHeaders: true }` |
+| Rust | `Markkit::builder().remove_repeated_headers(true)` |
+| CLI | `mk extract --file report.pdf --remove-headers` |
+| Python | `extract_document_sync(data, file_name="report.pdf", remove_repeated_headers=True)` |
+| Node.js / WASM | `{ removeRepeatedHeaders: true }` |
 
 A page without a text layer produces a `pdf_no_text` warning, unless OCR is
 enabled.

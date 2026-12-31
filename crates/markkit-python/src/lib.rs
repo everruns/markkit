@@ -251,10 +251,10 @@ fn extract_bytes<'py>(
     })
 }
 
-/// Extract document bytes to a Python dictionary containing Markdown, metadata
-/// and optional PDF layout. OCR is local and opt-in; helpers must be installed.
+/// Extract document bytes to a Python dictionary containing Markdown, metadata,
+/// optional PDF layout and optional retrieval `chunks` (`chunk_words > 0`). OCR is local and opt-in; helpers must be installed.
 #[pyfunction]
-#[pyo3(signature = (data, *, file_name=None, content_type=None, pdf_layout=false, pdf_remove_repeated_headers=false, pdf_pages=None, pdf_layout_mode="auto", split_pages=false, include_slide_notes=false, pdf_ocr=false, pdf_ocr_language="eng", pdf_ocr_backend="tesseract", pdf_ocr_detection_model=None, pdf_ocr_recognition_model=None, pdf_password=None, limits=None))]
+#[pyo3(signature = (data, *, file_name=None, content_type=None, pdf_layout=false, remove_repeated_headers=false, chunk_words=0, pdf_pages=None, pdf_layout_mode="auto", split_pages=false, include_slide_notes=false, pdf_ocr=false, pdf_ocr_language="eng", pdf_ocr_backend="tesseract", pdf_ocr_detection_model=None, pdf_ocr_recognition_model=None, pdf_password=None, limits=None))]
 #[allow(clippy::too_many_arguments)]
 fn extract_document_sync<'py>(
     py: Python<'py>,
@@ -262,7 +262,8 @@ fn extract_document_sync<'py>(
     file_name: Option<String>,
     content_type: Option<String>,
     pdf_layout: bool,
-    pdf_remove_repeated_headers: bool,
+    remove_repeated_headers: bool,
+    chunk_words: usize,
     pdf_pages: Option<&str>,
     pdf_layout_mode: &str,
     split_pages: bool,
@@ -277,7 +278,8 @@ fn extract_document_sync<'py>(
 ) -> PyResult<Bound<'py, PyAny>> {
     let mut config = builder(limits.as_deref())
         .pdf_layout(pdf_layout)
-        .pdf_remove_repeated_headers(pdf_remove_repeated_headers)
+        .remove_repeated_headers(remove_repeated_headers)
+        .chunk_words(chunk_words)
         .pdf_layout_mode(pdf_layout_mode.parse().map_err(PyValueError::new_err)?)
         .split_pages(split_pages)
         .include_slide_notes(include_slide_notes)

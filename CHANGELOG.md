@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Retrieval chunks for search and RAG: `chunk_words(n)` (CLI `--chunks N`,
+  Python `chunk_words`, Node/WASM `chunkWords`) adds `chunks` to extractions.
+  Chunks follow headings, pages and tables within a word budget (1-8192), split
+  oversized tables (header repeated), lists and code blocks, carry the heading
+  path and page, and have content-addressed IDs that stay stable when other
+  parts of the document change. Chunk text counts toward `max_output_size`.
+- Running header/footer removal now covers PPTX, PPT, ODP and ODT pages (repeated
+  footers, slide numbers), not only PDF.
 - PDF page selection: `pdf_pages("1,3-5")` (`--pages`, `pdf_pages=`,
   `pdfPages`) extracts only those pages, in the given order (`2-` runs to the
   last page, `3,1` reorders). Page numbers in layout and `Source::page` stay
@@ -24,6 +32,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Breaking:** `pdf_remove_repeated_headers` is now `remove_repeated_headers`
+  (CLI `--remove-pdf-headers` → `--remove-headers`, Node/WASM
+  `pdfRemoveRepeatedHeaders` → `removeRepeatedHeaders`).
 - **Breaking:** presentation speaker notes (PPTX, PPT, ODP) are no longer
   rendered by default. Opt in with `include_slide_notes(true)`
   (`--slide-notes`, `include_slide_notes=True`, `includeSlideNotes`). Notes

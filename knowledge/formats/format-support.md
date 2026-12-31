@@ -432,8 +432,9 @@ rows without column evidence remain lines. Lines form paragraphs, styled inline
 content and numbered/bullet lists. Heading sizes rank levels; tagged heading roles
 (including structure-tree MCIDs/RoleMap) take precedence. Marked-content ActualText
 replaces enclosed glyph text once; recursion, role lengths and retained bytes are
-bounded. Optional `pdf_remove_repeated_headers` removes text repeated in the outer
-8% margins of at least two pages and 60% of the extracted page set.
+bounded. Optional `remove_repeated_headers` removes text repeated in the outer
+8% margins of at least two pages and 60% of the extracted page set (PPTX, PPT,
+ODP and ODT use the IR pass in [Retrieval Chunks](chunking.md)).
 
 Tables: axis-aligned vector rulings form connected grids. Missing internal borders
 infer rectangular merged cells (row/column spans); nonrectangular ambiguous merges

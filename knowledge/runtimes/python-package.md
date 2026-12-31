@@ -85,7 +85,7 @@ ship, and runs `examples/python/*.py`, on changes to `crates/markkit-python/`,
 ## Structured documents
 
 `extract_document_sync(data, *, file_name=None, content_type=None, pdf_layout=False,
-pdf_remove_repeated_headers=False, pdf_ocr=False, pdf_ocr_language="eng",
+remove_repeated_headers=False, chunk_words=0, pdf_ocr=False, pdf_ocr_language="eng",
 pdf_ocr_backend="tesseract", pdf_ocr_detection_model=None,
 pdf_ocr_recognition_model=None, pdf_password=None, limits=None)`
 returns a Python dictionary with Markdown, metadata, statistics and optional layout.

@@ -102,7 +102,7 @@ fn repeated_margin_headers_can_be_removed() {
         "BT /F1 10 Tf 72 770 Td (Company report) Tj ET\nBT /F1 10 Tf 72 700 Td (Page two body) Tj ET",
     ]);
     let e = Markkit::builder()
-        .pdf_remove_repeated_headers(true)
+        .remove_repeated_headers(true)
         .build()
         .extract_document_sync(&bytes, DocumentHint::default())
         .unwrap();
