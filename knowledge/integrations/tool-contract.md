@@ -27,9 +27,9 @@ Source: `crates/markkit/src/tool.rs`; example `examples/agent_tool.rs`.
 
 ## Feature gating
 
-The `tool` module is behind the opt-in `tool` feature (adds `tower`, `futures-core`,
-`base64`). Unlike bashkit it is **off by default**: plain library users keep a small
-dependency tree. `url` support additionally needs `http_client`.
+The `tool` module is behind the opt-in `tool` feature (adds `tower`, `futures-core`;
+`content_base64` uses the in-crate strict decoder in `base64.rs`). Unlike bashkit
+it is **off by default**: plain library users keep a small dependency tree. `url` support additionally needs `http_client`.
 
 ## Public API
 

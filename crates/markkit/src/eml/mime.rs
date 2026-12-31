@@ -108,7 +108,7 @@ impl<'a> Part<'a> {
     /// Transfer-decoded bytes and whether decoding hit a problem.
     pub fn decoded(&self) -> (Vec<u8>, bool) {
         match self.encoding().as_str() {
-            "base64" => base64(self.body),
+            "base64" => crate::base64::decode_lenient(self.body),
             "quoted-printable" => (quoted_printable(self.body), false),
             _ => (self.body.to_vec(), false),
         }
@@ -122,7 +122,7 @@ impl<'a> Part<'a> {
                     .body
                     .iter()
                     .take_while(|&&b| b != b'=')
-                    .filter(|&&b| b64_value(b).is_some())
+                    .filter(|&&b| crate::base64::value(b).is_some())
                     .count();
                 n / 4 * 3 + [0, 0, 1, 2][n % 4]
             }
@@ -403,10 +403,11 @@ fn utf7(bytes: &[u8]) -> String {
         }
         let (mut acc, mut bits) = (0u32, 0u32);
         let mut units = Vec::new();
-        while let Some(v) = bytes
-            .get(i)
-            .and_then(|&c| (c != b'-' && c != b'_').then(|| b64_value(c)).flatten())
-        {
+        while let Some(v) = bytes.get(i).and_then(|&c| {
+            (c != b'-' && c != b'_')
+                .then(|| crate::base64::value(c))
+                .flatten()
+        }) {
             acc = (acc << 6) | u32::from(v);
             bits += 6;
             if bits >= 16 {
@@ -422,48 +423,6 @@ fn utf7(bytes: &[u8]) -> String {
         out.extend(char::decode_utf16(units).map(|c| c.unwrap_or('\u{fffd}')));
     }
     out
-}
-
-fn b64_value(b: u8) -> Option<u8> {
-    match b {
-        b'A'..=b'Z' => Some(b - b'A'),
-        b'a'..=b'z' => Some(b - b'a' + 26),
-        b'0'..=b'9' => Some(b - b'0' + 52),
-        b'+' => Some(62),
-        b'/' => Some(63),
-        _ => None,
-    }
-}
-
-/// Lenient base64: whitespace skipped, decoding stops at `=`; any other
-/// character, or data after the padding, is a reported problem.
-fn base64(data: &[u8]) -> (Vec<u8>, bool) {
-    let mut out = Vec::with_capacity(data.len() / 4 * 3);
-    let (mut acc, mut bits) = (0u32, 0u32);
-    let mut problem = false;
-    let mut padded = false;
-    for &b in data {
-        if b.is_ascii_whitespace() {
-            continue;
-        }
-        if b == b'=' {
-            padded = true;
-            continue;
-        }
-        match b64_value(b) {
-            Some(v) if !padded => {
-                acc = (acc << 6) | u32::from(v);
-                bits += 6;
-                if bits >= 8 {
-                    bits -= 8;
-                    out.push((acc >> bits) as u8);
-                    acc &= (1 << bits) - 1;
-                }
-            }
-            _ => problem = true,
-        }
-    }
-    (out, problem)
 }
 
 fn hex(b: u8) -> Option<u8> {
@@ -554,7 +513,7 @@ fn encoded_word(s: &[u8]) -> Option<(String, Vec<u8>, usize)> {
         return None;
     }
     let bytes = match enc {
-        b"B" | b"b" => base64(text).0,
+        b"B" | b"b" => crate::base64::decode_lenient(text).0,
         b"Q" | b"q" => q_decode(text),
         _ => return None,
     };
@@ -1279,8 +1238,6 @@ mod tests {
 
     #[test]
     fn transfer_encodings() {
-        assert_eq!(base64(b"SGVs\r\nbG8="), (b"Hello".to_vec(), false));
-        assert!(base64(b"SGVsbG8=%%%").1);
         assert_eq!(quoted_printable(b"a=3Db=\r\nc=ZZ="), b"a=bc=ZZ");
     }
 

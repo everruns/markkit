@@ -1,5 +1,9 @@
 # Markkit Knowledge Update Log
 
+## 2026-12-31
+
+- [Tool Contract](integrations/tool-contract.md): `content_base64` decoded by the in-crate strict decoder (`base64.rs`, shared with the lenient MIME decoder); `base64` crate dropped.
+
 ## 2026-12-30
 
 - [Format Support](formats/format-support.md): legacy DOC input (`doc` feature, in `all_formats`): own piece-table reader on `cfb` (`doc.rs`) with PAPX/CHPX FKPs and stylesheet; RTF/DOC share `richtext.rs`. [Threat Model](security/threat-model.md) T13 and S18; [Security Model](security/security-model.md) TM-DOC; [Fuzzing](security/fuzzing.md) `doc_bin` target; [Testing](operations/testing.md) lists `doc_integration.rs`.
