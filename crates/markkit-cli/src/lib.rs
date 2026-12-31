@@ -327,6 +327,12 @@ enum Commands {
         #[arg(long)]
         main_content: bool,
 
+        /// HTML tree builder: tree (html5ever, default), streaming (one-pass
+        /// builder, errors on input outside its subset) or auto (streaming
+        /// when possible, same output as tree)
+        #[arg(long, value_name = "MODE", value_parser = ["tree", "streaming", "auto"])]
+        html_renderer: Option<String>,
+
         #[command(flatten)]
         limits: LimitArgs,
     },
@@ -479,6 +485,7 @@ async fn execute<H: CliHost>(cli: Cli, host: &H) -> Result<()> {
             pdf_password,
             base_url,
             main_content,
+            html_renderer,
         } => {
             if ocr && let Some(reason) = host.refuse(HostFeature::Ocr) {
                 anyhow::bail!("{} {reason}", HostFeature::Ocr.flag());
@@ -509,6 +516,9 @@ async fn execute<H: CliHost>(cli: Cli, host: &H) -> Result<()> {
 
             if let Some(order) = pdf_rtl {
                 builder = builder.pdf_rtl(order.parse().map_err(anyhow::Error::msg)?);
+            }
+            if let Some(renderer) = html_renderer {
+                builder = builder.html_renderer(renderer.parse().map_err(anyhow::Error::msg)?);
             }
             if let Some(password) = pdf_password {
                 builder = builder.pdf_password(password);

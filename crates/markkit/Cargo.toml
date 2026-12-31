@@ -74,6 +74,8 @@ thiserror.workspace = true
 # Serialization
 serde.workspace = true
 serde_json.workspace = true
+# Already linked through serde_json; SIMD byte search for the HTML scanner.
+memchr.workspace = true
 schemars = { workspace = true, optional = true }
 
 # HTML (optional)

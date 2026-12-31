@@ -56,6 +56,7 @@ Errors reject (or throw) with the Rust error's `Display` text as the reason.
 | PDF right-to-left source order | `pdf_rtl="auto"` | `pdfRtl` | `pdfRtl` |
 | PDF page selection, per-page output, layout mode | `pdf_pages="1,3-5"`, `split_pages=True`, `pdf_layout_mode="raw"` | `pdfPages`, `splitPages`, `pdfLayoutMode` | same as Node |
 | Slide speaker notes | `include_slide_notes=True` | `includeSlideNotes` | `includeSlideNotes` |
+| HTML tree builder | `html_renderer="auto"` (`extract_html_sync_with_options`) | `htmlRenderer` | `htmlRenderer` |
 | Agent tool | no | no | `MarkkitTool` |
 
 Tests: `crates/markkit-js/__test__/*.test.cjs` (`node --test`, run by `js.yml`

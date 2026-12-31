@@ -30,7 +30,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [html, document, docx_xml, xlsx_xml, xlsb_bin, ods_xml, xls_biff, pdf, markdown, csv, render_ir, eml, notebook, odt_xml, odp_xml, pptx_xml, epub_xhtml, email_body, doclang, rtf, ppt_bin, doc_bin]
+        target: [html, html_renderer, document, docx_xml, xlsx_xml, xlsb_bin, ods_xml, xls_biff, pdf, markdown, csv, render_ir, eml, notebook, odt_xml, odp_xml, pptx_xml, epub_xhtml, email_body, doclang, rtf, ppt_bin, doc_bin]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -62,7 +62,7 @@ jobs:
           mkdir -p "fuzz/corpus/$TARGET"
           seeds=()
           [ -d "fuzz/seeds/$TARGET" ] && seeds+=("fuzz/seeds/$TARGET")
-          [ "$TARGET" = html ] && seeds+=(tests/fixtures/html)
+          case "$TARGET" in html|html_renderer) seeds+=(tests/fixtures/html) ;; esac
           # render_ir drives only markkit's renderer (no unsafe code, no C
           # deps): under ASan its RSS climbs past libFuzzer's 2 GB limit from
           # allocator retention alone (live heap < 100 MB), so it runs

@@ -233,6 +233,58 @@ impl std::str::FromStr for PdfRtl {
     }
 }
 
+/// How HTML is turned into the element tree the converter walks. Every mode
+/// gives the same Markdown for input the streaming builder accepts; `auto`
+/// gives byte-identical output to `tree` for all input.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum HtmlRenderer {
+    /// html5ever, the HTML spec's tree builder (handles every input).
+    #[default]
+    Tree,
+    /// One-pass builder for in-body HTML (no doctype, comments, head,
+    /// scripts, tables, forms or misnested formatting); other input fails
+    /// with [`crate::Error::HtmlParse`] naming the construct.
+    Streaming,
+    /// Streaming when the input is in its subset, html5ever otherwise.
+    Auto,
+}
+
+impl HtmlRenderer {
+    /// The option spelling: `tree`, `streaming`, `auto`.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Tree => "tree",
+            Self::Streaming => "streaming",
+            Self::Auto => "auto",
+        }
+    }
+}
+
+impl std::str::FromStr for HtmlRenderer {
+    type Err = String;
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value {
+            "tree" => Ok(Self::Tree),
+            "streaming" => Ok(Self::Streaming),
+            "auto" => Ok(Self::Auto),
+            _ => Err("HTML renderer must be tree, streaming or auto".into()),
+        }
+    }
+}
+
+impl serde::Serialize for HtmlRenderer {
+    fn serialize<S: serde::Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(self.as_str())
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for HtmlRenderer {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let s = <std::borrow::Cow<'de, str>>::deserialize(d)?;
+        s.parse().map_err(serde::de::Error::custom)
+    }
+}
+
 /// Password for encrypted PDFs. `Debug` never prints it.
 #[derive(Clone, PartialEq, Eq)]
 pub struct PdfPassword(String);
@@ -333,6 +385,8 @@ pub struct MarkkitBuilder {
     /// Readability-style. Include selectors win; falls back to the full body when
     /// nothing scores. Default: false.
     pub main_content: bool,
+    /// HTML tree builder. Default: [`HtmlRenderer::Tree`].
+    pub html_renderer: HtmlRenderer,
     /// Declarative HTML element rules, tried in order before the built-in
     /// mapping (see [`crate::rules`]).
     pub html_rules: Vec<crate::rules::HtmlRule>,
@@ -378,6 +432,7 @@ impl Default for MarkkitBuilder {
             pdf_ocr_recognition_model: None,
             transforms: Default::default(),
             main_content: false,
+            html_renderer: HtmlRenderer::Tree,
             html_rules: Vec::new(),
             parsers: Default::default(),
         }
@@ -428,6 +483,13 @@ impl MarkkitBuilder {
     /// Render speaker notes of PPTX, PPT and ODP slides. Default: false.
     pub fn include_slide_notes(mut self, yes: bool) -> Self {
         self.include_slide_notes = yes;
+        self
+    }
+
+    /// HTML tree builder: `Auto` takes the faster one-pass builder whenever
+    /// the input allows, with identical output (see [`HtmlRenderer`]).
+    pub fn html_renderer(mut self, renderer: HtmlRenderer) -> Self {
+        self.html_renderer = renderer;
         self
     }
 

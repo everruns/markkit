@@ -27,6 +27,19 @@ class Documents(unittest.TestCase):
         open_file = (ENCRYPTED / "rc4-128.pdf").read_bytes()
         self.assertEqual(markkit.extract_document_sync(open_file, file_name="a.pdf")["markdown"].strip(), "Encrypted hello")
 
+    def test_html_renderer(self):
+        page = "<!doctype html><title>T</title><h1>Hi</h1><p>a &amp; b</p>"
+        tree = markkit.extract_html_sync_with_options(page)
+        for mode in ("tree", "auto", "streaming"):
+            self.assertEqual(markkit.extract_html_sync_with_options(page, html_renderer=mode), tree)
+        odd = "<b>1<p>2</b>3"
+        self.assertEqual(markkit.extract_html_sync_with_options(odd, html_renderer="auto"),
+                         markkit.extract_html_sync_with_options(odd))
+        with self.assertRaisesRegex(RuntimeError, "streaming HTML renderer"):
+            markkit.extract_html_sync_with_options(odd, html_renderer="streaming")
+        with self.assertRaisesRegex(ValueError, "tree, streaming or auto"):
+            markkit.extract_html_sync_with_options(odd, html_renderer="fast")
+
     def test_pdf_rtl(self):
         data = (ENCRYPTED.parent / "pdf-rtl/visual-he.pdf").read_bytes()
         self.assertEqual(markkit.extract_document_sync(data, file_name="a.pdf")["markdown"].strip(), "שלום עולם")

@@ -396,6 +396,7 @@ dependencies = [
  "hayro-syntax",
  "html5ever",
  "md-5",
+ "memchr",
  "miniz_oxide 0.9.1",
  "pulldown-cmark",
  "quick-xml",
