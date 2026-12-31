@@ -124,7 +124,6 @@ impl Default for MarkkitBuilder {
                 "header".into(),
                 "script".into(),
                 "style".into(),
-                "noscript".into(),
             ],
             include_hidden_sheets: false,
             include_hidden_content: false,

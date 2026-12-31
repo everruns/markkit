@@ -21,6 +21,13 @@
 //!   block and inline context; invalid selectors fail the parse.
 //! - `<figure>` becomes `Figure` only when it has a non-empty `<figcaption>`;
 //!   otherwise it stays a transparent container as before.
+//! - No JavaScript runs, so html5ever parses with scripting disabled and the page
+//!   is what a no-JS reader gets. `<noscript>` is markup then: one holding at
+//!   least [`NOSCRIPT_MIN_WORDS`] words is content (Discourse serves whole threads
+//!   there); a smaller one (tracking pixel, "enable JavaScript") is dropped.
+//! - Wrappers real pages put around whole articles are transparent in block
+//!   context: `form` (ASP.NET wraps the body), `span` (HubSpot), sectioning
+//!   elements and custom elements (`<app-root>`). Their form controls still go.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -425,6 +432,12 @@ impl<'a> HtmlParser<'a> {
                             out.push(m);
                             continue;
                         }
+                        if name == "noscript" {
+                            if is_substantial_noscript(el) {
+                                self.convert_children(el, exclude, out, depth + 1);
+                            }
+                            continue;
+                        }
                         // Transparent containers: recurse directly into their children
                         if is_transparent_container(name) {
                             self.convert_children(el, exclude, out, depth + 1);
@@ -500,9 +513,10 @@ impl<'a> HtmlParser<'a> {
                 .convert_figure(el, exclude, depth)
                 .or_else(|| self.convert_container(el, exclude, depth)),
 
-            "div" | "section" | "article" | "main" | "span" | "figcaption" => {
-                self.convert_container(el, exclude, depth)
-            }
+            "noscript" if is_substantial_noscript(el) => self.convert_container(el, exclude, depth),
+            "noscript" => None,
+
+            name if is_transparent_container(name) => self.convert_container(el, exclude, depth),
 
             "dl" => self.convert_definition_list(el, exclude, depth),
 
@@ -999,7 +1013,7 @@ impl<'a> HtmlParser<'a> {
                     if !collapsed.is_empty() {
                         nodes.push(Node::Text(collapsed));
                     } else if t.contains(char::is_whitespace) && !nodes.is_empty() {
-                        nodes.push(Node::Text(" ".into()));
+                        push_separator(&mut nodes);
                     }
                 }
                 HtmlNode::Element(_) => {
@@ -1013,11 +1027,31 @@ impl<'a> HtmlParser<'a> {
                                 nodes.extend(self.collect_inline(child_el, exclude, depth + 1));
                             }
                             Some(RuleHit::Node(node)) => nodes.extend(node),
+                            None if is_transparent_container(child_el.value().name()) => {
+                                // A wrapper inside inline content (a card's `<div>`s
+                                // inside its `<a>`) is flattened, never dropped.
+                                let name = child_el.value().name();
+                                let block = name != "span" && !is_custom_element(name);
+                                if block {
+                                    push_separator(&mut nodes);
+                                }
+                                nodes.extend(self.collect_inline(child_el, exclude, depth + 1));
+                                if block {
+                                    push_separator(&mut nodes);
+                                }
+                            }
                             None => {
                                 if let Some(node) =
                                     self.convert_element(child_el, exclude, depth + 1)
                                 {
+                                    let block = node.is_block();
+                                    if block {
+                                        push_separator(&mut nodes);
+                                    }
                                     nodes.push(node);
+                                    if block {
+                                        push_separator(&mut nodes);
+                                    }
                                 }
                             }
                         }
@@ -1025,6 +1059,9 @@ impl<'a> HtmlParser<'a> {
                 }
                 _ => {}
             }
+        }
+        if matches!(nodes.last(), Some(Node::Text(t)) if t == " ") {
+            nodes.pop();
         }
         nodes
     }
@@ -1440,8 +1477,52 @@ fn trim_edge_text(children: &mut Vec<Node>) {
 fn is_transparent_container(tag: &str) -> bool {
     matches!(
         tag,
-        "div" | "section" | "article" | "main" | "figure" | "figcaption"
-    )
+        "div"
+            | "section"
+            | "article"
+            | "main"
+            | "figure"
+            | "figcaption"
+            | "span"
+            | "form"
+            | "fieldset"
+            | "center"
+            | "hgroup"
+            | "search"
+            | "address"
+            | "header"
+            | "footer"
+            | "nav"
+            | "aside"
+    ) || is_custom_element(tag)
+}
+
+/// Space between flattened blocks in inline content, so `<div>a</div><div>b</div>`
+/// inside a link reads "a b", not "ab". Never doubled, never leading.
+fn push_separator(nodes: &mut Vec<Node>) {
+    let ends_with_space = match nodes.last() {
+        None => true,
+        Some(Node::Text(t)) => t.ends_with(char::is_whitespace),
+        Some(_) => false,
+    };
+    if !ends_with_space {
+        nodes.push(Node::Text(" ".into()));
+    }
+}
+
+/// Custom element names (web components, `<app-root>`) always contain a hyphen.
+fn is_custom_element(tag: &str) -> bool {
+    tag.contains('-')
+}
+
+/// Words a `<noscript>` needs to count as content (see the module decisions).
+const NOSCRIPT_MIN_WORDS: usize = 50;
+
+fn is_substantial_noscript(el: ElementRef<'_>) -> bool {
+    flat_text(el, true)
+        .split_whitespace()
+        .nth(NOSCRIPT_MIN_WORDS - 1)
+        .is_some()
 }
 
 #[cfg(test)]

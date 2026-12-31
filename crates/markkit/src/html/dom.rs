@@ -394,11 +394,20 @@ impl Html {
         Self::parse_with_capacity(html, 0)
     }
 
-    /// [`Html::parse_document`] with the node arena pre-sized.
+    /// [`Html::parse_document`] with the node arena pre-sized. Scripting is off:
+    /// no JavaScript runs, so `<noscript>` content is markup, as a no-JS browser
+    /// parses it (with scripting on it would be one raw text node).
     pub(crate) fn parse_with_capacity(html: &str, capacity: usize) -> Self {
         use html5ever::tendril::TendrilSink;
         let sink = Sink(RefCell::new(Tree::with_capacity(capacity)));
-        html5ever::driver::parse_document(sink, Default::default()).one(html)
+        let opts = html5ever::ParseOpts {
+            tree_builder: html5ever::tree_builder::TreeBuilderOpts {
+                scripting_enabled: false,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        html5ever::driver::parse_document(sink, opts).one(html)
     }
 
     /// The `<html>` element (the document's first element child).
