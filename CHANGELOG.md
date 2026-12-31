@@ -56,6 +56,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- `HtmlPage` caches each element's hidden decision in its one-pass index:
+  `ElementView::hidden()` is O(1) instead of re-checking every ancestor's
+  attributes, and the index counts words without decoding every char.
+  Calling `hidden()` on every element plus `text_len()` takes 12 ms instead
+  of 43 ms over the 70 WCXB pages. The hidden-attribute check
+  (`hidden`, `aria-hidden`, inline `style`) no longer allocates, which also
+  speeds up rendering.
 - `html_renderer` `auto`/`streaming`: pages with `<template>` now take the
   one-pass builder instead of falling back to html5ever (61 of 70 WCXB PR
   pages, was 56).

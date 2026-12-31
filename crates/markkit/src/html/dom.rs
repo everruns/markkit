@@ -76,6 +76,62 @@ impl Element {
             .map(|(n, v)| (&*n.local, &**v))
     }
 
+    /// Hidden by its own `hidden`, `aria-hidden` or inline `style`
+    /// (`parser::hidden_by`), in one pass over the attributes with atom
+    /// compares: it runs for every element of every page.
+    pub(crate) fn hidden_by_attrs(&self) -> bool {
+        let (mut hidden, mut aria, mut style) = (None, None, None);
+        for (n, v) in &self.attrs {
+            if n.ns != ns!() {
+                continue;
+            }
+            let slot = match n.local {
+                local_name!("hidden") => &mut hidden,
+                local_name!("aria-hidden") => &mut aria,
+                local_name!("style") => &mut style,
+                _ => continue,
+            };
+            // First occurrence wins, as `attr`.
+            slot.get_or_insert(&**v);
+        }
+        if hidden.is_none() && aria.is_none() && style.is_none() {
+            return false;
+        }
+        super::parser::hidden_by(|name| match name {
+            "hidden" => hidden,
+            "aria-hidden" => aria,
+            "style" => style,
+            _ => None,
+        })
+    }
+
+    /// Local name is one of `nesting::NON_CONTENT` (any namespace), by atom.
+    pub(crate) fn is_non_content(&self) -> bool {
+        matches!(
+            self.name.local,
+            local_name!("script")
+                | local_name!("style")
+                | local_name!("iframe")
+                | local_name!("object")
+                | local_name!("embed")
+                | local_name!("input")
+                | local_name!("button")
+                | local_name!("select")
+                | local_name!("textarea")
+                | local_name!("svg")
+                | local_name!("canvas")
+                | local_name!("video")
+                | local_name!("audio")
+                | local_name!("source")
+                | local_name!("track")
+                | local_name!("map")
+                | local_name!("area")
+                | local_name!("template")
+                | local_name!("noembed")
+                | local_name!("noframes")
+        )
+    }
+
     pub(crate) fn has_class(&self, class: &str) -> bool {
         self.attr("class")
             .is_some_and(|c| c.split_ascii_whitespace().any(|x| x == class))
@@ -627,6 +683,40 @@ mod tests {
             ["html", "head", "title", "body", "p", "b", "p"]
         );
         assert_eq!(html.root_element().value().name(), "html");
+    }
+
+    #[test]
+    fn atom_checks_match_string_checks() {
+        let mut doc = String::new();
+        for name in super::super::nesting::NON_CONTENT {
+            doc.push_str(&format!("<{name} hidden></{name}>"));
+        }
+        doc.push_str(
+            "<div></div><p hidden=until-found></p><span aria-hidden=TRUE></span>\
+             <b style='display:none' style='display:block'></b><i STYLE='opacity:0'></i>\
+             <svg><title>t</title></svg><math></math><noscript></noscript>",
+        );
+        let html = Html::parse_document(&doc);
+        let mut seen = 0;
+        for n in html.tree.root().descendants() {
+            let Some(e) = n.value().as_element() else {
+                continue;
+            };
+            seen += 1;
+            assert_eq!(
+                e.is_non_content(),
+                super::super::nesting::NON_CONTENT.contains(&e.name()),
+                "{}",
+                e.name()
+            );
+            assert_eq!(
+                e.hidden_by_attrs(),
+                super::super::parser::hidden_by(|a| e.attr(a)),
+                "{}",
+                e.name()
+            );
+        }
+        assert!(seen > 25);
     }
 
     #[test]
