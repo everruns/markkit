@@ -361,10 +361,13 @@ process, or smuggling content past a human reviewer.
   and XF indexes by lookup. Malformed cell records are skipped; a truncated part fails that
   sheet with `sheet_error`. Cells stream into the capped grid, so `BrtWsDim` claims never
   allocate. Proptests drive the reader directly, outside `catch_unwind`.
-- PPTX reuses the DOCX stack: every part through `ZipGuard`, depth-capped XML tree, entities
-  never expanded. Each slide reference re-reads its part through the same guard, so a
-  presentation listing one slide thousands of times is bounded by `max_archive_total_size`.
-  Group shapes recurse only as deep as the XML tree (256).
+- PPTX reuses the DOCX stack: every part through `ZipGuard`, depth-capped XML event stream
+  (`xml::Pull`, no tree), entities never expanded. Each slide reference re-reads its part
+  through the same guard, so a presentation listing one slide thousands of times is bounded
+  by `max_archive_total_size`. Group shapes recurse only as deep as the nesting limit (256).
+  A slide's relationships are read when its `p:sld` start tag is reached, so when both the
+  slide and its `.rels` are malformed (or the node limit trips there) the error names the
+  `.rels` part; the outcome (error, limit kind) is unchanged.
 - XLS `SummaryInformation` title parsing is bounds-checked (1 MiB stream cap, checked
   offsets, 1024-property cap); failures yield no title, never an error.
 

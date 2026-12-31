@@ -2,7 +2,11 @@
 //!
 //! Decisions:
 //! - Same approach as DOCX: read the package directly with `zip` + the bounded
-//!   XML tree; every part goes through [`ZipGuard`]. No third-party PPTX crate.
+//!   XML event stream ([`Pull`], no tree); every part goes through [`ZipGuard`].
+//!   No third-party PPTX crate. Handlers take the first child of a name where
+//!   a tree lookup would, and bullets defaulted by the placeholder kind are
+//!   resolved once the whole shape is read, so output matches the tree walk.
+//!   A slide's relationships are read when its `p:sld` start tag is reached.
 //! - Slides follow `p:sldIdLst` order in `presentation.xml` (the order a viewer
 //!   shows), resolved through the presentation's relationships. Each slide is a
 //!   `## Slide N: <title>` section; shapes render in `spTree` document order.
@@ -33,10 +37,10 @@ use crate::extract::{Warning, WarningCode};
 use crate::ir::{Document, Node, Source, TableCell};
 use crate::limits::Budget;
 use crate::ooxml::{
-    Fmt, ListEntry, Relationship, Seg, build_inline, build_list, is_blank, parse_rels, plain_text,
-    rel_target_by_type, resolve_target, split_dir, table_cell,
+    Fmt, ListEntry, Relationship, Seg, build_inline, build_list, core_title, is_blank,
+    parse_rels_stream, plain_text, rel_target_by_type, resolve_target, split_dir, table_cell,
 };
-use crate::xml::{self, Element, XmlError};
+use crate::xml::{Ev, Pull, Tag, XmlError, each_child, find_first, first};
 
 /// Result of parsing a PPTX package.
 pub(crate) struct PptxOutput {
@@ -69,29 +73,39 @@ fn xml_err(part: &str, e: XmlError) -> Error {
     }
 }
 
-/// Bounded XML reader: archive limits, nesting depth, node count and deadline.
+/// Bounded part reader: archive limits, then a [`Pull`] stream with nesting
+/// depth, node count and deadline.
 struct Parts<'z, 'b> {
     zip: ZipGuard<'z>,
     max_depth: usize,
     budget: &'b Budget,
 }
 
-impl Parts<'_, '_> {
-    fn read_xml(&mut self, path: &str) -> Result<Option<Element>, Error> {
-        match self.zip.read(path).map_err(archive_err)? {
-            Some(bytes) => xml::parse(&bytes, self.max_depth, self.budget)
-                .map(Some)
-                .map_err(|e| xml_err(path, e)),
-            None => Ok(None),
+impl<'b> Parts<'_, 'b> {
+    fn read(&mut self, path: &str) -> Result<Option<Vec<u8>>, Error> {
+        self.zip.read(path).map_err(archive_err)
+    }
+
+    fn pull<'a>(&self, bytes: &'a [u8]) -> Pull<'a, 'b> {
+        Pull::new(bytes, self.max_depth, self.budget)
+    }
+
+    /// Stream a part through `f`; a missing part gives `T::default()`.
+    fn with<T: Default>(
+        &mut self,
+        path: &str,
+        f: impl FnOnce(&mut Pull<'_, 'b>) -> Result<T, XmlError>,
+    ) -> Result<T, Error> {
+        match self.read(path)? {
+            Some(bytes) => f(&mut self.pull(&bytes)).map_err(|e| xml_err(path, e)),
+            None => Ok(T::default()),
         }
     }
 
     /// Relationships of `part` (`dir/_rels/file.rels`).
     fn part_rels(&mut self, part: &str) -> Result<HashMap<String, Relationship>, Error> {
         let (dir, file) = split_dir(part);
-        Ok(parse_rels(
-            self.read_xml(&format!("{dir}/_rels/{file}.rels"))?,
-        ))
+        self.with(&format!("{dir}/_rels/{file}.rels"), parse_rels_stream)
     }
 }
 
@@ -109,19 +123,8 @@ fn internal_target(
 
 // ─── Text ───────────────────────────────────────────────────────────
 
-fn attr_on(el: &Element, name: &str) -> bool {
-    matches!(el.attr(name), Some("1" | "true"))
-}
-
-fn run_fmt(rpr: Option<&Element>) -> Fmt {
-    let Some(rpr) = rpr else {
-        return Fmt::default();
-    };
-    Fmt {
-        bold: attr_on(rpr, "b"),
-        italic: attr_on(rpr, "i"),
-        strike: rpr.attr("strike").is_some_and(|s| s != "noStrike"),
-    }
+fn attr_on(t: &Tag<'_>, name: &str) -> bool {
+    matches!(t.attr(name).as_deref(), Some("1" | "true"))
 }
 
 /// Placeholder kind of a shape (`p:nvSpPr/p:nvPr/p:ph`).
@@ -136,27 +139,52 @@ enum Placeholder {
     Other,
 }
 
-fn placeholder(sp: &Element) -> Placeholder {
-    let Some(ph) = sp
-        .child("nvSpPr")
-        .and_then(|n| n.child("nvPr"))
-        .and_then(|n| n.child("ph"))
-    else {
-        return Placeholder::None;
-    };
-    match ph.attr("type") {
-        Some("title" | "ctrTitle") => Placeholder::Title,
-        // A placeholder without a type is the generic content placeholder.
-        None | Some("body" | "obj") => Placeholder::Body,
-        _ => Placeholder::Other,
-    }
+/// Placeholder kind from the `nvSpPr` just started (first `nvPr`, first `ph`).
+fn placeholder(p: &mut Pull<'_, '_>) -> Result<Placeholder, XmlError> {
+    let mut kind = None;
+    each_child(p, |p, nv| {
+        if kind.is_some() || nv.local() != "nvPr" {
+            return p.skip();
+        }
+        let mut found = None;
+        each_child(p, |p, ph| {
+            if found.is_none() && ph.local() == "ph" {
+                found = Some(match ph.attr("type").as_deref() {
+                    Some("title" | "ctrTitle") => Placeholder::Title,
+                    // A placeholder without a type is the generic content placeholder.
+                    None | Some("body" | "obj") => Placeholder::Body,
+                    _ => Placeholder::Other,
+                });
+            }
+            p.skip()
+        })?;
+        kind = Some(found.unwrap_or(Placeholder::None));
+        Ok(())
+    })?;
+    Ok(kind.unwrap_or(Placeholder::None))
+}
+
+/// List-item decision of a paragraph: from its `a:pPr`, or the shape's default
+/// (known only once the whole shape is read).
+#[derive(Clone, Copy)]
+enum Bullet {
+    Default,
+    Explicit(Option<(bool, Option<u64>)>),
 }
 
 struct Para {
     inline: Vec<Node>,
     level: u32,
-    /// `Some(ordered)` when the paragraph renders as a list item.
-    bullet: Option<(bool, Option<u64>)>,
+    bullet: Bullet,
+}
+
+impl Para {
+    fn bullet(&self, default_bullet: bool) -> Option<(bool, Option<u64>)> {
+        match self.bullet {
+            Bullet::Explicit(b) => b,
+            Bullet::Default => default_bullet.then_some((false, None)),
+        }
+    }
 }
 
 struct SlideCtx<'a> {
@@ -174,84 +202,162 @@ fn visible(text: Cow<'_, str>) -> Cow<'_, str> {
 
 const INVISIBLE: [char; 2] = ['\u{200B}', '\u{FEFF}'];
 
+/// `a:pPr`: level and explicit bullet.
+fn para_props(p: &mut Pull<'_, '_>, t: &Tag<'_>) -> Result<(u32, Bullet), XmlError> {
+    let level = t
+        .attr("lvl")
+        .and_then(|l| l.parse().ok())
+        .unwrap_or(0u32)
+        .min(MAX_LEVEL);
+    let (mut none, mut auto, mut chr) = (false, None, false);
+    each_child(p, |p, c| {
+        match c.local() {
+            "buNone" => none = true,
+            "buAutoNum" => first(&mut auto, c.attr("startAt").and_then(|s| s.parse().ok())),
+            "buChar" | "buBlip" => chr = true,
+            _ => {}
+        }
+        p.skip()
+    })?;
+    let bullet = if none {
+        Bullet::Explicit(None)
+    } else if let Some(start) = auto {
+        Bullet::Explicit(Some((true, start)))
+    } else if chr {
+        Bullet::Explicit(Some((false, None)))
+    } else {
+        Bullet::Default
+    };
+    Ok((level, bullet))
+}
+
 impl SlideCtx<'_> {
-    fn link(&self, rpr: Option<&Element>) -> Option<String> {
-        let id = rpr?.child("hlinkClick")?.attr_prefixed("id")?;
-        let rel = self.rels.get(id).filter(|r| r.external)?;
-        Some(rel.target.replace(' ', "%20"))
+    /// `a:r` / `a:fld` just started: a text segment if it has an `a:t`.
+    fn run<'a>(&self, p: &mut Pull<'a, '_>) -> Result<Option<Seg<'a>>, XmlError> {
+        let mut rpr: Option<(Fmt, Option<String>)> = None;
+        let mut text: Option<Cow<'a, str>> = None;
+        each_child(p, |p, c| match c.local() {
+            "rPr" if rpr.is_none() => {
+                let fmt = Fmt {
+                    bold: attr_on(&c, "b"),
+                    italic: attr_on(&c, "i"),
+                    strike: c.attr("strike").is_some_and(|s| s != "noStrike"),
+                };
+                let mut link = None;
+                each_child(p, |p, h| {
+                    if h.local() == "hlinkClick" {
+                        first(&mut link, h.attr_prefixed("id").map(Cow::into_owned));
+                    }
+                    p.skip()
+                })?;
+                rpr = Some((fmt, link.flatten()));
+                Ok(())
+            }
+            "t" if text.is_none() => {
+                text = Some(p.text()?);
+                Ok(())
+            }
+            _ => p.skip(),
+        })?;
+        let Some(text) = text else { return Ok(None) };
+        let (fmt, id) = rpr.unwrap_or_default();
+        let link = id
+            .and_then(|id| self.rels.get(&id).filter(|r| r.external))
+            .map(|rel| Rc::from(rel.target.replace(' ', "%20")));
+        Ok(Some(Seg::Text {
+            text: visible(text),
+            fmt,
+            link,
+        }))
     }
 
-    fn paragraph(&self, p: &Element, default_bullet: bool) -> Para {
+    /// `a:p` just started.
+    fn paragraph(&self, p: &mut Pull<'_, '_>) -> Result<Para, XmlError> {
         let mut segs = Vec::new();
-        for c in p.elements() {
-            match c.name.as_str() {
+        let mut ppr: Option<(u32, Bullet)> = None;
+        each_child(p, |p, c| {
+            match c.local() {
                 "r" | "fld" => {
-                    let rpr = c.child("rPr");
-                    if let Some(t) = c.child("t") {
-                        segs.push(Seg::Text {
-                            text: visible(t.text()),
-                            fmt: run_fmt(rpr),
-                            link: self.link(rpr).map(Rc::from),
-                        });
+                    if let Some(seg) = self.run(p)? {
+                        segs.push(seg);
                     }
                 }
-                "br" => segs.push(Seg::Break { link: None }),
+                "br" => {
+                    p.skip()?;
+                    segs.push(Seg::Break { link: None });
+                }
                 // Equations: `mc:Choice` holds `a14:m` with Office Math; the fallback
                 // is a picture of it.
                 "AlternateContent" => {
-                    let math = c
-                        .child("Choice")
-                        .and_then(|ch| ch.find("oMathPara").or_else(|| ch.find("oMath")));
-                    if let Some(math) = math {
-                        let tex = crate::omml::to_tex(math);
-                        if !tex.is_empty() {
-                            segs.push(Seg::Math { tex, link: None });
+                    let mut seen = false;
+                    each_child(p, |p, ch| {
+                        if seen || ch.local() != "Choice" {
+                            return p.skip();
                         }
-                    }
+                        seen = true;
+                        let choice = p.subtree(&ch)?;
+                        let math = choice.find("oMathPara").or_else(|| choice.find("oMath"));
+                        if let Some(math) = math {
+                            let tex = crate::omml::to_tex(math);
+                            if !tex.is_empty() {
+                                segs.push(Seg::Math { tex, link: None });
+                            }
+                        }
+                        Ok(())
+                    })?;
                 }
-                _ => {}
+                "pPr" if ppr.is_none() => ppr = Some(para_props(p, &c)?),
+                _ => p.skip()?,
             }
-        }
-        let ppr = p.child("pPr");
-        let level = ppr
-            .and_then(|p| p.attr("lvl"))
-            .and_then(|l| l.parse().ok())
-            .unwrap_or(0u32)
-            .min(MAX_LEVEL);
-        let bullet = match ppr {
-            Some(p) if p.child("buNone").is_some() => None,
-            Some(p) if p.child("buAutoNum").is_some() => {
-                let start = p
-                    .child("buAutoNum")
-                    .and_then(|b| b.attr("startAt"))
-                    .and_then(|s| s.parse().ok());
-                Some((true, start))
-            }
-            Some(p) if p.child("buChar").is_some() || p.child("buBlip").is_some() => {
-                Some((false, None))
-            }
-            _ if default_bullet => Some((false, None)),
-            _ => None,
-        };
-        Para {
+            Ok(())
+        })?;
+        let (level, bullet) = ppr.unwrap_or((0, Bullet::Default));
+        Ok(Para {
             inline: build_inline(segs),
             level,
             bullet,
-        }
+        })
     }
 
-    /// Paragraphs of a `txBody`, blank ones dropped.
-    fn paragraphs(&self, body: &Element, default_bullet: bool) -> Vec<Para> {
-        body.elements()
-            .filter(|e| e.name == "p")
-            .map(|p| self.paragraph(p, default_bullet))
-            .filter(|p| !is_blank(&p.inline))
-            .collect()
+    /// Paragraphs of the `txBody` just started, blank ones dropped.
+    fn paragraphs(&self, p: &mut Pull<'_, '_>) -> Result<Vec<Para>, XmlError> {
+        let mut out = Vec::new();
+        each_child(p, |p, c| {
+            if c.local() != "p" {
+                return p.skip();
+            }
+            let para = self.paragraph(p)?;
+            if !is_blank(&para.inline) {
+                out.push(para);
+            }
+            Ok(())
+        })?;
+        Ok(out)
+    }
+
+    /// The `sp` just started: placeholder kind and its first `txBody`.
+    fn shape_parts(
+        &self,
+        p: &mut Pull<'_, '_>,
+    ) -> Result<(Placeholder, Option<Vec<Para>>), XmlError> {
+        let (mut kind, mut body) = (None, None);
+        each_child(p, |p, c| match c.local() {
+            "nvSpPr" if kind.is_none() => {
+                kind = Some(placeholder(p)?);
+                Ok(())
+            }
+            "txBody" if body.is_none() => {
+                body = Some(self.paragraphs(p)?);
+                Ok(())
+            }
+            _ => p.skip(),
+        })?;
+        Ok((kind.unwrap_or(Placeholder::None), body))
     }
 }
 
 /// Turn paragraphs into blocks: runs of bulleted paragraphs become lists.
-fn paras_to_blocks(paras: Vec<Para>, out: &mut Vec<Node>) {
+fn paras_to_blocks(paras: Vec<Para>, default_bullet: bool, out: &mut Vec<Node>) {
     let mut list: Vec<ListEntry> = Vec::new();
     let flush = |list: &mut Vec<ListEntry>, out: &mut Vec<Node>| {
         if list.is_empty() {
@@ -265,7 +371,7 @@ fn paras_to_blocks(paras: Vec<Para>, out: &mut Vec<Node>) {
         }
     };
     for p in paras {
-        match p.bullet {
+        match p.bullet(default_bullet) {
             Some((ordered, start)) => list.push(ListEntry {
                 level: p.level,
                 ordered,
@@ -292,40 +398,42 @@ struct Slide {
 }
 
 impl SlideCtx<'_> {
-    /// Walk a shape tree (`p:spTree` / `p:grpSp`) in document order.
-    fn shapes(&self, tree: &Element, slide: &mut Slide) {
-        for shape in tree.elements() {
-            match shape.name.as_str() {
-                "sp" => self.shape(shape, slide),
-                "grpSp" => self.shapes(shape, slide),
-                "graphicFrame" => {
-                    if let Some(t) = shape.find("tbl").and_then(|t| self.table(t)) {
+    /// Walk the shape tree just started (`p:spTree` / `p:grpSp`) in document order.
+    fn shapes(&self, p: &mut Pull<'_, '_>, slide: &mut Slide) -> Result<(), XmlError> {
+        each_child(p, |p, shape| match shape.local() {
+            "sp" => self.shape(p, slide),
+            "grpSp" => self.shapes(p, slide),
+            "graphicFrame" => {
+                find_first(p, "tbl", &mut |p, _| {
+                    if let Some(t) = self.table(p)? {
                         slide.tables += 1;
                         slide.blocks.push(t);
                     }
-                }
-                // Alternate content: render the first choice / fallback that has shapes.
-                "AlternateContent" => {
-                    if let Some(branch) = shape
-                        .elements()
-                        .find(|e| e.name == "Choice" || e.name == "Fallback")
-                    {
-                        self.shapes(branch, slide);
-                    }
-                }
-                _ => {}
+                    Ok(())
+                })?;
+                Ok(())
             }
-        }
+            // Alternate content: render the first choice / fallback that has shapes.
+            "AlternateContent" => {
+                let mut seen = false;
+                each_child(p, |p, branch| {
+                    if !seen && matches!(branch.local(), "Choice" | "Fallback") {
+                        seen = true;
+                        self.shapes(p, slide)
+                    } else {
+                        p.skip()
+                    }
+                })
+            }
+            _ => p.skip(),
+        })
     }
 
-    fn shape(&self, sp: &Element, slide: &mut Slide) {
-        let Some(body) = sp.child("txBody") else {
-            return;
-        };
-        let kind = placeholder(sp);
-        let paras = self.paragraphs(body, kind == Placeholder::Body);
+    fn shape(&self, p: &mut Pull<'_, '_>, slide: &mut Slide) -> Result<(), XmlError> {
+        let (kind, body) = self.shape_parts(p)?;
+        let Some(paras) = body else { return Ok(()) };
         if paras.is_empty() {
-            return;
+            return Ok(());
         }
         if kind == Placeholder::Title && slide.title.is_none() {
             // Multi-paragraph titles join with spaces.
@@ -340,36 +448,35 @@ impl SlideCtx<'_> {
                 }));
             }
             slide.title = Some(title);
-            return;
+            return Ok(());
         }
         let paras = if kind == Placeholder::Title {
             paras
                 .into_iter()
-                .map(|p| Para { bullet: None, ..p })
+                .map(|p| Para {
+                    bullet: Bullet::Explicit(None),
+                    ..p
+                })
                 .collect()
         } else {
             paras
         };
-        paras_to_blocks(paras, &mut slide.blocks);
+        paras_to_blocks(paras, kind == Placeholder::Body, &mut slide.blocks);
+        Ok(())
     }
 
-    fn table(&self, tbl: &Element) -> Option<Node> {
+    /// The `a:tbl` just started.
+    fn table(&self, p: &mut Pull<'_, '_>) -> Result<Option<Node>, XmlError> {
         let mut rows: Vec<Vec<TableCell>> = Vec::new();
-        for tr in tbl.elements().filter(|e| e.name == "tr") {
+        each_child(p, |p, tr| {
+            if tr.local() != "tr" {
+                return p.skip();
+            }
             let mut row = Vec::new();
-            for tc in tr.elements().filter(|e| e.name == "tc") {
+            each_child(p, |p, tc| {
                 // Continuation cells of a merge are covered by the anchor's span.
-                if attr_on(tc, "hMerge") || attr_on(tc, "vMerge") {
-                    continue;
-                }
-                let mut content: Vec<Node> = Vec::new();
-                if let Some(body) = tc.child("txBody") {
-                    for p in self.paragraphs(body, false) {
-                        if !content.is_empty() {
-                            content.push(Node::Text(" ".into()));
-                        }
-                        content.extend(p.inline);
-                    }
+                if tc.local() != "tc" || attr_on(&tc, "hMerge") || attr_on(&tc, "vMerge") {
+                    return p.skip();
                 }
                 let span = |name: &str| {
                     tc.attr(name)
@@ -377,42 +484,63 @@ impl SlideCtx<'_> {
                         .unwrap_or(1)
                         .clamp(1, MAX_SPAN)
                 };
-                row.push(
-                    TableCell::new(table_cell(content))
-                        .with_span(span("gridSpan"), span("rowSpan")),
-                );
-            }
+                let (grid, rows) = (span("gridSpan"), span("rowSpan"));
+                let mut content: Vec<Node> = Vec::new();
+                let mut seen = false;
+                each_child(p, |p, c| {
+                    if seen || c.local() != "txBody" {
+                        return p.skip();
+                    }
+                    seen = true;
+                    for para in self.paragraphs(p)? {
+                        if !content.is_empty() {
+                            content.push(Node::Text(" ".into()));
+                        }
+                        content.extend(para.inline);
+                    }
+                    Ok(())
+                })?;
+                row.push(TableCell::new(table_cell(content)).with_span(grid, rows));
+                Ok(())
+            })?;
             rows.push(row);
-        }
+            Ok(())
+        })?;
         if rows.is_empty() || rows.iter().all(|r| r.iter().all(|c| is_blank(&c.children))) {
-            return None;
+            return Ok(None);
         }
         let headers = rows.remove(0);
-        Some(Node::Table {
+        Ok(Some(Node::Table {
             alignments: Vec::new(),
             headers,
             rows,
             source: None,
-        })
+        }))
     }
 }
 
-/// Speaker notes: paragraphs of the notes slide's body placeholder.
-fn notes_blocks(notes: &Element, rels: &HashMap<String, Relationship>) -> Vec<Node> {
+/// Speaker notes: paragraphs of the body placeholder(s) of a notes slide part.
+fn notes_blocks(
+    p: &mut Pull<'_, '_>,
+    rels: &HashMap<String, Relationship>,
+) -> Result<Vec<Node>, XmlError> {
     let ctx = SlideCtx { rels };
     let mut out = Vec::new();
-    let Some(tree) = notes.find("spTree") else {
-        return out;
-    };
-    for sp in tree.elements().filter(|e| e.name == "sp") {
-        if placeholder(sp) != Placeholder::Body {
-            continue;
-        }
-        if let Some(body) = sp.child("txBody") {
-            paras_to_blocks(ctx.paragraphs(body, false), &mut out);
-        }
-    }
-    out
+    find_first(p, "spTree", &mut |p, _| {
+        each_child(p, |p, sp| {
+            if sp.local() != "sp" {
+                return p.skip();
+            }
+            let (kind, body) = ctx.shape_parts(p)?;
+            if kind == Placeholder::Body
+                && let Some(paras) = body
+            {
+                paras_to_blocks(paras, false, &mut out);
+            }
+            Ok(())
+        })
+    })?;
+    Ok(out)
 }
 
 fn slide_heading(n: usize, title: Option<Vec<Node>>) -> Node {
@@ -422,6 +550,12 @@ fn slide_heading(n: usize, title: Option<Vec<Node>>) -> Node {
         children.extend(title);
     }
     Node::heading(2, children)
+}
+
+/// Read the rest of a part (limits and well-formedness still apply).
+fn drain(p: &mut Pull<'_, '_>) -> Result<(), XmlError> {
+    while !matches!(p.next()?, Ev::Eof) {}
+    Ok(())
 }
 
 // ─── Entry point ────────────────────────────────────────────────────
@@ -437,7 +571,7 @@ pub(crate) fn parse(
         budget,
     };
 
-    let root_rels = parse_rels(zip.read_xml("_rels/.rels")?);
+    let root_rels = zip.with("_rels/.rels", parse_rels_stream)?;
     let main_path = rel_target_by_type(&root_rels, "/officeDocument")
         .map(|t| resolve_target("", t))
         .unwrap_or_else(|| "ppt/presentation.xml".to_string());
@@ -446,29 +580,45 @@ pub(crate) fn parse(
         .unwrap_or_else(|| "docProps/core.xml".to_string());
 
     let main = zip
-        .read_xml(&main_path)?
+        .read(&main_path)?
         .ok_or_else(|| Error::PptxExtract("missing presentation part".into()))?;
-    let presentation = main
-        .child("presentation")
-        .ok_or_else(|| Error::PptxExtract("main part is not a p:presentation".into()))?;
+    // Slide relationship ids from the first `presentation`'s first `sldIdLst`.
+    let mut slide_ids: Option<Vec<String>> = None;
+    each_child(&mut zip.pull(&main), |p, t| {
+        if slide_ids.is_some() || t.local() != "presentation" {
+            return p.skip();
+        }
+        let mut ids = None;
+        each_child(p, |p, l| {
+            if ids.is_some() || l.local() != "sldIdLst" {
+                return p.skip();
+            }
+            let mut list = Vec::new();
+            each_child(p, |p, e| {
+                if e.local() == "sldId"
+                    && let Some(id) = e.attr_prefixed("id")
+                {
+                    list.push(id.into_owned());
+                }
+                p.skip()
+            })?;
+            ids = Some(list);
+            Ok(())
+        })?;
+        slide_ids = Some(ids.unwrap_or_default());
+        Ok(())
+    })
+    .map_err(|e| xml_err(&main_path, e))?;
+    let slide_ids =
+        slide_ids.ok_or_else(|| Error::PptxExtract("main part is not a p:presentation".into()))?;
     let (dir, _) = split_dir(&main_path);
     let rels = zip.part_rels(&main_path)?;
-
-    let slide_ids: Vec<&str> = presentation
-        .child("sldIdLst")
-        .map(|l| {
-            l.elements()
-                .filter(|e| e.name == "sldId")
-                .filter_map(|e| e.attr_prefixed("id"))
-                .collect()
-        })
-        .unwrap_or_default();
 
     let mut warnings = Vec::new();
     let mut nodes = Vec::new();
     let (mut slides, mut tables) = (0usize, 0usize);
     let mut first_title = None;
-    for (i, rid) in slide_ids.into_iter().enumerate() {
+    for (i, rid) in slide_ids.iter().enumerate() {
         let n = i + 1;
         budget.check_time()?;
         let Some(path) = internal_target(&rels, rid, "/slide", dir) else {
@@ -478,21 +628,36 @@ pub(crate) fn parse(
             ));
             continue;
         };
-        let Some(xml) = zip.read_xml(&path)? else {
+        let Some(xml) = zip.read(&path)? else {
             warnings.push(Warning::new(
                 WarningCode::SlideError,
                 format!("slide {n}: missing part {path}"),
             ));
             continue;
         };
-        let Some(sld) = xml.child("sld") else {
+        let err = |e| xml_err(&path, e);
+        let mut p = zip.pull(&xml);
+        // Stream up to the first top-level `p:sld`.
+        let sld = loop {
+            match p.next().map_err(err)? {
+                Ev::Start(t) if t.local() == "sld" => break Some(t),
+                Ev::Start(_) => p.skip().map_err(err)?,
+                Ev::Eof => break None,
+                _ => {}
+            }
+        };
+        let Some(sld) = sld else {
             warnings.push(Warning::new(
                 WarningCode::SlideError,
                 format!("slide {n}: not a p:sld"),
             ));
             continue;
         };
-        if matches!(sld.attr("show"), Some("0" | "false")) && !config.include_hidden_content {
+        if matches!(sld.attr("show").as_deref(), Some("0" | "false"))
+            && !config.include_hidden_content
+        {
+            // Read through, so a malformed hidden slide still fails as before.
+            drain(&mut p).map_err(err)?;
             warnings.push(Warning::new(
                 WarningCode::HiddenSlideSkipped,
                 format!("slide {n} is hidden"),
@@ -502,20 +667,32 @@ pub(crate) fn parse(
         let slide_rels = zip.part_rels(&path)?;
         let ctx = SlideCtx { rels: &slide_rels };
         let mut slide = Slide::default();
-        if let Some(tree) = sld.child("cSld").and_then(|c| c.child("spTree")) {
-            ctx.shapes(tree, &mut slide);
-        }
+        let mut seen = false;
+        each_child(&mut p, |p, c| {
+            if seen || c.local() != "cSld" {
+                return p.skip();
+            }
+            seen = true;
+            let mut tree = false;
+            each_child(p, |p, t| {
+                if tree || t.local() != "spTree" {
+                    return p.skip();
+                }
+                tree = true;
+                ctx.shapes(p, &mut slide)
+            })
+        })
+        .and_then(|()| drain(&mut p))
+        .map_err(err)?;
         let notes_path = slide_rels
             .iter()
             .filter(|(_, r)| !r.external && r.rel_type.ends_with("/notesSlide"))
             .map(|(_, r)| resolve_target(split_dir(&path).0, &r.target))
             .min();
         let notes = match notes_path.filter(|_| config.include_slide_notes) {
-            Some(p) => {
-                let notes_rels = zip.part_rels(&p)?;
-                zip.read_xml(&p)?
-                    .map(|x| notes_blocks(&x, &notes_rels))
-                    .unwrap_or_default()
+            Some(np) => {
+                let notes_rels = zip.part_rels(&np)?;
+                zip.with(&np, |p| notes_blocks(p, &notes_rels))?
             }
             None => Vec::new(),
         };
@@ -545,10 +722,7 @@ pub(crate) fn parse(
         }
     }
 
-    let core_title = zip
-        .read_xml(&core_path)?
-        .and_then(|c| c.find("title").map(|t| t.text().trim().to_string()))
-        .filter(|t| !t.is_empty());
+    let core_title = zip.with(&core_path, core_title)?.filter(|t| !t.is_empty());
 
     Ok(PptxOutput {
         doc: Document::new(nodes),

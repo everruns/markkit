@@ -717,6 +717,42 @@ fn docx_streaming_recursion_fits_small_stack_at_max_depth() {
     }
 }
 
+#[cfg(feature = "pptx")]
+#[test]
+fn pptx_streaming_recursion_fits_small_stack_at_max_depth() {
+    // Group shapes and alternate-content branches recurse in the streaming
+    // walker; at the hard depth cap they must fit a 1 MiB (Wasm default) stack.
+    let n = 500;
+    for (open, close, per) in [
+        ("<p:grpSp>", "</p:grpSp>", 1),
+        (
+            "<mc:AlternateContent><mc:Choice>",
+            "</mc:Choice></mc:AlternateContent>",
+            2,
+        ),
+    ] {
+        let k = n / per;
+        let deep = format!(
+            "{}{}{}",
+            open.repeat(k),
+            p_shape(None, &a_para("deep")),
+            close.repeat(k)
+        );
+        let bytes = pptx(&[PSlide::new(deep)]);
+        let md = std::thread::Builder::new()
+            .stack_size(1 << 20)
+            .spawn(move || {
+                let m = Markkit::builder().max_nesting_depth(512).build();
+                run(&m, &bytes, PPTX_CT).map(|e| e.markdown)
+            })
+            .unwrap()
+            .join()
+            .expect("no stack overflow")
+            .unwrap();
+        assert!(md.contains("deep"), "{md}");
+    }
+}
+
 #[cfg(feature = "docx")]
 #[test]
 fn docx_encrypted_or_non_zip_is_error() {

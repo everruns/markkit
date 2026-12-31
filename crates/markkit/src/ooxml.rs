@@ -11,7 +11,6 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::ir::{ListItem, Node};
-use crate::xml::Element;
 
 /// Resolve a relationship target relative to the directory of the source part.
 pub(crate) fn resolve_target(base_dir: &str, target: &str) -> String {
@@ -44,33 +43,8 @@ pub(crate) struct Relationship {
     pub external: bool,
 }
 
-#[cfg_attr(not(feature = "pptx"), allow(dead_code))]
-pub(crate) fn parse_rels(root: Option<Element>) -> HashMap<String, Relationship> {
-    let mut map = HashMap::new();
-    let Some(root) = root else { return map };
-    let Some(rels) = root.child("Relationships") else {
-        return map;
-    };
-    for r in rels.elements().filter(|e| e.name == "Relationship") {
-        if let (Some(id), Some(target)) = (r.attr("Id"), r.attr("Target")) {
-            map.insert(
-                id.to_string(),
-                Relationship {
-                    rel_type: r.attr("Type").unwrap_or_default().to_string(),
-                    target: target.to_string(),
-                    external: r
-                        .attr("TargetMode")
-                        .is_some_and(|m| m.eq_ignore_ascii_case("External")),
-                },
-            );
-        }
-    }
-    map
-}
-
-/// [`parse_rels`] over a [`Pull`] stream: first top-level `Relationships`,
-/// its `Relationship` children; later duplicates of an id win.
-#[cfg_attr(not(feature = "docx"), allow(dead_code))]
+/// Package relationships from a [`crate::xml::Pull`] stream: first top-level
+/// `Relationships`, its `Relationship` children; later duplicates of an id win.
 pub(crate) fn parse_rels_stream(
     p: &mut crate::xml::Pull<'_, '_>,
 ) -> Result<HashMap<String, Relationship>, crate::xml::XmlError> {
@@ -110,6 +84,18 @@ pub(crate) fn parse_rels_stream(
             _ => {}
         }
     }
+}
+
+/// Core properties title: text of the first `title` element anywhere, trimmed.
+pub(crate) fn core_title(
+    p: &mut crate::xml::Pull<'_, '_>,
+) -> Result<Option<String>, crate::xml::XmlError> {
+    let mut title = None;
+    crate::xml::find_first(p, "title", &mut |p, _| {
+        title = Some(p.text()?.trim().to_string());
+        Ok(())
+    })?;
+    Ok(title)
 }
 
 pub(crate) fn rel_target_by_type<'a>(

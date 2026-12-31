@@ -35,10 +35,10 @@ use crate::error::Error;
 use crate::ir::{Document, Node, Source, TableCell};
 use crate::limits::{Budget, LimitExceeded};
 use crate::ooxml::{
-    Fmt, ListEntry, Relationship, Seg, build_inline, build_list, is_blank, parse_rels_stream,
-    plain_text, rel_target_by_type, resolve_target, split_dir, table_cell,
+    Fmt, ListEntry, Relationship, Seg, build_inline, build_list, core_title, is_blank,
+    parse_rels_stream, plain_text, rel_target_by_type, resolve_target, split_dir, table_cell,
 };
-use crate::xml::{Element, Ev, Pull, Tag, XmlError};
+use crate::xml::{Element, Pull, Tag, XmlError, each_child, first};
 
 /// Result of parsing a DOCX package.
 pub(crate) struct DocxOutput {
@@ -97,21 +97,6 @@ impl<'b> Parts<'_, 'b> {
     }
 }
 
-/// Visit each child element of the element just started, until its end. `f`
-/// must consume the child it is given (read it through, or [`Pull::skip`]).
-fn each_child<'a>(
-    p: &mut Pull<'a, '_>,
-    mut f: impl FnMut(&mut Pull<'a, '_>, Tag<'a>) -> Result<(), XmlError>,
-) -> Result<(), XmlError> {
-    loop {
-        match p.next()? {
-            Ev::Start(t) => f(p, t)?,
-            Ev::End | Ev::Eof => return Ok(()),
-            Ev::Text(_) => {}
-        }
-    }
-}
-
 /// `val` attribute of a property element, consuming it.
 fn val(p: &mut Pull<'_, '_>, t: &Tag<'_>) -> Result<Option<String>, XmlError> {
     let v = t.attr("val").map(Cow::into_owned);
@@ -128,13 +113,6 @@ fn first_val(
     let v = val(p, t)?;
     first(slot, v);
     Ok(())
-}
-
-/// Keep the first occurrence only (tree lookups took the first child of a name).
-fn first<T>(slot: &mut Option<T>, v: T) {
-    if slot.is_none() {
-        *slot = Some(v);
-    }
 }
 
 // ─── Styles ─────────────────────────────────────────────────────────
@@ -881,36 +859,6 @@ impl Ctx<'_> {
             rows,
             source: None,
         }))
-    }
-}
-
-/// Text of the first `title` element anywhere (core properties `dc:title`).
-fn core_title(p: &mut Pull<'_, '_>) -> Result<Option<String>, XmlError> {
-    let mut title = None;
-    find_first(p, "title", &mut |p| {
-        title = Some(p.text()?.trim().to_string());
-        Ok(())
-    })?;
-    Ok(title)
-}
-
-/// Depth-first (document order) search for the first element named `name`;
-/// `f` consumes it, the rest of the part is skipped.
-fn find_first(
-    p: &mut Pull<'_, '_>,
-    name: &str,
-    f: &mut dyn FnMut(&mut Pull<'_, '_>) -> Result<(), XmlError>,
-) -> Result<(), XmlError> {
-    let mut found = false;
-    loop {
-        match p.next()? {
-            Ev::Start(t) if !found && t.local() == name => {
-                found = true;
-                f(p)?;
-            }
-            Ev::Eof => return Ok(()),
-            _ => {}
-        }
     }
 }
 
