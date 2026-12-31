@@ -28,8 +28,9 @@ use std::sync::OnceLock;
 
 use super::dom::{Edge, ElementRef, Html, Node as HtmlNode, NodeId, NodeRef};
 use super::metadata::PageInfo;
-use super::nesting::NON_CONTENT;
-use super::parser::{HtmlParser, hidden_by};
+use html5ever::local_name;
+
+use super::parser::HtmlParser;
 use super::select::Selector;
 use crate::config::MarkkitBuilder;
 use crate::error::Error;
@@ -42,9 +43,22 @@ pub struct HtmlPage {
     dom: Html,
     info: PageInfo,
     config: MarkkitBuilder,
-    /// Rendered words under each node, built on first use.
-    words: OnceLock<Vec<u32>>,
+    /// Per-node words and hidden flags, built in one pass on first use.
+    index: OnceLock<Index>,
 }
+
+/// Per-node facts computed once per page, indexed by `NodeId::index()`.
+/// Hidden decisions are cached here so `hidden()`, `text_len()` and
+/// `html()` never re-parse `style`/`hidden` attributes per call.
+struct Index {
+    words: Vec<u32>,
+    flags: Vec<u8>,
+}
+
+/// Hidden on its own.
+const SELF_HIDDEN: u8 = 1;
+/// Hidden on its own or inside a hidden element (or template contents).
+const HIDDEN: u8 = 2;
 
 impl std::fmt::Debug for HtmlPage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -135,9 +149,7 @@ impl<'a> ElementView<'a> {
     /// (`script`, `style`, `svg`, `template`, form controls, ...), `head`,
     /// or inside one of those.
     pub fn hidden(&self) -> bool {
-        std::iter::once(*self)
-            .chain(self.ancestors())
-            .any(|e| self.page.self_hidden(e.el))
+        self.page.flags(self.el.id()) & HIDDEN != 0
     }
 
     /// Whether `selector` matches this element.
@@ -148,7 +160,7 @@ impl<'a> ElementView<'a> {
     /// Words of rendered (not hidden) text under this element. The counts for
     /// the whole page are built in one pass on first use, then cached.
     pub fn text_len(&self) -> usize {
-        self.page.words()[self.el.id().index()] as usize
+        self.page.index().words[self.el.id().index()] as usize
     }
 }
 
@@ -268,7 +280,7 @@ impl HtmlPage {
             dom,
             info,
             config: config.clone(),
-            words: OnceLock::new(),
+            index: OnceLock::new(),
         })
     }
 
@@ -414,7 +426,8 @@ impl HtmlPage {
                 HtmlNode::Element(e) => {
                     let el = ElementRef::wrap(n).expect("element");
                     if n != *root
-                        && (self.self_hidden(el) || exclude.iter().any(|s| s.matches(&el)))
+                        && (self.flags(n.id()) & SELF_HIDDEN != 0
+                            || exclude.iter().any(|s| s.matches(&el)))
                     {
                         continue;
                     }
@@ -514,29 +527,40 @@ impl HtmlPage {
     /// Hidden on its own (not counting ancestors).
     fn self_hidden(&self, el: ElementRef<'_>) -> bool {
         let e = el.value();
-        let name = e.name();
-        NON_CONTENT.contains(&name)
-            || name == "head"
-            || (!self.config.include_hidden_content && hidden_by(|a| e.attr(a)))
+        e.is_non_content()
+            || e.name.local == local_name!("head")
+            || (!self.config.include_hidden_content && e.hidden_by_attrs())
     }
 
-    fn words(&self) -> &[u32] {
-        self.words.get_or_init(|| {
+    fn flags(&self, id: NodeId) -> u8 {
+        self.index().flags[id.index()]
+    }
+
+    fn index(&self) -> &Index {
+        self.index.get_or_init(|| {
             let tree = &self.dom.tree;
             let mut words = vec![0u32; tree.len()];
-            // Sum on close edges of one traversal: linear in the page.
+            let mut flags = vec![0u8; tree.len()];
+            // One traversal, linear in the page: each element's own hidden
+            // check runs once; words are summed on close edges.
             let mut hidden = 0usize;
             for edge in tree.root().traverse() {
                 match edge {
                     Edge::Open(n) => {
+                        let i = n.id().index();
+                        let own = matches!(n.value(), HtmlNode::Fragment)
+                            || ElementRef::wrap(n).is_some_and(|e| self.self_hidden(e));
+                        if own {
+                            flags[i] |= SELF_HIDDEN;
+                        }
                         if hidden > 0 {
                             hidden += 1;
-                        } else if matches!(n.value(), HtmlNode::Fragment)
-                            || ElementRef::wrap(n).is_some_and(|e| self.self_hidden(e))
-                        {
+                            flags[i] |= HIDDEN;
+                        } else if own {
                             hidden = 1;
+                            flags[i] |= HIDDEN;
                         } else if let HtmlNode::Text(t) = n.value() {
-                            words[n.id().index()] = t.split_whitespace().count() as u32;
+                            words[i] = count_words(t);
                         }
                     }
                     Edge::Close(n) => {
@@ -552,9 +576,41 @@ impl HtmlPage {
                     }
                 }
             }
-            words
+            Index { words, flags }
         })
     }
+}
+
+/// `s.split_whitespace().count()` without decoding every char: the word
+/// index counts every visible text run of the page. Only lead bytes `C2`,
+/// `E1`, `E2`, `E3` can start a non-ASCII White_Space char; any other byte
+/// >= 0x80 (lead or continuation) is part of a non-space char.
+fn count_words(s: &str) -> u32 {
+    // ASCII White_Space: \t \n \x0b \x0c \r and space.
+    const SPACE: u64 = (1 << b' ') | (0b11111 << b'\t');
+    let bytes = s.as_bytes();
+    let mut count = 0u32;
+    let mut prev_space = true;
+    let mut i = 0;
+    while i < bytes.len() {
+        let b = bytes[i];
+        let space = if b < 0x80 {
+            i += 1;
+            b < 64 && (SPACE >> b) & 1 == 1
+        } else if matches!(b, 0xC2 | 0xE1 | 0xE2 | 0xE3) {
+            let c = s[i..].chars().next().expect("lead byte starts a char");
+            i += c.len_utf8();
+            c.is_whitespace()
+        } else {
+            i += 1;
+            false
+        };
+        if prev_space && !space {
+            count = count.saturating_add(1);
+        }
+        prev_space = space;
+    }
+    count
 }
 
 fn escape_text(s: &str, out: &mut String) {
@@ -601,4 +657,30 @@ fn safe_attr(name: &str, value: &str) -> bool {
     !(scheme.starts_with("javascript:")
         || scheme.starts_with("vbscript:")
         || scheme.starts_with("data:"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::count_words;
+
+    #[test]
+    fn count_words_matches_split_whitespace() {
+        for s in [
+            "",
+            " ",
+            "a",
+            " a  b\tc\nd ",
+            "\x0bx\x0cy\rz",
+            "x\u{a0}y\u{2003}z\u{3000}",
+            "\u{1c}\u{85}word\u{200b}joined",
+            "héllo wörld 日本語 テキスト",
+            "\u{feff}bom",
+        ] {
+            assert_eq!(
+                count_words(s) as usize,
+                s.split_whitespace().count(),
+                "{s:?}"
+            );
+        }
+    }
 }

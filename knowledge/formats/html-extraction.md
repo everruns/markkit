@@ -83,7 +83,8 @@ themselves (Fetchkit; design agreed 2026-12-31). Module `html/page.rs`.
 - `ElementView`: `name`, `attr(s)`, `key` (`NodeKey`), `parent`,
   `ancestors`, `depth`, `hidden()` (non-content, `head`, hidden by
   attribute/style, or inside one), `matches(&CssSelector)`, `text_len()`
-  (rendered words; one pass on first use, cached).
+  (rendered words). Both read one per-page index (words + hidden flags)
+  built in a single pass on first use; `hidden()` is O(1).
 - `markdown`/`text`/`html(node, &RenderOptions, &mut dyn HtmlFilter)`:
   render a node (`None`: body). The filter returns `Keep`, `Skip`, `Unwrap`
   or `As(ElementAction)` where element rules act, after excludes and the

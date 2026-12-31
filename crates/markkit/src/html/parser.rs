@@ -59,7 +59,7 @@ const NESTING_SLACK: usize = 8;
 /// itself count (`hidden`, `aria-hidden="true"`, inline `style`); stylesheet and
 /// class-based hiding (`.sr-only`, off-screen positioning) is not detected.
 fn is_hidden(el: &super::dom::Element) -> bool {
-    hidden_by(|name| el.attr(name))
+    el.hidden_by_attrs()
 }
 
 /// [`is_hidden`] over any attribute lookup (also used by the nesting pre-scan,
@@ -78,17 +78,28 @@ pub(crate) fn hidden_by<'v>(attr: impl Fn(&str) -> Option<&'v str>) -> bool {
         let Some((prop, value)) = decl.split_once(':') else {
             return false;
         };
-        let prop = prop.trim().to_ascii_lowercase();
-        let value = value.to_ascii_lowercase();
-        let value = value.trim().trim_end_matches("!important").trim();
-        match prop.as_str() {
-            "display" => value == "none",
-            "visibility" => value == "hidden" || value == "collapse",
-            "opacity" | "font-size" => {
-                let num = value.trim_end_matches(|c: char| c.is_ascii_alphabetic() || c == '%');
-                num.parse::<f64>().is_ok_and(|n| n == 0.0)
-            }
-            _ => false,
+        // No allocation: this runs for every styled element of a page.
+        let prop = prop.trim();
+        let mut value = value.trim();
+        // Same as `trim_end_matches("!important")` on the lowercased value.
+        while let Some(head) = value.len().checked_sub(10).and_then(|at| {
+            value
+                .get(at..)
+                .filter(|t| t.eq_ignore_ascii_case("!important"))
+                .map(|_| &value[..at])
+        }) {
+            value = head;
+        }
+        let value = value.trim();
+        if prop.eq_ignore_ascii_case("display") {
+            value.eq_ignore_ascii_case("none")
+        } else if prop.eq_ignore_ascii_case("visibility") {
+            value.eq_ignore_ascii_case("hidden") || value.eq_ignore_ascii_case("collapse")
+        } else if prop.eq_ignore_ascii_case("opacity") || prop.eq_ignore_ascii_case("font-size") {
+            let num = value.trim_end_matches(|c: char| c.is_ascii_alphabetic() || c == '%');
+            num.parse::<f64>().is_ok_and(|n| n == 0.0)
+        } else {
+            false
         }
     })
 }
@@ -1728,5 +1739,66 @@ mod tests {
             Some("js".into())
         );
         assert_eq!(extract_language_from_class("highlight"), None);
+    }
+}
+
+#[cfg(test)]
+mod hidden_style_tests {
+    use super::hidden_by;
+
+    /// The allocating version `hidden_by` replaced; kept as the oracle.
+    fn reference(style: &str) -> bool {
+        style.split(';').any(|decl| {
+            let Some((prop, value)) = decl.split_once(':') else {
+                return false;
+            };
+            let prop = prop.trim().to_ascii_lowercase();
+            let value = value.to_ascii_lowercase();
+            let value = value.trim().trim_end_matches("!important").trim();
+            match prop.as_str() {
+                "display" => value == "none",
+                "visibility" => value == "hidden" || value == "collapse",
+                "opacity" | "font-size" => {
+                    let num = value.trim_end_matches(|c: char| c.is_ascii_alphabetic() || c == '%');
+                    num.parse::<f64>().is_ok_and(|n| n == 0.0)
+                }
+                _ => false,
+            }
+        })
+    }
+
+    #[test]
+    fn style_check_matches_reference() {
+        let cases = [
+            "display:none",
+            " DISPLAY : None ",
+            "display:none!important",
+            "display:none !IMPORTANT",
+            "display:none!important!important",
+            "display:none!important !important",
+            "display: none ;color:red",
+            "display:block",
+            "visibility:hidden",
+            "visibility:Collapse",
+            "visibility:visible",
+            "opacity:0",
+            "opacity:0.0%",
+            "opacity:0.5",
+            "font-size:0px",
+            "font-size:0PX !important",
+            "font-size:1em",
+            "!important",
+            "display:",
+            ":none",
+            "display:noné",
+            "display:é!important",
+            "color:red;;display:none",
+            "",
+            "display:none\u{a0}",
+        ];
+        for style in cases {
+            let got = hidden_by(|a| (a == "style").then_some(style));
+            assert_eq!(got, reference(style), "{style:?}");
+        }
     }
 }
