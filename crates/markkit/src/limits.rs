@@ -398,7 +398,6 @@ impl Budget {
     pub fn set_nodes_used(&self, n: usize) {
         self.nodes.set(n);
     }
-
 }
 
 #[cfg(test)]
