@@ -683,6 +683,42 @@ fn docx_deep_nesting_does_not_overflow_stack() {
 
 #[cfg(feature = "docx")]
 #[test]
+fn docx_streaming_recursion_fits_small_stack_at_max_depth() {
+    // The streaming DOCX walker recurses per wrapper element (`ins`, `sdt`,
+    // `hyperlink`, nested table cells). At the hard depth cap it must still
+    // fit a 1 MiB stack (the Wasm default), even in a debug build.
+    let n = 500;
+    let shapes = [
+        ("<w:ins>", "</w:ins>", 1),
+        ("<w:sdt><w:sdtContent>", "</w:sdtContent></w:sdt>", 2),
+        ("<w:tbl><w:tr><w:tc>", "</w:tc></w:tr></w:tbl>", 3),
+    ];
+    for (open, close, per) in shapes {
+        let k = n / per;
+        let body = format!("{}{}{}", open.repeat(k), para("deep"), close.repeat(k));
+        let p_link = format!(
+            "<w:p>{}<w:r><w:t>link</w:t></w:r>{}</w:p>",
+            "<w:hyperlink w:anchor=\"a\">".repeat(n),
+            "</w:hyperlink>".repeat(n)
+        );
+        for doc in [docx(&body), docx(&p_link)] {
+            let res = std::thread::Builder::new()
+                .stack_size(1 << 20)
+                .spawn(move || {
+                    let m = Markkit::builder().max_nesting_depth(512).build();
+                    run(&m, &doc, DOCX_CT).map(|e| e.markdown)
+                })
+                .unwrap()
+                .join()
+                .expect("no stack overflow");
+            let md = res.unwrap();
+            assert!(md.contains("deep") || md.contains("link"), "{md}");
+        }
+    }
+}
+
+#[cfg(feature = "docx")]
+#[test]
 fn docx_encrypted_or_non_zip_is_error() {
     // OLE2 container (how encrypted OOXML is stored) labelled as DOCX.
     let mut ole = b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1".to_vec();

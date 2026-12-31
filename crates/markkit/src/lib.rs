@@ -231,7 +231,8 @@ pub mod transform;
     feature = "epub",
     feature = "doclang"
 ))]
-#[cfg_attr(not(feature = "docx"), allow(dead_code))] // DOCX uses every helper
+// Shared by the XML-based formats; each feature build uses a subset.
+#[allow(dead_code)]
 mod xml;
 
 // Compile and run the Rust snippets in the user docs as doctests, so the

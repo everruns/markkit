@@ -487,7 +487,8 @@ controls, `javascript:`/`file:` link and image IRIs, or custom-vocabulary
 metadata meant to reach an LLM.
 
 **Mitigations**:
-- Shared bounded XML tree (`xml`): `max_nesting_depth` (rejects), `max_nodes`,
+- Shared bounded XML tree and event stream (`xml::parse`, `xml::Pull`; same counting):
+  `max_nesting_depth` (rejects), `max_nodes`,
   deadline; DTDs ignored, only predefined entities and character references resolved
 - OTSL tables capped by `max_sheet_rows` / `max_sheet_cols` (`truncated_table`);
   spans grow a counter, never a dense grid; each cell ticks `max_nodes`
@@ -805,7 +806,7 @@ shared renderer under `max_output_size` (`tests/registry.rs`).
 | Input size | 50 MB | `max_input_size(usize)` | Before parsing |
 | Output size | 128 MiB | `max_output_size(usize)` | Renderer, per block / list item / table row |
 | Processing time | 60 s | `timeout(Duration)`, `max_processing_secs(u64)` | One budget per call: fetch, parse, render (cooperative) |
-| Parsed nodes | 5 000 000 | `max_nodes(usize)` | After html5ever (DOM count); while building DOCX XML trees |
+| Parsed nodes | 5 000 000 | `max_nodes(usize)` | After html5ever (DOM count); per XML start tag/text (tree or `Pull` stream) |
 | Nesting depth | 256 (hard max 512) | `max_nesting_depth(usize)` | HTML walk and Markdown IR build (flatten); DOCX XML build (reject) |
 | Redirects (`extract_url`) | 5 | `max_redirects(usize)` | Every redirect hop |
 | Fetched body (`extract_url`) | = input size | `max_input_size(usize)` | `Content-Length` and while streaming |
