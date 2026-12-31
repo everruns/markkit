@@ -439,6 +439,9 @@ impl HtmlPage {
                     match action {
                         Action::Skip => continue,
                         Action::Unwrap => {}
+                        // A malformed tag name (`<a"b>`, `<x<y>`) is not
+                        // re-serialized: its children are kept.
+                        _ if !safe_name(e.name()) => {}
                         _ => {
                             out.push('<');
                             out.push_str(e.name());
@@ -639,13 +642,16 @@ fn escape_attr(s: &str, out: &mut String) {
 
 /// Attribute kept by [`HtmlPage::html`]: valid name, no event handler, no
 /// script-capable URL.
-fn safe_attr(name: &str, value: &str) -> bool {
-    if name.is_empty()
-        || !name
+/// Names re-serialized by `html()`: ASCII alphanumerics and `-_:.`.
+fn safe_name(name: &str) -> bool {
+    !name.is_empty()
+        && name
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b':' | b'.'))
-        || name.len() > 2 && name[..2].eq_ignore_ascii_case("on")
-    {
+}
+
+fn safe_attr(name: &str, value: &str) -> bool {
+    if !safe_name(name) || name.len() > 2 && name[..2].eq_ignore_ascii_case("on") {
         return false;
     }
     let scheme: String = value

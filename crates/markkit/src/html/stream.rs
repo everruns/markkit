@@ -303,7 +303,10 @@ impl Builder<'_> {
             let markup = match b.get(lt + 1) {
                 Some(c) if c.is_ascii_alphabetic() => Markup::Start,
                 Some(b'/') if b.get(lt + 2).is_some_and(u8::is_ascii_alphabetic) => Markup::End,
-                Some(b'/') => return unsupported("`</` not followed by a tag name"),
+                // `</>` is dropped; `</` + anything else is a bogus comment
+                // up to `>`; `</` at the end of input is text.
+                Some(b'/') if b.get(lt + 2) == Some(&b'>') => Markup::EmptyEnd,
+                Some(b'/') if lt + 2 < b.len() => Markup::Bogus,
                 Some(b'!') => Markup::Declaration,
                 Some(b'?') => Markup::Bogus,
                 // `<` before anything else is text.
@@ -346,6 +349,7 @@ impl Builder<'_> {
                 tag.end
             }
             Markup::Declaration => self.declaration(lt)?,
+            Markup::EmptyEnd => lt + 3,
             Markup::Bogus => {
                 // `<?...>`: a bogus comment up to the next `>`.
                 let end = find_byte(b, lt, b'>')
@@ -480,8 +484,9 @@ impl Builder<'_> {
         let b = src.as_bytes();
         let mut j = start;
         while j < b.len() && !is_ws(b[j]) && b[j] != b'/' && b[j] != b'>' {
-            if matches!(b[j], b'\0' | b'<' | b'"' | b'\'' | b'=') {
-                return unsupported("unusual character in a tag name");
+            // `"`, `'`, `<`, `=` are part of the name (as the tokenizer).
+            if b[j] == b'\0' {
+                return unsupported("NUL in a tag name");
             }
             j += 1;
         }
@@ -503,14 +508,22 @@ impl Builder<'_> {
                     j += 2;
                     break;
                 }
-                Some(b'/') => return unsupported("stray `/` in a tag"),
-                Some(b'=') => return unsupported("attribute name starting with `=`"),
+                // Stray `/`: a parse error, ignored.
+                Some(b'/') => {
+                    j += 1;
+                    continue;
+                }
                 Some(_) => {}
             }
             let n0 = j;
+            // A leading `=` starts the name (parse error).
+            if b[j] == b'=' {
+                j += 1;
+            }
             while j < b.len() && !is_ws(b[j]) && !matches!(b[j], b'/' | b'>' | b'=') {
-                if matches!(b[j], b'\0' | b'<' | b'"' | b'\'') {
-                    return unsupported("unusual character in an attribute name");
+                // `"`, `'`, `<` are part of the name (as the tokenizer).
+                if b[j] == b'\0' {
+                    return unsupported("NUL in an attribute name");
                 }
                 j += 1;
             }
@@ -541,9 +554,10 @@ impl Builder<'_> {
                     Some(_) => {
                         let v0 = j;
                         while j < b.len() && !is_ws(b[j]) && b[j] != b'>' {
-                            // `=` is a tolerated parse error (query strings).
-                            if matches!(b[j], b'"' | b'\'' | b'<' | b'`' | b'\0') {
-                                return unsupported("unusual character in an unquoted value");
+                            // `"`, `'`, `<`, `=`, `` ` `` are parse errors
+                            // the tokenizer keeps in the value.
+                            if b[j] == b'\0' {
+                                return unsupported("NUL in an unquoted value");
                             }
                             j += 1;
                         }
@@ -1732,8 +1746,10 @@ enum Markup {
     End,
     /// `<!`
     Declaration,
-    /// `<?`
+    /// `<?` or `</` + non-letter
     Bogus,
+    /// `</>`
+    EmptyEnd,
 }
 
 const HTML_WS: [char; 4] = ['\t', '\n', '\x0C', ' '];
@@ -1996,20 +2012,19 @@ fn char_ref(s: &str, amp: usize, attr: bool) -> R<Option<(Decoded, usize)>> {
                 // `&#` without digits stays text.
                 return Ok(None);
             }
-            if b.get(j) != Some(&b';') {
-                return unsupported("numeric character reference without `;`");
-            }
-            let ok = !(n == 0
-                || n > 0x10FFFF
-                || (0xD800..=0xDFFF).contains(&n)
-                || (0x80..=0x9F).contains(&n)
-                || matches!(n, 0x01..=0x08 | 0x0B | 0x0D..=0x1F | 0x7F)
-                || (0xFDD0..=0xFDEF).contains(&n)
-                || n & 0xFFFE == 0xFFFE);
-            match char::from_u32(n) {
-                Some(c) if ok => Ok(Some(((c, None), j + 1))),
-                _ => unsupported("unusual numeric character reference"),
-            }
+            // A missing `;` is a parse error; the reference still decodes.
+            let end = if b.get(j) == Some(&b';') { j + 1 } else { j };
+            // html5ever `finish_numeric`: out of range, NUL and surrogates
+            // become U+FFFD, C1 controls map through Windows-1252, other
+            // controls and noncharacters are kept.
+            let c = match n {
+                0 | 0xD800..=0xDFFF => '\u{FFFD}',
+                n if n > 0x10FFFF => '\u{FFFD}',
+                0x80..=0x9F => html5ever::data::C1_REPLACEMENTS[(n - 0x80) as usize]
+                    .unwrap_or_else(|| char::from_u32(n).expect("C1 control")),
+                n => char::from_u32(n).expect("checked range"),
+            };
+            Ok(Some(((c, None), end)))
         }
         Some(c) if c.is_ascii_alphanumeric() => {
             let mut j = start;
@@ -2028,12 +2043,18 @@ fn char_ref(s: &str, amp: usize, attr: bool) -> R<Option<(Decoded, usize)>> {
             // A legacy name without `;` that prefixes the run decodes in text
             // (and in attributes unless followed by alphanumeric or `=`).
             for end in (start + 1..=j).rev() {
-                if entities.get(&s[start..end]).is_some_and(|e| e.0 != 0) {
+                if let Some(&(c1, c2)) = entities.get(&s[start..end])
+                    && c1 != 0
+                {
                     let next = b.get(end).copied();
                     if attr && next.is_some_and(|c| c.is_ascii_alphanumeric() || c == b'=') {
                         return Ok(None);
                     }
-                    return unsupported("character reference without `;`");
+                    // Missing `;`: a parse error; the legacy name decodes.
+                    let c1 = char::from_u32(c1).expect("entity table holds chars");
+                    let c2 =
+                        (c2 != 0).then(|| char::from_u32(c2).expect("entity table holds chars"));
+                    return Ok(Some(((c1, c2), end)));
                 }
             }
             Ok(None)
@@ -2183,6 +2204,15 @@ mod tests {
             "<table><tr><td>a</tbody></table><table><tbody></table>",
             "<select name=s><option>a<option selected>b<optgroup label=g><option>c</select><hr><select><input>",
             "<p><select><p>x<select>y",
+            // Tokenizer parse errors the streaming builder now accepts.
+            "<p>&copy2026 &copy; &notit; &notin &amp&lt3 &ampx; &#65 &#x41x &#128; &#x9d; &#0; &#xD800; &#x110000; &#99999999999; &#xFFFE; &#1; &#13;</p>",
+            "<a href='?a=1&copy=2&lt=3&amp;b&gt'>x</a><a title=\"&copy &not1 &notin;\" alt=&amp>y</a>",
+            "<a b=c\"d e='f'g=h\"i j<k l\"m n=o<p q=`r` s='t'\"u\">x</a>",
+            "<div class=\"a\"\"b\" =c ==d id=\"x\"'y'>z</div>",
+            "<div / class=a /id=b/ >x</div><br/ /><img / src=s>",
+            "<a\"b>x</a\"b><x'y z>w</x'y><p<q>r</p<q><di=v>t</di=v>",
+            "</ x>a</>b</#c>d</ >e</",
+            "<p>x</p>&#65<!-- c -->&copy",
         ];
         let mut supported = 0;
         for c in cases {
@@ -2193,6 +2223,7 @@ mod tests {
             supported += usize::from(ok);
         }
         assert!(supported >= cases.len() - 1, "{supported}");
+        assert!(cases[cases.len() - 8..].iter().all(|c| check(c)));
     }
 
     #[test]
@@ -2207,17 +2238,12 @@ mod tests {
             "<a>x<a>y",
             "<b><b><b><b>x",
             "x\0y",
-            "<p>&copy2026</p>",
-            "<p>&#128;</p>",
-            "<p>&#65</p>",
             "<div",
-            "<a b=c\"d>x",
             "<svg><p>x</svg>",
             "<svg><title><b>x</b></title></svg>",
             "<div><svg><title>t</div>",
             "<svg></p>",
             "<math><mi>x</mi></math>",
-            "</ x>",
             "<template><tr><td>x</template>",
             "<p>open<template>never closed",
             "<template></template></template>",
@@ -2231,6 +2257,9 @@ mod tests {
             "<!DOCTYPE html PUBLIC \"a>b\">",
             "<pre>&#10;x</pre>",
             "<div><b>x</div>",
+            "<a b\0=c>",
+            "<a\0>",
+            "<a b=c\0>",
         ] {
             assert!(build(src, CAP, 0).is_err(), "{src:?}");
         }
@@ -2430,6 +2459,12 @@ mod tests {
             "<!--c-->",
             "<!doctype html>",
             "</x>",
+            "&copy2",
+            "&#65",
+            "&#x80;",
+            "&notit;",
+            "</ >",
+            "</>",
         ];
         let mut seed = 0x2545_F491_4F6C_DD1Du64;
         let mut next = move |n: usize| {
@@ -2468,7 +2503,10 @@ mod tests {
                             " class=\"c\" id=k",
                             " href=/a?b=1&c=2",
                             " title='&amp;q'",
-                        ][next(4)];
+                            " a\"b=c d=e'f",
+                            " / x=y ==z",
+                            " t=\"&copy=1&not\" u=&lt",
+                        ][next(7)];
                         s.push_str(&format!("<{t}{attrs}>"));
                         if !matches!(
                             t,

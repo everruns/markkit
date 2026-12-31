@@ -117,7 +117,7 @@ fn streaming_reports_the_unsupported_construct() {
         ("<b>x<p>y</b>", "</b>"),
         ("<div><i>x</div>", "<i>"),
         ("<a href=1>x<a href=2>y", "<a>"),
-        ("<p a\"b=1>x", "byte"),
+        ("<p a\0b=1>x", "byte"),
     ] {
         match m.extract_html_sync(html) {
             Err(Error::HtmlParse(msg)) => {
