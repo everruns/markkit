@@ -1,0 +1,1433 @@
+{
+  "provenance": {
+    "node": "v22.24.0",
+    "platform": "linux x64",
+    "wasm_bytes": {
+      "blood": 992985,
+      "anydoc": 6698015,
+      "markkit_oz": 2247242,
+      "markkit_o3": 3037799
+    }
+  },
+  "rows": [
+    {
+      "name": "handmade-quoted.csv",
+      "format": "csv",
+      "bytes": 66,
+      "out": {
+        "blood": {
+          "chars": 100
+        },
+        "anydoc": {
+          "chars": 100
+        },
+        "markkit_oz": {
+          "chars": 100
+        },
+        "markkit_o3": {
+          "chars": 100
+        }
+      },
+      "us": {
+        "blood": 4.070156666666662,
+        "anydoc": 97.02691999999995,
+        "markkit_oz": 8.215689999999919,
+        "markkit_o3": 3.115426666666584
+      }
+    },
+    {
+      "name": "handmade-semicolon.csv",
+      "format": "csv",
+      "bytes": 30,
+      "out": {
+        "blood": {
+          "chars": 68
+        },
+        "anydoc": {
+          "chars": 68
+        },
+        "markkit_oz": {
+          "chars": 68
+        },
+        "markkit_o3": {
+          "chars": 68
+        }
+      },
+      "us": {
+        "blood": 2.6809400000001915,
+        "anydoc": 92.78078333333306,
+        "markkit_oz": 5.7914866666669695,
+        "markkit_o3": 2.0649533333335057
+      }
+    },
+    {
+      "name": "handmade-utf16.csv",
+      "format": "csv",
+      "bytes": 62,
+      "out": {
+        "blood": {
+          "chars": 62
+        },
+        "anydoc": {
+          "chars": 62
+        },
+        "markkit_oz": {
+          "chars": 62
+        },
+        "markkit_o3": {
+          "chars": 62
+        }
+      },
+      "us": {
+        "blood": 2.860200000000077,
+        "anydoc": 93.4155933333333,
+        "markkit_oz": 5.783853333333961,
+        "markkit_o3": 2.0443666666665194
+      }
+    },
+    {
+      "name": "sheet.csv",
+      "format": "csv",
+      "bytes": 210,
+      "out": {
+        "blood": {
+          "chars": 294
+        },
+        "anydoc": {
+          "chars": 294
+        },
+        "markkit_oz": {
+          "chars": 294
+        },
+        "markkit_o3": {
+          "chars": 294
+        }
+      },
+      "us": {
+        "blood": 3.7674000000000283,
+        "anydoc": 116.21952666666705,
+        "markkit_oz": 10.524600000000342,
+        "markkit_o3": 4.1571333333331495
+      }
+    },
+    {
+      "name": "handmade-altpath.docx",
+      "format": "docx",
+      "bytes": 1998,
+      "out": {
+        "blood": {
+          "chars": 41
+        },
+        "anydoc": {
+          "chars": 73
+        },
+        "markkit_oz": {
+          "chars": 41
+        },
+        "markkit_o3": {
+          "chars": 41
+        }
+      },
+      "us": {
+        "blood": 8.582653333332928,
+        "anydoc": 57.26614000000003,
+        "markkit_oz": 56.05386000000029,
+        "markkit_o3": 28.337166666666842
+      }
+    },
+    {
+      "name": "handmade-blockstyle.docx",
+      "format": "docx",
+      "bytes": 1549,
+      "out": {
+        "blood": {
+          "chars": 227
+        },
+        "anydoc": {
+          "chars": 250
+        },
+        "markkit_oz": {
+          "chars": 228
+        },
+        "markkit_o3": {
+          "chars": 228
+        }
+      },
+      "us": {
+        "blood": 20.50643333333331,
+        "anydoc": 80.25929666666646,
+        "markkit_oz": 93.18551666666735,
+        "markkit_o3": 39.69082999999955
+      }
+    },
+    {
+      "name": "handmade-manyrefs.docx",
+      "format": "docx",
+      "bytes": 1594,
+      "out": {
+        "blood": {
+          "chars": 40
+        },
+        "anydoc": {
+          "chars": 40
+        },
+        "markkit_oz": {
+          "chars": 40
+        },
+        "markkit_o3": {
+          "chars": 40
+        }
+      },
+      "us": {
+        "blood": 35.463293333335365,
+        "anydoc": 218.38036000000102,
+        "markkit_oz": 124.87796000000041,
+        "markkit_o3": 52.05564333333314
+      }
+    },
+    {
+      "name": "handmade-math.docx",
+      "format": "docx",
+      "bytes": 1569,
+      "out": {
+        "blood": {
+          "chars": 98
+        },
+        "anydoc": {
+          "chars": 197
+        },
+        "markkit_oz": {
+          "chars": 210
+        },
+        "markkit_o3": {
+          "chars": 210
+        }
+      },
+      "us": {
+        "blood": 19.44766333333367,
+        "anydoc": 60.66823333333559,
+        "markkit_oz": 116.39952333333288,
+        "markkit_o3": 51.962710000001
+      }
+    },
+    {
+      "name": "handmade-numbering.docx",
+      "format": "docx",
+      "bytes": 2892,
+      "out": {
+        "blood": {
+          "chars": 621
+        },
+        "anydoc": {
+          "chars": 674
+        },
+        "markkit_oz": {
+          "chars": 645
+        },
+        "markkit_o3": {
+          "chars": 645
+        }
+      },
+      "us": {
+        "blood": 34.92861999999756,
+        "anydoc": 257.70987999999915,
+        "markkit_oz": 228.66125333333306,
+        "markkit_o3": 99.73525333333176
+      }
+    },
+    {
+      "name": "handmade-ole.docx",
+      "format": "docx",
+      "bytes": 2053,
+      "out": {
+        "blood": {
+          "chars": 18
+        },
+        "anydoc": {
+          "chars": 51
+        },
+        "markkit_oz": {
+          "chars": 18
+        },
+        "markkit_o3": {
+          "chars": 18
+        }
+      },
+      "us": {
+        "blood": 10.871200000001409,
+        "anydoc": 44.1175600000012,
+        "markkit_oz": 48.104663333330485,
+        "markkit_o3": 25.529796666669426
+      }
+    },
+    {
+      "name": "handmade-outline.docx",
+      "format": "docx",
+      "bytes": 1413,
+      "out": {
+        "blood": {
+          "chars": 182
+        },
+        "anydoc": {
+          "chars": 182
+        },
+        "markkit_oz": {
+          "chars": 187
+        },
+        "markkit_o3": {
+          "chars": 187
+        }
+      },
+      "us": {
+        "blood": 14.108643333335445,
+        "anydoc": 52.58781000000454,
+        "markkit_oz": 55.88537666666525,
+        "markkit_o3": 26.01170666666197
+      }
+    },
+    {
+      "name": "handmade-rich.docx",
+      "format": "docx",
+      "bytes": 3268,
+      "out": {
+        "blood": {
+          "chars": 41
+        },
+        "anydoc": {
+          "chars": 197
+        },
+        "markkit_oz": {
+          "chars": 41
+        },
+        "markkit_o3": {
+          "chars": 41
+        }
+      },
+      "us": {
+        "blood": 16.58889666666558,
+        "anydoc": 138.8388900000003,
+        "markkit_oz": 70.16045333333143,
+        "markkit_o3": 35.41109666666671
+      }
+    },
+    {
+      "name": "handmade-strict.docx",
+      "format": "docx",
+      "bytes": 1635,
+      "out": {
+        "blood": {
+          "chars": 52
+        },
+        "anydoc": {
+          "chars": 52
+        },
+        "markkit_oz": {
+          "chars": 48
+        },
+        "markkit_o3": {
+          "chars": 48
+        }
+      },
+      "us": {
+        "blood": 10.863529999999932,
+        "anydoc": 42.719620000001065,
+        "markkit_oz": 50.44988666666541,
+        "markkit_o3": 26.0736100000031
+      }
+    },
+    {
+      "name": "handmade-tables.docx",
+      "format": "docx",
+      "bytes": 1348,
+      "out": {
+        "blood": {
+          "chars": 118
+        },
+        "anydoc": {
+          "chars": 115
+        },
+        "markkit_oz": {
+          "chars": 118
+        },
+        "markkit_o3": {
+          "chars": 118
+        }
+      },
+      "us": {
+        "blood": 14.820863333334273,
+        "anydoc": 48.33179666666789,
+        "markkit_oz": 52.46714999999919,
+        "markkit_o3": 25.20129666666738
+      }
+    },
+    {
+      "name": "text.docx",
+      "format": "docx",
+      "bytes": 10159,
+      "out": {
+        "blood": {
+          "chars": 1036
+        },
+        "anydoc": {
+          "chars": 1295
+        },
+        "markkit_oz": {
+          "chars": 1120
+        },
+        "markkit_o3": {
+          "chars": 1120
+        }
+      },
+      "us": {
+        "blood": 113.01616326530778,
+        "anydoc": 1098.9824897959045,
+        "markkit_oz": 713.2652142857166,
+        "markkit_o3": 354.1755816326518
+      }
+    },
+    {
+      "name": "handmade-altpath.pptx",
+      "format": "pptx",
+      "bytes": 1643,
+      "out": {
+        "blood": {
+          "chars": 24
+        },
+        "anydoc": {
+          "chars": 24
+        },
+        "markkit_oz": {
+          "chars": 33
+        },
+        "markkit_o3": {
+          "chars": 33
+        }
+      },
+      "us": {
+        "blood": 14.219706666669177,
+        "anydoc": 39.653643333331274,
+        "markkit_oz": 50.113970000002155,
+        "markkit_o3": 26.97815333332983
+      }
+    },
+    {
+      "name": "handmade-inherit.pptx",
+      "format": "pptx",
+      "bytes": 3535,
+      "out": {
+        "blood": {
+          "chars": 148
+        },
+        "anydoc": {
+          "chars": 183
+        },
+        "markkit_oz": {
+          "chars": 163
+        },
+        "markkit_o3": {
+          "chars": 163
+        }
+      },
+      "us": {
+        "blood": 22.65983333333505,
+        "anydoc": 123.83963829787272,
+        "markkit_oz": 81.73340425531907,
+        "markkit_o3": 40.771957446811435
+      }
+    },
+    {
+      "name": "handmade-links.pptx",
+      "format": "pptx",
+      "bytes": 2508,
+      "out": {
+        "blood": {
+          "chars": 62
+        },
+        "anydoc": {
+          "chars": 120
+        },
+        "markkit_oz": {
+          "chars": 110
+        },
+        "markkit_o3": {
+          "chars": 110
+        }
+      },
+      "us": {
+        "blood": 24.5842766666586,
+        "anydoc": 73.74142333334021,
+        "markkit_oz": 89.06107666666988,
+        "markkit_o3": 45.48216666667334
+      }
+    },
+    {
+      "name": "handmade-math.pptx",
+      "format": "pptx",
+      "bytes": 2681,
+      "out": {
+        "blood": {
+          "chars": 60
+        },
+        "anydoc": {
+          "chars": 125
+        },
+        "markkit_oz": {
+          "chars": 42
+        },
+        "markkit_o3": {
+          "chars": 42
+        }
+      },
+      "us": {
+        "blood": 29.810646666677105,
+        "anydoc": 94.23191999999592,
+        "markkit_oz": 89.21925666666841,
+        "markkit_o3": 44.89751999998892
+      }
+    },
+    {
+      "name": "handmade-order.pptx",
+      "format": "pptx",
+      "bytes": 2376,
+      "out": {
+        "blood": {
+          "chars": 70
+        },
+        "anydoc": {
+          "chars": 89
+        },
+        "markkit_oz": {
+          "chars": 81
+        },
+        "markkit_o3": {
+          "chars": 81
+        }
+      },
+      "us": {
+        "blood": 22.2703000000062,
+        "anydoc": 66.04330666666404,
+        "markkit_oz": 75.50060666665861,
+        "markkit_o3": 38.36813333332733
+      }
+    },
+    {
+      "name": "handmade-strict.pptx",
+      "format": "pptx",
+      "bytes": 1709,
+      "out": {
+        "blood": {
+          "chars": 40
+        },
+        "anydoc": {
+          "chars": 40
+        },
+        "markkit_oz": {
+          "chars": 51
+        },
+        "markkit_o3": {
+          "chars": 51
+        }
+      },
+      "us": {
+        "blood": 15.44678333334256,
+        "anydoc": 44.168309999998506,
+        "markkit_oz": 56.14539666666436,
+        "markkit_o3": 28.851436666664085
+      }
+    },
+    {
+      "name": "pres.pptx",
+      "format": "pptx",
+      "bytes": 15734,
+      "out": {
+        "blood": {
+          "chars": 193
+        },
+        "anydoc": {
+          "chars": 273
+        },
+        "markkit_oz": {
+          "chars": 217
+        },
+        "markkit_o3": {
+          "chars": 217
+        }
+      },
+      "us": {
+        "blood": 78.27477777778219,
+        "anydoc": 851.9154920634589,
+        "markkit_oz": 299.09698412700976,
+        "markkit_o3": 156.65509523808842
+      }
+    },
+    {
+      "name": "handmade-merged.xlsx",
+      "format": "xlsx",
+      "bytes": 1686,
+      "out": {
+        "blood": {
+          "chars": 94
+        },
+        "anydoc": {
+          "chars": 94
+        },
+        "markkit_oz": {
+          "chars": 94
+        },
+        "markkit_o3": {
+          "chars": 94
+        }
+      },
+      "us": {
+        "blood": 17.315600000001723,
+        "anydoc": 52.8077166666723,
+        "markkit_oz": 70.74454666667104,
+        "markkit_o3": 31.921819999988656
+      }
+    },
+    {
+      "name": "sheet.xlsx",
+      "format": "xlsx",
+      "bytes": 7106,
+      "out": {
+        "blood": {
+          "chars": 380
+        },
+        "anydoc": {
+          "chars": 396
+        },
+        "markkit_oz": {
+          "chars": 380
+        },
+        "markkit_o3": {
+          "chars": 380
+        }
+      },
+      "us": {
+        "blood": 64.91168571428716,
+        "anydoc": 444.68049285715097,
+        "markkit_oz": 333.6192428571459,
+        "markkit_o3": 163.90813571428484
+      }
+    },
+    {
+      "name": "handmade-blockstyle.odt",
+      "format": "odt",
+      "bytes": 859,
+      "out": {
+        "blood": {
+          "chars": 111
+        },
+        "anydoc": {
+          "chars": 126
+        },
+        "markkit_oz": {
+          "chars": 112
+        },
+        "markkit_o3": {
+          "chars": 112
+        }
+      },
+      "us": {
+        "blood": 6.468226666668973,
+        "anydoc": 37.2196533333287,
+        "markkit_oz": 50.198270000000775,
+        "markkit_o3": 23.60740000000078
+      }
+    },
+    {
+      "name": "handmade-defaults.odt",
+      "format": "odt",
+      "bytes": 793,
+      "out": {
+        "blood": {
+          "chars": 114
+        },
+        "anydoc": {
+          "chars": 122
+        },
+        "markkit_oz": {
+          "chars": 114
+        },
+        "markkit_o3": {
+          "chars": 114
+        }
+      },
+      "us": {
+        "blood": 4.575729999996838,
+        "anydoc": 28.498663333327084,
+        "markkit_oz": 34.143676666669,
+        "markkit_o3": 16.949870000001585
+      }
+    },
+    {
+      "name": "handmade-lists.odt",
+      "format": "odt",
+      "bytes": 631,
+      "out": {
+        "blood": {
+          "chars": 119
+        },
+        "anydoc": {
+          "chars": 128
+        },
+        "markkit_oz": {
+          "chars": 121
+        },
+        "markkit_o3": {
+          "chars": 121
+        }
+      },
+      "us": {
+        "blood": 7.433073333328745,
+        "anydoc": 30.8412733333292,
+        "markkit_oz": 41.63505666666121,
+        "markkit_o3": 18.233873333338124
+      }
+    },
+    {
+      "name": "handmade-manifestcomment.odt",
+      "format": "odt",
+      "bytes": 717,
+      "out": {
+        "blood": {
+          "chars": 22
+        },
+        "anydoc": {
+          "chars": 22
+        },
+        "markkit_oz": {
+          "chars": 22
+        },
+        "markkit_o3": {
+          "chars": 22
+        }
+      },
+      "us": {
+        "blood": 3.242449999997916,
+        "anydoc": 16.8995766666679,
+        "markkit_oz": 14.004946666670245,
+        "markkit_o3": 7.262710000007549
+      }
+    },
+    {
+      "name": "handmade-math.odt",
+      "format": "odt",
+      "bytes": 1494,
+      "out": {
+        "blood": {
+          "chars": 63
+        },
+        "anydoc": {
+          "chars": 85
+        },
+        "markkit_oz": {
+          "chars": 91
+        },
+        "markkit_o3": {
+          "chars": 91
+        }
+      },
+      "us": {
+        "blood": 8.659573333328202,
+        "anydoc": 46.221776666667814,
+        "markkit_oz": 63.127226666668626,
+        "markkit_o3": 28.48132000000381
+      }
+    },
+    {
+      "name": "text.odt",
+      "format": "odt",
+      "bytes": 25489,
+      "out": {
+        "blood": {
+          "chars": 1016
+        },
+        "anydoc": {
+          "chars": 1301
+        },
+        "markkit_oz": {
+          "chars": 1138
+        },
+        "markkit_o3": {
+          "chars": 1138
+        }
+      },
+      "us": {
+        "blood": 45.0369743590179,
+        "anydoc": 783.7684871794921,
+        "markkit_oz": 563.1485897435759,
+        "markkit_o3": 317.2746153846114
+      }
+    },
+    {
+      "name": "pres.odp",
+      "format": "odp",
+      "bytes": 19065,
+      "out": {
+        "blood": {
+          "chars": 267
+        },
+        "anydoc": {
+          "chars": 272
+        },
+        "markkit_oz": {
+          "chars": 217
+        },
+        "markkit_o3": {
+          "chars": 217
+        }
+      },
+      "us": {
+        "blood": 44.05248076916625,
+        "anydoc": 1164.6665769230822,
+        "markkit_oz": 743.0268076923312,
+        "markkit_o3": 424.14255769227356
+      }
+    },
+    {
+      "name": "handmade-durations.ods",
+      "format": "ods",
+      "bytes": 531,
+      "out": {
+        "blood": {
+          "chars": 80
+        },
+        "anydoc": {
+          "chars": 175
+        },
+        "markkit_oz": {
+          "chars": 157
+        },
+        "markkit_o3": {
+          "chars": 157
+        }
+      },
+      "us": {
+        "blood": 8.274216666662445,
+        "anydoc": 38.50550666667308,
+        "markkit_oz": 41.96466666666917,
+        "markkit_o3": 18.01937999999306
+      }
+    },
+    {
+      "name": "handmade-gaps.ods",
+      "format": "ods",
+      "bytes": 561,
+      "out": {
+        "blood": {
+          "chars": 14093
+        },
+        "anydoc": {
+          "chars": 12836
+        },
+        "markkit_oz": {
+          "chars": 3634
+        },
+        "markkit_o3": {
+          "chars": 3634
+        }
+      },
+      "us": {
+        "blood": 47.47426666667403,
+        "anydoc": 110.5834500000007,
+        "markkit_oz": 85.65076666667058,
+        "markkit_o3": 40.24151666667118
+      }
+    },
+    {
+      "name": "sheet.ods",
+      "format": "ods",
+      "bytes": 16142,
+      "out": {
+        "blood": {
+          "chars": 396
+        },
+        "anydoc": {
+          "chars": 396
+        },
+        "markkit_oz": {
+          "chars": 383
+        },
+        "markkit_o3": {
+          "chars": 383
+        }
+      },
+      "us": {
+        "blood": 40.36642622954563,
+        "anydoc": 500.21619672126513,
+        "markkit_oz": 182.52621311479683,
+        "markkit_o3": 82.85883606558706
+      }
+    },
+    {
+      "name": "book.epub",
+      "format": "epub",
+      "bytes": 6167,
+      "out": {
+        "blood": {
+          "chars": 427
+        },
+        "anydoc": {
+          "chars": 757
+        },
+        "markkit_oz": {
+          "chars": 589
+        },
+        "markkit_o3": {
+          "chars": 589
+        }
+      },
+      "us": {
+        "blood": 46.52281481480994,
+        "anydoc": 290.52270370369644,
+        "markkit_oz": 480.6932592592479,
+        "markkit_o3": 204.1235123456935
+      }
+    },
+    {
+      "name": "handmade-css-links.epub",
+      "format": "epub",
+      "bytes": 3317,
+      "out": {
+        "blood": {
+          "chars": 442
+        },
+        "anydoc": {
+          "chars": 581
+        },
+        "markkit_oz": {
+          "chars": 511
+        },
+        "markkit_o3": {
+          "chars": 511
+        }
+      },
+      "us": {
+        "blood": 32.833539999992354,
+        "anydoc": 143.56212000001202,
+        "markkit_oz": 324.6195933333365,
+        "markkit_o3": 128.21915666666123
+      }
+    },
+    {
+      "name": "handmade-features.epub",
+      "format": "epub",
+      "bytes": 1957,
+      "out": {
+        "blood": {
+          "chars": 452
+        },
+        "anydoc": {
+          "chars": 635
+        },
+        "markkit_oz": {
+          "chars": 545
+        },
+        "markkit_o3": {
+          "chars": 545
+        }
+      },
+      "us": {
+        "blood": 26.45244666666258,
+        "anydoc": 112.40415666667104,
+        "markkit_oz": 273.9948100000038,
+        "markkit_o3": 106.37755333331977
+      }
+    },
+    {
+      "name": "handmade-math.epub",
+      "format": "epub",
+      "bytes": 1350,
+      "out": {
+        "blood": {
+          "chars": 70
+        },
+        "anydoc": {
+          "chars": 153
+        },
+        "markkit_oz": {
+          "chars": 83
+        },
+        "markkit_o3": {
+          "chars": 83
+        }
+      },
+      "us": {
+        "blood": 20.55506999999731,
+        "anydoc": 52.02658999999888,
+        "markkit_oz": 184.14881666666284,
+        "markkit_o3": 71.99322666667285
+      }
+    },
+    {
+      "name": "handmade-bin.rtf",
+      "format": "rtf",
+      "bytes": 1392,
+      "out": {
+        "blood": {
+          "chars": 300
+        },
+        "anydoc": {
+          "chars": 343
+        },
+        "markkit_oz": {
+          "chars": 361
+        },
+        "markkit_o3": {
+          "chars": 361
+        }
+      },
+      "us": {
+        "blood": 6.753150000004098,
+        "anydoc": 57.80832999999499,
+        "markkit_oz": 53.46616000000116,
+        "markkit_o3": 23.09339333335326
+      }
+    },
+    {
+      "name": "handmade-blockstyle.rtf",
+      "format": "rtf",
+      "bytes": 436,
+      "out": {
+        "blood": {
+          "chars": 111
+        },
+        "anydoc": {
+          "chars": 126
+        },
+        "markkit_oz": {
+          "chars": 112
+        },
+        "markkit_o3": {
+          "chars": 112
+        }
+      },
+      "us": {
+        "blood": 2.668786666666468,
+        "anydoc": 19.896143333317013,
+        "markkit_oz": 20.91146666665736,
+        "markkit_o3": 9.074973333335947
+      }
+    },
+    {
+      "name": "handmade-cocoa.rtf",
+      "format": "rtf",
+      "bytes": 1455,
+      "out": {
+        "blood": {
+          "chars": 255
+        },
+        "anydoc": {
+          "chars": 282
+        },
+        "markkit_oz": {
+          "chars": 282
+        },
+        "markkit_o3": {
+          "chars": 282
+        }
+      },
+      "us": {
+        "blood": 6.081100000010338,
+        "anydoc": 48.45430999999129,
+        "markkit_oz": 39.18935333334957,
+        "markkit_o3": 15.89110666665268
+      }
+    },
+    {
+      "name": "handmade-math.rtf",
+      "format": "rtf",
+      "bytes": 955,
+      "out": {
+        "blood": {
+          "chars": 60
+        },
+        "anydoc": {
+          "chars": 176
+        },
+        "markkit_oz": {
+          "chars": 60
+        },
+        "markkit_o3": {
+          "chars": 60
+        }
+      },
+      "us": {
+        "blood": 4.071933333325433,
+        "anydoc": 51.628473333330476,
+        "markkit_oz": 22.48308666666465,
+        "markkit_o3": 12.592619999995804
+      }
+    },
+    {
+      "name": "handmade-merge.rtf",
+      "format": "rtf",
+      "bytes": 475,
+      "out": {
+        "blood": {
+          "chars": 109
+        },
+        "anydoc": {
+          "chars": 197
+        },
+        "markkit_oz": {
+          "chars": 230
+        },
+        "markkit_o3": {
+          "chars": 230
+        }
+      },
+      "us": {
+        "blood": 2.684966666662755,
+        "anydoc": 24.027473333335365,
+        "markkit_oz": 28.2988500000162,
+        "markkit_o3": 10.903556666647395
+      }
+    },
+    {
+      "name": "text.rtf",
+      "format": "rtf",
+      "bytes": 20136,
+      "out": {
+        "blood": {
+          "chars": 1010
+        },
+        "anydoc": {
+          "chars": 1300
+        },
+        "markkit_oz": {
+          "chars": 1119
+        },
+        "markkit_o3": {
+          "chars": 1119
+        }
+      },
+      "us": {
+        "blood": 74.42908163262028,
+        "anydoc": 837.0424693877089,
+        "markkit_oz": 522.6427142857871,
+        "markkit_o3": 222.05993877554536
+      }
+    },
+    {
+      "name": "handmade-mixed.pdf",
+      "format": "pdf",
+      "bytes": 1067,
+      "out": {
+        "blood": {
+          "chars": 75
+        },
+        "anydoc": {
+          "error": "page 2 of 2 needs OCR"
+        },
+        "markkit_oz": {
+          "chars": 23
+        },
+        "markkit_o3": {
+          "chars": 23
+        }
+      },
+      "us": {
+        "blood": 5.567200000004959,
+        "markkit_oz": 81.3392666666429,
+        "markkit_o3": 28.435696666662505
+      }
+    },
+    {
+      "name": "handmade-scanned.pdf",
+      "format": "pdf",
+      "bytes": 1046,
+      "out": {
+        "blood": {
+          "error": "Invalid document or size limit"
+        },
+        "anydoc": {
+          "error": "all 2 pages need OCR"
+        },
+        "markkit_oz": {
+          "error": "empty"
+        },
+        "markkit_o3": {
+          "error": "empty"
+        }
+      },
+      "us": {}
+    },
+    {
+      "name": "text.pdf",
+      "format": "pdf",
+      "bytes": 90060,
+      "out": {
+        "blood": {
+          "chars": 1030
+        },
+        "anydoc": {
+          "chars": 1074
+        },
+        "markkit_oz": {
+          "chars": 1134
+        },
+        "markkit_o3": {
+          "chars": 1134
+        }
+      },
+      "us": {
+        "blood": 219.86600000011757,
+        "anydoc": 9662.946454545652,
+        "markkit_oz": 5921.13599999985,
+        "markkit_o3": 2602.098545454448
+      }
+    },
+    {
+      "name": "handmade-blockstyle.doc",
+      "format": "doc",
+      "bytes": 9728,
+      "out": {
+        "blood": {
+          "chars": 56
+        },
+        "anydoc": {
+          "chars": 65
+        },
+        "markkit_oz": {
+          "chars": 56
+        },
+        "markkit_o3": {
+          "chars": 56
+        }
+      },
+      "us": {
+        "blood": 1.6146078431155926,
+        "anydoc": 17.7240980392169,
+        "markkit_oz": 13.668931372604657,
+        "markkit_o3": 6.5111862745206786
+      }
+    },
+    {
+      "name": "handmade-cyrillic.doc",
+      "format": "doc",
+      "bytes": 5632,
+      "out": {
+        "blood": {
+          "chars": 38
+        },
+        "anydoc": {
+          "chars": 38
+        },
+        "markkit_oz": {
+          "chars": 39
+        },
+        "markkit_o3": {
+          "chars": 39
+        }
+      },
+      "us": {
+        "blood": 1.4817796610223424,
+        "anydoc": 12.83966666664652,
+        "markkit_oz": 10.418129943504912,
+        "markkit_o3": 4.433870056494781
+      }
+    },
+    {
+      "name": "handmade-shiftjis.doc",
+      "format": "doc",
+      "bytes": 5632,
+      "out": {
+        "blood": {
+          "chars": 37
+        },
+        "anydoc": {
+          "chars": 20
+        },
+        "markkit_oz": {
+          "chars": 20
+        },
+        "markkit_o3": {
+          "chars": 20
+        }
+      },
+      "us": {
+        "blood": 1.5711751412159611,
+        "anydoc": 10.810683615815478,
+        "markkit_oz": 9.117056497179977,
+        "markkit_o3": 3.7752598870051024
+      }
+    },
+    {
+      "name": "text.doc",
+      "format": "doc",
+      "bytes": 20480,
+      "out": {
+        "blood": {
+          "chars": 1050
+        },
+        "anydoc": {
+          "chars": 1229
+        },
+        "markkit_oz": {
+          "chars": 1106
+        },
+        "markkit_o3": {
+          "chars": 1106
+        }
+      },
+      "us": {
+        "blood": 9.341395833265173,
+        "anydoc": 189.6855625000171,
+        "markkit_oz": 117.51412500007063,
+        "markkit_o3": 60.59389583333541
+      }
+    },
+    {
+      "name": "handmade-multimaster.ppt",
+      "format": "ppt",
+      "bytes": 9728,
+      "out": {
+        "blood": {
+          "chars": 46
+        },
+        "anydoc": {
+          "chars": 54
+        },
+        "markkit_oz": {
+          "chars": 74
+        },
+        "markkit_o3": {
+          "chars": 74
+        }
+      },
+      "us": {
+        "blood": 2.271803921543966,
+        "anydoc": 13.447647058866078,
+        "markkit_oz": 17.48782352938981,
+        "markkit_o3": 6.857843137207537
+      }
+    },
+    {
+      "name": "handmade-sparsenotes.ppt",
+      "format": "ppt",
+      "bytes": 9728,
+      "out": {
+        "blood": {
+          "chars": 64
+        },
+        "anydoc": {
+          "chars": 66
+        },
+        "markkit_oz": {
+          "chars": 64
+        },
+        "markkit_o3": {
+          "chars": 64
+        }
+      },
+      "us": {
+        "blood": 2.5243823529665095,
+        "anydoc": 13.106529411743395,
+        "markkit_oz": 17.460686274502866,
+        "markkit_o3": 6.415382352975476
+      }
+    },
+    {
+      "name": "pres.ppt",
+      "format": "ppt",
+      "bytes": 464384,
+      "out": {
+        "blood": {
+          "chars": 248
+        },
+        "anydoc": {
+          "chars": 250
+        },
+        "markkit_oz": {
+          "chars": 188
+        },
+        "markkit_o3": {
+          "chars": 188
+        }
+      },
+      "us": {
+        "blood": 20.00699999916833,
+        "anydoc": 75.23000000219326,
+        "markkit_oz": 79.57600000008824,
+        "markkit_o3": 53.967499999998836
+      }
+    },
+    {
+      "name": "sheet.xls",
+      "format": "xls",
+      "bytes": 7168,
+      "out": {
+        "blood": {
+          "chars": 322
+        },
+        "anydoc": {
+          "chars": 396
+        },
+        "markkit_oz": {
+          "chars": 380
+        },
+        "markkit_o3": {
+          "chars": 380
+        }
+      },
+      "us": {
+        "blood": 6.227712230218772,
+        "anydoc": 89.11661870504156,
+        "markkit_oz": 42.03630215828617,
+        "markkit_o3": 15.954928057594476
+      }
+    },
+    {
+      "name": "handmade-sheet.xlsb",
+      "format": "xlsb",
+      "bytes": 1602,
+      "out": {
+        "blood": {
+          "chars": 354
+        },
+        "anydoc": {
+          "chars": 369
+        },
+        "markkit_oz": {
+          "chars": 430
+        },
+        "markkit_o3": {
+          "chars": 430
+        }
+      },
+      "us": {
+        "blood": 12.486519999996139,
+        "anydoc": 67.29496666666819,
+        "markkit_oz": 71.14392666665178,
+        "markkit_o3": 37.34772999998919
+      }
+    },
+    {
+      "name": "10000-rows.csv",
+      "format": "csv",
+      "bytes": 180023,
+      "out": {
+        "blood": {
+          "chars": 260051
+        },
+        "anydoc": {
+          "chars": 260051
+        },
+        "markkit_oz": {
+          "chars": 260051
+        },
+        "markkit_o3": {
+          "chars": 260051
+        }
+      },
+      "us": {
+        "blood": 1054.3434000006528,
+        "anydoc": 16858.2991999996,
+        "markkit_oz": 7891.021199998795,
+        "markkit_o3": 3535.3019999995013
+      }
+    }
+  ]
+}
