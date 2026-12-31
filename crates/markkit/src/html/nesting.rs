@@ -26,7 +26,8 @@ use std::borrow::Cow;
 /// Elements whose content never reaches the output (the walker skips them).
 pub(crate) const NON_CONTENT: &[&str] = &[
     "script", "style", "iframe", "object", "embed", "input", "button", "select", "textarea", "svg",
-    "canvas", "video", "audio", "source", "track", "map", "area", "template",
+    "canvas", "video", "audio", "source", "track", "map", "area", "template", "noembed",
+    "noframes",
 ];
 
 const FOREIGN: &[&str] = &["svg", "math"];

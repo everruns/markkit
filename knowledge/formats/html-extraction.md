@@ -160,7 +160,8 @@ These produce no IR output regardless of content:
 ```
 script, style, iframe, object, embed,
 input, button, select, textarea,
-svg, canvas, video, audio, source, track, map, area
+svg, canvas, video, audio, source, track, map, area,
+template, noembed, noframes
 ```
 
 ### Unknown Elements

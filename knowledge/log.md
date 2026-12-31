@@ -20,6 +20,7 @@
 - [Format Support](formats/format-support.md) ODT: ODT/ODP parts stream through `xml::Pull`; late style definitions trigger a second body pass; formula objects read lazily; `styles.xml` read before `content.xml`.
 - [HTML Extraction](formats/html-extraction.md), [Threat Model](security/threat-model.md) T2c/T2d and S23, [Fuzzing](security/fuzzing.md), [Node.js Package](runtimes/node-package.md): `html_renderer` option (`tree` default, `streaming`, `auto`): one-pass tree builder (`html/stream.rs`) producing html5ever's arena for most real pages (doctype, head, scripts, forms, tables, select, SVG); `auto` falls back to html5ever with byte-identical output. Taken over from the Fetchkit project's design. WCXB PR slice: 56/70 pages streamed, 1.7x total.
 - [Evaluation Harness](operations/eval.md): Wasm speed re-run after the XML streaming PRs (`blood-anydoc-speed-2026-12-31-streaming.md`): Markkit O3 40.3 → 34.5 µs geomean, Oz 88.7 → 75.4.
+- [HTML Extraction](formats/html-extraction.md): `noembed`/`noframes` join the always-stripped elements; their raw-text bodies leaked as escaped markup.
 
 ## 2026-12-30
 
