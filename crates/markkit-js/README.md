@@ -102,7 +102,8 @@ await extractUrl('https://docs.example.com/page', { allowedHosts: ['docs.example
 | `preserveLinks` / `preserveImages` | `true` | Keep `[text](url)` / `![alt](src)` |
 | `includeHiddenSheets` | `false` | Render hidden spreadsheet sheets |
 | `pdfLayout` | `false` | Add `layout` geometry for PDFs |
-| `pdfRemoveRepeatedHeaders` | `false` | Drop running PDF headers/footers |
+| `removeRepeatedHeaders` | `false` | Drop running headers/footers (PDF margins; repeated PPTX/PPT/ODP/ODT page paragraphs) |
+| `chunkWords` | `0` | Add retrieval `chunks` of at most this many words (1-8192; 0 = off) |
 | `pdfPassword` | none | User or owner password for encrypted PDFs (empty-password files open without it) |
 | `pdfRtl` | `"auto"` | Source order of right-to-left PDF text: `auto`, `logical`, `visual-rtl`, `visual-ltr`, `preserve` (see docs/pdf.md) |
 | `pdfOcr`, `pdfOcrLanguage` | `false`, `"eng"` | OCR textless PDF pages with Tesseract |

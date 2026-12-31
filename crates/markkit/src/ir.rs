@@ -320,6 +320,13 @@ impl Node {
         }
     }
 
+    /// Remove this node's provenance (not its children's).
+    pub fn clear_source(&mut self) {
+        if let Some(slot) = self.source_slot() {
+            *slot = None;
+        }
+    }
+
     /// Attach provenance to a block; ignored for inline nodes and
     /// `ThematicBreak`. Returns `self` for chaining.
     pub fn with_source(mut self, src: Source) -> Self {

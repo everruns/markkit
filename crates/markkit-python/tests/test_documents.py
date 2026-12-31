@@ -35,6 +35,18 @@ class Documents(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "visual-rtl"):
             markkit.extract_document_sync(data, file_name="a.pdf", pdf_rtl="sideways")
 
+    def test_retrieval_chunks(self):
+        html = b"<h2>Install</h2><p>Run the installer now.</p><h2>Usage</h2><p>Call it.</p>"
+        plain = markkit.extract_document_sync(html, content_type="text/html")
+        self.assertNotIn("chunks", plain)
+        e = markkit.extract_document_sync(html, content_type="text/html", chunk_words=64)
+        self.assertEqual([c["headings"] for c in e["chunks"]], [["Install"], ["Usage"]])
+        self.assertEqual(e["chunks"][0]["text"], "## Install\n\nRun the installer now.")
+        self.assertEqual(len(e["chunks"][0]["id"]), 16)
+        with self.assertRaisesRegex(RuntimeError, "max_output_size"):
+            markkit.extract_document_sync(html, content_type="text/html", chunk_words=64,
+                                          limits=markkit.Limits(max_output_size=len(plain["markdown"]) + 5))
+
     def test_pdf_layout_and_limits(self):
         data = pdf("BT /F1 10 Tf 10 100 Td (Hi) Tj ET")
         plain = markkit.extract_document_sync(data, file_name="a.pdf")

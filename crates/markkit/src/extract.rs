@@ -29,6 +29,9 @@ pub struct Extraction {
     pub stats: ExtractionStats,
     /// Document metadata (HTML `<meta>`, Open Graph, JSON-LD); empty when unknown.
     pub metadata: Metadata,
+    /// Retrieval chunks when [`MarkkitBuilder::chunk_words`] is set; empty otherwise.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub chunks: Vec<crate::chunk::Chunk>,
     /// Per-page Markdown in extraction order (PDF with `split_pages(true)`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub pages: Option<Vec<PageOutput>>,
@@ -267,26 +270,41 @@ impl ParsedDocument {
         out
     }
 
-    /// [`ParsedDocument::render`] with `max_output_size` and the deadline enforced.
-    fn render_bounded(mut self, max_output: usize, budget: &Budget) -> crate::Result<Extraction> {
+    /// [`ParsedDocument::render`] with `max_output_size` and the deadline
+    /// enforced. With `chunk_words > 0` also chunks; chunk text shares the
+    /// output budget with the Markdown.
+    fn render_bounded(
+        mut self,
+        max_output: usize,
+        chunk_words: usize,
+        budget: &Budget,
+    ) -> crate::Result<Extraction> {
         let markdown = crate::render::MarkdownRenderer::new().render_bounded(
             &self.document,
             max_output,
             budget,
         )?;
+        let mut remaining = max_output - markdown.len();
+        // Chunk before per-page rendering, which moves blocks out of the IR.
+        let chunks = if chunk_words > 0 {
+            let chunks =
+                crate::chunk::chunk_bounded(&self.document, chunk_words, remaining, budget)?;
+            remaining -= chunks.iter().map(|c| c.text.len()).sum::<usize>();
+            chunks
+        } else {
+            Vec::new()
+        };
         let pages = match self.pages.take() {
-            Some(info) => {
-                let mut remaining = max_output - markdown.len();
-                Some(self.render_pages(info, |doc| {
-                    let md = crate::render::MarkdownRenderer::new()
-                        .render_bounded(doc, remaining, budget)?;
-                    remaining -= md.len();
-                    Ok(md)
-                })?)
-            }
+            Some(info) => Some(self.render_pages(info, |doc| {
+                let md = crate::render::MarkdownRenderer::new()
+                    .render_bounded(doc, remaining, budget)?;
+                remaining -= md.len();
+                Ok(md)
+            })?),
             None => None,
         };
         let mut out = self.into_extraction(markdown);
+        out.chunks = chunks;
         out.pages = pages;
         Ok(out)
     }
@@ -340,6 +358,7 @@ impl ParsedDocument {
             warnings: self.warnings,
             stats: self.stats,
             metadata: self.metadata,
+            chunks: Vec::new(),
         }
     }
 }
@@ -470,8 +489,12 @@ impl Markkit {
         hint: DocumentHint<'_>,
         budget: &Budget,
     ) -> crate::Result<Extraction> {
-        let parsed = self.parse_document_with(bytes, hint, budget)?;
-        parsed.render_bounded(self.config.limits.max_output_size, budget)
+        let (parsed, _) = self.parse_document_paged(bytes, hint, budget)?;
+        parsed.render_bounded(
+            self.config.limits.max_output_size,
+            self.config.chunk_words,
+            budget,
+        )
     }
 
     /// Parse a document (HTML, PDF, DOCX, PPTX, XLSX/XLSB/XLS/ODS, plain text, Markdown) into the IR without
@@ -499,13 +522,61 @@ impl Markkit {
         hint: DocumentHint<'_>,
         budget: &Budget,
     ) -> crate::Result<ParsedDocument> {
+        let (mut parsed, forced) = self.parse_document_paged(bytes, hint, budget)?;
+        if forced {
+            // Pages were recorded only for chunking / header removal.
+            parsed.document.visit_mut(&mut |n| n.clear_source());
+        }
+        Ok(parsed)
+    }
+
+    /// Parse, recording page provenance for paged formats when chunking or
+    /// header removal needs it (second value: it was forced on), then drop
+    /// running headers and footers for paged formats without PDF geometry.
+    fn parse_document_paged(
+        &self,
+        bytes: &[u8],
+        hint: DocumentHint<'_>,
+        budget: &Budget,
+    ) -> crate::Result<(ParsedDocument, bool)> {
         self.config.limits.check_input(bytes.len())?;
 
         let format = Format::detect(bytes, hint);
         if let Some(p) = self.config.parsers.select(bytes, hint, format) {
-            return self.parse_custom(p, bytes, budget);
+            return Ok((self.parse_custom(p, bytes, budget)?, false));
         }
+        let paged = matches!(
+            format,
+            Format::Pdf | Format::Pptx | Format::Ppt | Format::Odp | Format::Odt
+        );
+        let wants_pages = self.config.chunk_words > 0 || self.config.remove_repeated_headers;
+        // PDF records pages anyway when keeping layout or splitting pages.
+        let has_pages = self.config.track_sources
+            || (format == Format::Pdf && (self.config.pdf_layout || self.config.split_pages));
+        let forced = paged && wants_pages && !has_pages;
+        let owned;
+        let this = if forced {
+            let mut config = self.config.clone();
+            config.track_sources = true;
+            owned = Markkit::new(config);
+            &owned
+        } else {
+            self
+        };
+        let mut parsed = this.parse_builtin(format, bytes, hint, budget)?;
+        if self.config.remove_repeated_headers && paged && format != Format::Pdf {
+            crate::transform::remove_repeated_page_blocks(&mut parsed.document);
+        }
+        Ok((parsed, forced))
+    }
 
+    fn parse_builtin(
+        &self,
+        format: Format,
+        bytes: &[u8],
+        hint: DocumentHint<'_>,
+        budget: &Budget,
+    ) -> crate::Result<ParsedDocument> {
         match format {
             Format::Html => self.parse_html_doc(bytes, budget),
             Format::Pdf => self.parse_pdf(bytes, budget),

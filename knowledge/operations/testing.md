@@ -28,6 +28,7 @@ tags:
 | `crates/markkit/tests/doclang_integration.rs` | DocLang mapping (whitespace, OTSL tables, lists, tracks, threads, provenance), T10 security tests |
 | `crates/markkit/tests/document_detection.rs` | Format detection order and explicit unsupported errors |
 | `crates/markkit/tests/document_security.rs` | Zip bombs, grid amplification, XML entities, malformed containers |
+| `crates/markkit/tests/chunks.rs` | Retrieval chunks: boundaries, splitting, stable IDs, CJK, output cap shared with Markdown, hostile-input invariants, PPTX pages and footer removal |
 | `crates/markkit/tests/limits.rs` | Every `Limits` field enforced for HTML, DOCX, spreadsheets; small-stack depth ceiling |
 | `crates/markkit/tests/pdf_integration.rs` | PDF text layout, fonts/encodings, forms, page cap |
 | `crates/markkit/tests/pdf_structure.rs` | Columns, narrow gutters, tagged roles/ActualText, ruled/borderless/wrapped/merged cells, prose negatives, grid caps |

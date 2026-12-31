@@ -486,7 +486,7 @@ pub(super) fn analyze(
             let text = margin_key(&row.text());
             let margin = row.words.iter().all(|w| w.display[3] < page.height * 0.08)
                 || row.words.iter().all(|w| w.display[1] > page.height * 0.92);
-            if cfg.pdf_remove_repeated_headers && margin && repeated.contains(&text) {
+            if cfg.remove_repeated_headers && margin && repeated.contains(&text) {
                 let kind = if cy(row.words[0].display) < page.height * 0.5 {
                     "header"
                 } else {

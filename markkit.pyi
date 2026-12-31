@@ -15,6 +15,7 @@ from typing import Any, Awaitable, Literal, Optional, Sequence, TypedDict
 
 __all__ = [
     "Limits",
+    "Chunk",
     "Extraction",
     "ExtractionStats",
     "Metadata",
@@ -119,6 +120,24 @@ class Metadata(TypedDict, total=False):
     site_name: Optional[str]
     image: Optional[str]
 
+class Chunk(TypedDict, total=False):
+    """Retrieval chunk (``chunk_words > 0``). ``page``, ``headings``,
+    ``oversize`` and ``continued`` are absent when unset."""
+
+    id: str
+    """Content-addressed ID: 16 hex digits, ``-N`` for the N-th repeat."""
+    index: int
+    page: int
+    """1-based page or slide where the chunk starts (paged formats)."""
+    headings: list[str]
+    """Heading path in force at the chunk start, outermost first."""
+    text: str
+    """Chunk Markdown."""
+    words: int
+    oversize: bool
+    """A single unsplittable block exceeds the budget."""
+    continued: bool
+    """Starts with a piece of a block split across chunks."""
 class PageOutput(TypedDict):
     """One page of :attr:`Extraction.pages`."""
 
@@ -147,6 +166,8 @@ class Extraction(TypedDict, total=False):
     warnings: list[Warning]
     stats: ExtractionStats
     metadata: Metadata
+    chunks: list[Chunk]
+    """Retrieval chunks, only with ``chunk_words > 0``."""
     pages: list[PageOutput]
     """Per-page Markdown, only with ``split_pages=True`` on PDF input, in
     extraction order."""
@@ -161,7 +182,8 @@ def extract_document_sync(
     file_name: Optional[str] = None,
     content_type: Optional[str] = None,
     pdf_layout: bool = False,
-    pdf_remove_repeated_headers: bool = False,
+    remove_repeated_headers: bool = False,
+    chunk_words: int = 0,
     pdf_pages: Optional[str] = None,
     pdf_layout_mode: Literal["auto", "raw", "columns", "tables"] = "auto",
     split_pages: bool = False,
@@ -180,7 +202,9 @@ def extract_document_sync(
 
     The format is detected from ``content_type``, then the extension of
     ``file_name``, then magic bytes. ``pdf_layout`` adds PDF geometry,
-    ``pdf_remove_repeated_headers`` drops repeated page headers/footers,
+    ``remove_repeated_headers`` drops running page headers/footers (PDF,
+    PPTX, PPT, ODP, ODT), ``chunk_words`` adds retrieval ``chunks`` of at
+    most that many words (1-8192; 0 = off),
     ``pdf_pages`` selects PDF pages in order (``"1,3-5"``, ``"2-"``),
     ``pdf_layout_mode`` picks the reading-order/table strategy,
     ``split_pages`` adds per-page Markdown in ``pages``,

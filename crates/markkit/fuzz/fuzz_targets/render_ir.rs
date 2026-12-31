@@ -1,5 +1,6 @@
 //! Arbitrary IR → Markdown renderer. Covers trees no parser emits today
-//! (future formats, JSON IR from callers) against the S17 oracle.
+//! (future formats, JSON IR from callers) against the S17 oracle, plus
+//! retrieval chunks of the same tree (S22).
 #![no_main]
 
 use arbitrary::Arbitrary;
@@ -146,4 +147,11 @@ fn node(f: F, d: usize) -> Node {
 fuzz_target!(|nodes: Vec<F>| {
     let doc = Document::new(conv(nodes, 0));
     check_markdown(&MarkdownRenderer::new().render(&doc));
+    // Retrieval chunks split blocks in the IR and re-render: every chunk must
+    // pass the same oracle and stay within budget unless flagged (S22).
+    let max = doc.nodes.len() % 7 + 1;
+    for c in markkit::chunk::chunk_document(&doc, max) {
+        check_markdown(&c.text);
+        assert!(c.words <= max || c.oversize, "{c:?}");
+    }
 });

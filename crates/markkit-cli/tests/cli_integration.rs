@@ -480,3 +480,49 @@ fn mk_rejects_unknown_subcommand() {
     let output = markkit_bin().arg("frobnicate").output().unwrap();
     assert_eq!(output.status.code(), Some(2));
 }
+
+#[test]
+fn chunks_print_json_lines_and_json_array() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("doc.md");
+    std::fs::write(&path, "# One\n\nalpha beta\n\n# Two\n\ngamma delta\n").unwrap();
+    let path = path.to_str().unwrap();
+
+    let out = markkit_bin()
+        .args(["extract", "--file", path, "--chunks", "16"])
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let stdout = String::from_utf8(out.stdout).unwrap();
+    let lines: Vec<serde_json::Value> = stdout
+        .lines()
+        .map(|l| serde_json::from_str(l).unwrap())
+        .collect();
+    assert_eq!(lines.len(), 2);
+    assert_eq!(lines[0]["text"], "# One\n\nalpha beta");
+    assert_eq!(lines[1]["headings"][0], "Two");
+    assert_eq!(lines[0]["id"].as_str().unwrap().len(), 16);
+
+    let out = markkit_bin()
+        .args(["extract", "--file", path, "--chunks", "16", "--json"])
+        .output()
+        .unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(v["chunks"].as_array().unwrap().len(), 2);
+    assert!(v["markdown"].as_str().unwrap().contains("gamma"));
+}
+
+#[test]
+fn chunks_reject_out_of_range_budget() {
+    for bad in ["0", "8193", "-1", "many"] {
+        let out = markkit_bin()
+            .args(["extract", "--file", "x.md", "--chunks", bad])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(2), "--chunks {bad}");
+    }
+}

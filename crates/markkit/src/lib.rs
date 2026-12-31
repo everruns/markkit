@@ -166,6 +166,7 @@
 mod archive;
 #[cfg(any(feature = "tool", feature = "email"))]
 mod base64;
+pub mod chunk;
 pub mod config;
 mod csv;
 #[cfg(feature = "doc")]
@@ -246,6 +247,7 @@ struct GettingStartedDoctests;
 #[doc = include_str!("../../../docs/pdf.md")]
 struct PdfGuideDoctests;
 
+pub use chunk::Chunk;
 pub use config::{
     MarkkitBuilder, PageSelection, PdfLayoutMode, PdfOcrBackend, PdfPassword, PdfRtl,
 };

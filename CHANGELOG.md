@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- Retrieval chunks for search and RAG: `chunk_words(n)` (CLI `--chunks N`,
+  Python `chunk_words`, Node/WASM `chunkWords`) adds `chunks` to extractions.
+  Chunks follow headings, pages and tables within a word budget (1-8192), split
+  oversized tables (header repeated), lists and code blocks, carry the heading
+  path and page, and have content-addressed IDs that stay stable when other
+  parts of the document change. Chunk text counts toward `max_output_size`.
+- Running header/footer removal now covers PPTX, PPT, ODP and ODT pages (repeated
+  footers, slide numbers), not only PDF.
 - PDF page selection: `pdf_pages("1,3-5")` (`--pages`, `pdf_pages=`,
   `pdfPages`) extracts only those pages, in the given order (`2-` runs to the
   last page, `3,1` reorders). Page numbers in layout and `Source::page` stay
@@ -33,6 +41,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Breaking:** `pdf_remove_repeated_headers` is now `remove_repeated_headers`
+  (CLI `--remove-pdf-headers` → `--remove-headers`, Node/WASM
+  `pdfRemoveRepeatedHeaders` → `removeRepeatedHeaders`).
 - **Breaking:** presentation speaker notes (PPTX, PPT, ODP) are no longer
   rendered by default. Opt in with `include_slide_notes(true)`
   (`--slide-notes`, `include_slide_notes=True`, `includeSlideNotes`). Notes
@@ -42,6 +53,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   into a buffer sized from the declared size (still capped by the archive
   limits), slicing-by-8 CRC-32, and PDF structure trees no longer re-parse the
   page dictionary per element. Output is unchanged.
+- Faster CSV/TSV and plain-text extraction: the CSV reader scans bytes and
+  moves fields into cells instead of copying them, and clean UTF-8 text is no
+  longer copied a second time during line-ending normalization (10k-row CSV
+  about 12% faster, small files about 30%). Row/column caps and output are
+  unchanged.
 
 ### Fixed
 

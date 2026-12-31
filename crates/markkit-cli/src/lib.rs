@@ -288,9 +288,15 @@ enum Commands {
         /// Local ONNX recognition model for the ocrs backend
         #[arg(long, requires = "ocr")]
         ocr_recognition_model: Option<std::path::PathBuf>,
-        /// Suppress headers/footers repeated in PDF page margins
+        /// Drop running headers/footers (PDF page margins; repeated first/last
+        /// paragraphs of PPTX, PPT, ODP and ODT pages)
         #[arg(long)]
-        remove_pdf_headers: bool,
+        remove_headers: bool,
+        /// Split into retrieval chunks of at most WORDS words (1-8192). Adds a
+        /// `chunks` array to --json output; without --json prints one JSON
+        /// chunk per line (JSON Lines)
+        #[arg(long, value_name = "WORDS", value_parser = clap::value_parser!(u16).range(1..=8192))]
+        chunks: Option<u16>,
         /// PDF pages to extract, in this order: e.g. 1,3-5 or 2- (to the end)
         #[arg(long, value_name = "PAGES", value_parser = parse_pages)]
         pages: Option<markkit::PageSelection>,
@@ -463,7 +469,8 @@ async fn execute<H: CliHost>(cli: Cli, host: &H) -> Result<()> {
             ocr_backend,
             ocr_detection_model,
             ocr_recognition_model,
-            remove_pdf_headers,
+            remove_headers,
+            chunks,
             pages,
             split_pages,
             pdf_layout_mode,
@@ -487,7 +494,8 @@ async fn execute<H: CliHost>(cli: Cli, host: &H) -> Result<()> {
                 .pdf_layout(layout)
                 .pdf_ocr(ocr)
                 .pdf_ocr_language(ocr_language.unwrap_or_else(|| "eng".into()))
-                .pdf_remove_repeated_headers(remove_pdf_headers)
+                .remove_repeated_headers(remove_headers)
+                .chunk_words(chunks.map_or(0, usize::from))
                 .split_pages(split_pages)
                 .include_slide_notes(slide_notes)
                 .main_content(main_content);
@@ -568,6 +576,9 @@ async fn execute<H: CliHost>(cli: Cli, host: &H) -> Result<()> {
                 if let Some(layout) = extraction.layout {
                     output["layout"] = serde_json::to_value(layout)?;
                 }
+                if chunks.is_some() {
+                    output["chunks"] = serde_json::to_value(&extraction.chunks)?;
+                }
                 if let Some(pages) = extraction.pages {
                     output["pages"] = serde_json::to_value(pages)?;
                 }
@@ -575,6 +586,13 @@ async fn execute<H: CliHost>(cli: Cli, host: &H) -> Result<()> {
                     host,
                     &format!("{}\n", serde_json::to_string_pretty(&output)?),
                 )?;
+            } else if chunks.is_some() {
+                let mut out = String::new();
+                for chunk in &extraction.chunks {
+                    out.push_str(&serde_json::to_string(chunk)?);
+                    out.push('\n');
+                }
+                write_out(host, &out)?;
             } else {
                 write_out(host, &extraction.markdown)?;
             }
