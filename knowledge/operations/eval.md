@@ -443,8 +443,12 @@ Recorded runs, 2026-12-31: [quality](../../crates/markkit-eval/results/blood-any
 [speed](../../crates/markkit-eval/results/blood-anydoc-speed-2026-12-31.md). Blood is about
 3x faster than Markkit O3 per call on the fixtures (geomean over 55 files 13.5 vs 40.3 µs;
 anydoc 96, Markkit Oz 89; before the performance PRs #149/#151 Markkit was 54.0 O3 and 115 Oz
-on the 51 files then comparable). The rest of the gap is mostly fixed per-entry cost (ZIP
-inflate, XML tree build) on tiny inputs. Its module is smaller (1.0 vs 2.8 MB). On AgentDocBench it scores lower:
+on the 51 files then comparable). After the Office/ODF parsers moved to the XML event stream
+(#154/#155/#157/#158) the
+[re-run](../../crates/markkit-eval/results/blood-anydoc-speed-2026-12-31-streaming.md) gives
+Markkit O3 34.5 and Oz 75.4 µs (Blood 13.5, anydoc 95.8): DOCX/PPTX/ODT/ODP/XLSX 20-45% faster.
+The rest of the gap is mostly fixed per-entry cost (ZIP inflate) and non-XML formats on tiny
+inputs. Its module is smaller (1.0 vs 2.8 MB). On AgentDocBench it scores lower:
 PDF 0.574 (0.637 with `--layout auto`) vs Markkit 0.805, legacy XLS 0.506 vs 1.000, DOC/RTF
 ≈0.75 vs ≈0.999, PPTX 0.953 vs 0.995; level on DOCX/ODT/ODS/CSV/EPUB. Like anydoc it refuses
 image-only PDFs, but keeps the text pages of mixed ones.
