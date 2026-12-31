@@ -16,7 +16,6 @@
 //! the largest block, not the whole part.
 
 use std::borrow::Cow;
-use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
 
 use quick_xml::events::{BytesStart, Event};
@@ -160,14 +159,46 @@ fn local_of(name: &str) -> &str {
     name.rsplit_once(':').map_or(name, |(_, l)| l)
 }
 
+/// Slots per intern cache.
+const INTERN_SLOTS: usize = 256;
+
+/// Direct-mapped intern cache: one entry per slot, a colliding string just
+/// replaces it. Lookups are O(1) whatever the input, so crafted strings can
+/// only cost an allocation each (as with no interning), never a hash-flooding
+/// slowdown; that is why a fast unkeyed hash is fine here.
+struct Intern<K> {
+    slots: Box<[Option<(K, Name)>]>,
+}
+
+impl<K> Default for Intern<K> {
+    fn default() -> Self {
+        Intern {
+            slots: (0..INTERN_SLOTS).map(|_| None).collect(),
+        }
+    }
+}
+
+fn slot(s: &str) -> usize {
+    // FNV-1a over at most the first and last 16 bytes.
+    let b = s.as_bytes();
+    let head = &b[..b.len().min(16)];
+    let tail = &b[b.len().saturating_sub(16).max(head.len())..];
+    let mut h: u32 = 0x811C_9DC5 ^ b.len() as u32;
+    for &x in head.iter().chain(tail) {
+        h = (h ^ u32::from(x)).wrapping_mul(0x0100_0193);
+    }
+    (h as usize ^ (h as usize >> 16)) % INTERN_SLOTS
+}
+
 /// Builder state: interned names plus scratch stacks for attributes and
 /// children, so every finished list is collected once at its exact size.
 #[derive(Default)]
 struct Builder<'s> {
-    names: HashMap<Box<str>, Name>,
+    /// Qualified name → local name.
+    names: Intern<Box<str>>,
     /// Attribute values repeat heavily in OOXML (style ids, `val="0"`), so they
     /// are interned too.
-    values: HashSet<Rc<str>>,
+    values: Intern<()>,
     /// Open elements: name, attributes, start index of their children in `nodes`.
     open: Vec<(Name, Attrs, usize)>,
     nodes: Vec<XNode>,
@@ -179,21 +210,27 @@ struct Builder<'s> {
 
 impl Builder<'_> {
     fn name(&mut self, qname: &str) -> Name {
-        if let Some(n) = self.names.get(qname) {
+        let entry = &mut self.names.slots[slot(qname)];
+        if let Some((q, n)) = entry
+            && **q == *qname
+        {
             return n.clone();
         }
         let n = Name(Rc::from(local_of(qname)));
-        self.names.insert(qname.into(), n.clone());
+        *entry = Some((qname.into(), n.clone()));
         n
     }
 
     fn value(&mut self, v: &str) -> Name {
-        if let Some(k) = self.values.get(v) {
-            return Name(k.clone());
+        let entry = &mut self.values.slots[slot(v)];
+        if let Some(((), n)) = entry
+            && n.as_str() == v
+        {
+            return n.clone();
         }
-        let k: Rc<str> = Rc::from(v);
-        self.values.insert(k.clone());
-        Name(k)
+        let n = Name(Rc::from(v));
+        *entry = Some(((), n.clone()));
+        n
     }
 
     fn start(&mut self, start: &BytesStart<'_>) -> (Name, Attrs) {
@@ -462,5 +499,43 @@ mod tests {
     fn unknown_entities_dropped() {
         let root = parse(br#"<!DOCTYPE x [<!ENTITY e "boom">]><x>a&e;b</x>"#).unwrap();
         assert_eq!(root.child("x").unwrap().text(), "ab");
+    }
+
+    #[test]
+    fn intern_cache_collisions_keep_every_value() {
+        // Thousands of distinct names and values (far more than the cache
+        // slots, so slots collide and are replaced): every element keeps its
+        // own name and value, and repeats share one allocation.
+        let mut xml = String::from("<r>");
+        for i in 0..3000 {
+            xml.push_str(&format!(
+                "<p:e{} k{}=\"v{}\" same=\"x\"/>",
+                i % 700,
+                i % 300,
+                i
+            ));
+        }
+        xml.push_str("</r>");
+        let root = parse(xml.as_bytes()).unwrap();
+        let r = root.child("r").unwrap();
+        for (i, e) in r.elements().enumerate() {
+            assert_eq!(e.name.as_str(), format!("e{}", i % 700));
+            assert_eq!(
+                e.attr(&format!("k{}", i % 300)),
+                Some(format!("v{i}").as_str())
+            );
+            assert_eq!(e.attr("same"), Some("x"));
+        }
+        // Sharing is best effort (a colliding value evicts "x"), but repeats
+        // still mostly share one allocation.
+        let allocations = r
+            .elements()
+            .map(|e| Rc::as_ptr(&e.attrs[1].1.0) as *const u8 as usize)
+            .collect::<std::collections::HashSet<_>>()
+            .len();
+        assert!(
+            allocations < 300,
+            "{allocations} allocations for 3000 repeats"
+        );
     }
 }

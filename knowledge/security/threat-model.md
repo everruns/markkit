@@ -284,8 +284,10 @@ process, or smuggling content past a human reviewer.
   is only a test fixture writer): central directory, stored and deflate (`miniz_oxide`)
   entries, ZIP64 sizes. No writing, extraction to disk, encryption or legacy codecs.
 - Limits apply to bytes actually produced by the decompressor (inflate output capped at
-  the remaining entry/total budget + 1), never to attacker-controlled header sizes;
-  nothing is allocated from a declared size or count.
+  the remaining entry/total budget + 1), never to attacker-controlled header sizes.
+  The inflate buffer starts at the declared size clamped to that budget and to 16x the
+  compressed size + 4 KiB, so a lying size costs at most 16 bytes per input byte up front;
+  nothing else is allocated from a declared size or count.
 - The central directory is authoritative: an entry whose local header name differs, whose
   data runs past the input, whose CRC-32 mismatches, or that is encrypted or uses another
   method fails when read; duplicate names fail the archive at open (no parser differential
