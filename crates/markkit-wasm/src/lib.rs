@@ -268,8 +268,10 @@ impl Markkit {
             .map_err(js_err)?;
         let mut value = serde_json::to_value(&extraction).map_err(js_err)?;
         camel_case_keys(&mut value["metadata"]);
-        if let Some(layout) = value.get_mut("layout") {
-            camel_case_tree(layout);
+        for key in ["layout", "pages"] {
+            if let Some(v) = value.get_mut(key) {
+                camel_case_tree(v);
+            }
         }
         to_js(&value)
     }
