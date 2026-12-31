@@ -1,5 +1,7 @@
 //! Retrieval chunks (`chunk_words`) and running header/footer removal.
 
+#![cfg(all(feature = "html", feature = "markdown"))]
+
 mod common;
 
 use markkit::chunk::{Chunk, MAX_CHUNK_WORDS, chunk_document};
