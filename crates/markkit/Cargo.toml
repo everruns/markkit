@@ -23,7 +23,7 @@ rustdoc-args = ["--cfg", "docsrs"]
 
 [features]
 default = ["html"]
-html = ["dep:scraper", "dep:html5ever", "dep:ego-tree", "dep:url"]
+html = ["dep:scraper", "dep:html5ever", "dep:ego-tree"]
 pdf = ["dep:hayro-syntax", "dep:miniz_oxide", "dep:aes", "dep:md-5", "dep:sha2"]
 # Predefined CJK CMaps (90ms-RKSJ-H, UniGB-UCS2-H, ...) and Adobe CID→Unicode
 # orderings for composite fonts without ToUnicode. Adds ~250 KB of compressed tables.
@@ -81,7 +81,6 @@ schemars = { workspace = true, optional = true }
 scraper = { workspace = true, optional = true }
 ego-tree = { workspace = true, optional = true }
 html5ever = { workspace = true, optional = true }
-url = { workspace = true, optional = true }
 
 # Office documents (optional): ZIP containers use the in-crate reader
 # (`archive.rs`, inflate via miniz_oxide) and quick-xml
@@ -123,6 +122,7 @@ proptest.workspace = true
 pulldown-cmark.workspace = true
 criterion.workspace = true
 tower = { workspace = true }
+url = { workspace = true }  # differential test for html/urls.rs
 zip = { workspace = true }
 cfb = { workspace = true }
 miniz_oxide = { workspace = true }

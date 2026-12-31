@@ -10,9 +10,9 @@
 //!   at most [`MAX_JSONLD_NODES`] candidate nodes; serde_json caps nesting at 128. Invalid
 //!   JSON is ignored, never an error.
 
+use super::urls::Url;
 use scraper::{ElementRef, Html, Selector};
 use serde_json::Value;
-use url::Url;
 
 use crate::extract::Metadata;
 

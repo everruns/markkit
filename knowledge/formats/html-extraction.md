@@ -271,6 +271,12 @@ serde_json's 128-level recursion limit bounds nesting; invalid JSON is ignored.
 - Rewritten: scheme-less references only (`x.png`, `../a`, `/r`, `//cdn/x`, `?q`).
 - Untouched, byte-for-byte: absolute URLs of any scheme (incl. `javascript:`, `data:`,
   `mailto:`), empty, fragment-only `#id`. No base → nothing changes.
+- Resolver is in-crate (no `url` crate, so no ICU4X/IDNA stack in default or WASM builds):
+  RFC 3986 section 5 plus WHATWG cleanups (tab/newline removal, `\` as `/` in special
+  schemes, lowercase scheme/host, default ports dropped, IPv4 forms normalized, host
+  percent-decoding, `%2e` dot segments, component percent-encoding). Only divergence:
+  non-ASCII hosts stay Unicode instead of Punycode. Invalid host or port → reference kept
+  unchanged. A differential test (`url` as dev-dependency) and proptests pin the behavior.
 
 ## Edge Cases
 

@@ -103,6 +103,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   runtime dependency. Entries whose local header name disagrees with the
   central directory, CRC-32 mismatches, encrypted entries and duplicate
   entry names are rejected. `docx` builds drop from 34 to 17 crates.
+- Relative links, images and metadata URLs in HTML are resolved by Markkit's
+  own RFC 3986 resolver, so the `url` crate and its ICU4X/IDNA dependency
+  tree (~25 crates) are gone from default, CLI and WASM builds (default
+  build: 78 → 51 crates; WASM package: 125 → 98). Output matches the
+  previous resolver except that internationalized hosts stay Unicode
+  instead of Punycode.
 - Spreadsheets (XLSX/XLSM, XLS, ODS) are read by Markkit's own readers;
   the calamine dependency is gone (RUSTSEC-2026-0436, RUSTSEC-2026-0628:
   panics and unbounded allocations in its XLS/XLSB/ODS readers). Every
