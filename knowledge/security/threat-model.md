@@ -523,12 +523,15 @@ fields without end; hidden (`vanish`) text aimed at an LLM.
 **Mitigations**:
 - Every FIB field, piece, FKP and STD read is bounds-checked; truncated data ends the walk (no `unsafe`)
 - At most 65,536 pieces (`ResourceLimit`), 65,536 FKP pages per kind, 4096 styles; text capped by `ccpText`
+- A FIB without a CLX entry falls back to `fcMin..fcMac`, which must lie inside `WordDocument`
+  (inverted or out-of-stream ranges are rejected); decoded in the `lid` code page, no formatting read
 - Streams read through `max_archive_entry_size`; paragraphs and cells tick `max_nodes`; deadline checked
 - Fields tracked to depth 16 (deeper ones flattened), instructions capped at 4 KiB; link targets never fetched (S17)
 - Controls dropped (S18); hidden text skipped (T9); encrypted and pre-Word 97 files rejected; pictures,
   OLE objects and macros never read
 
-**Tests**: `doc_integration::hostile_doc_is_bounded`, `encrypted_and_old_versions_are_rejected`;
+**Tests**: `doc_integration::hostile_doc_is_bounded`, `encrypted_and_old_versions_are_rejected`,
+`fib_base_only_bad_range_is_rejected`;
 nightly `doc_bin` fuzz target.
 
 ### T8: Malicious PDFs

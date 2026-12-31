@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Word `.doc` files that have no piece table (only the basic file header, as
+  some generators write) now extract, decoded in the document's language code
+  page, instead of failing with "invalid CLX" or "missing 0Table stream".
+- `.xlsb` worksheets written without a sheet-data start record no longer come
+  out empty.
+
 ## [0.4.0] - 2026-12-31
 
 ### Highlights
