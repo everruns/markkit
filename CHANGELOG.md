@@ -82,6 +82,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- HTML: `<noembed>` and `<noframes>` content (raw text a browser never
+  shows) no longer leaks into the Markdown as escaped tags.
+
 - Word `.doc` files that have no piece table (only the basic file header, as
   some generators write) now extract, decoded in the document's language code
   page, instead of failing with "invalid CLX" or "missing 0Table stream".
