@@ -342,6 +342,7 @@ impl<'a> CompoundFile<'a> {
         None
     }
 
+    #[cfg(any(feature = "ppt", test))]
     pub(crate) fn exists(&self, path: &str) -> bool {
         self.find(path).is_some()
     }
