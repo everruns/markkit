@@ -215,6 +215,15 @@ Styles come from `styles.xml` and both automatic-style containers; parent chains
 are dropped, and `truncated_table` is emitted only when a non-empty cell was cut. Text is
 kept raw in the IR and escaped by the renderer (S17).
 
+ODT and ODP parts stream through `xml::Pull`, like DOCX: no XML tree is built. `styles.xml`
+is read first, then `content.xml` in one pass that collects its automatic styles and
+converts the body when reached. A style defined after the body (non-conforming, but legal
+XML) makes the body convert a second time with every style known, so output matches a
+whole-document lookup; within a part the first definition of a name wins, and
+`content.xml` styles override `styles.xml`. Embedded formula objects are read lazily when
+a frame refers to them (still at most `MAX_FORMULA_OBJECTS`). Because `styles.xml` is read
+before `content.xml`, a limit hit in both names `styles.xml`.
+
 ## DocLang Mapping
 
 DocLang is the LF AI & Data XML document markup (spec and XSD:

@@ -385,6 +385,19 @@ impl Budget {
         }
         Ok(())
     }
+
+    /// Nodes charged so far.
+    #[cfg_attr(not(feature = "odt"), allow(dead_code))]
+    pub fn nodes_used(&self) -> usize {
+        self.nodes.get()
+    }
+
+    /// Reset the node count, for a re-read of input that was already charged
+    /// (callers restore the higher count afterwards).
+    #[cfg_attr(not(feature = "odt"), allow(dead_code))]
+    pub fn set_nodes_used(&self, n: usize) {
+        self.nodes.set(n);
+    }
 }
 
 #[cfg(test)]
