@@ -347,6 +347,7 @@ impl<'a> CompoundFile<'a> {
         self.find(path).is_some()
     }
 
+    #[cfg(any(feature = "spreadsheet", test))]
     pub(crate) fn is_stream(&self, path: &str) -> bool {
         self.find(path)
             .is_some_and(|i| self.entries[i].kind == TYPE_STREAM)
