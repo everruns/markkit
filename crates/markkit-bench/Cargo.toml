@@ -1,6 +1,6 @@
 # Benchmark harness for markkit extraction.
 # Measures latency, ops/sec, throughput and heap allocations per case and saves
-# JSON + Markdown reports to results/ (committed, like bashkit-bench).
+# JSON + Markdown reports (filed under benchmarks/results/native by `just bench native`).
 # Usage: cargo run -p markkit-bench --release -- [options]
 
 [package]
@@ -11,6 +11,7 @@ license.workspace = true
 authors.workspace = true
 description = "Benchmark tool for markkit markdown extraction"
 publish = false
+default-run = "markkit-bench"
 
 [[bin]]
 name = "markkit-bench"

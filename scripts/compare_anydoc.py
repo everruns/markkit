@@ -17,7 +17,7 @@ convert`), never fetched as a binary. `--blood DIR` adds Blood AnyDoc (a Wasm
 port of anydoc) from a local checkout: its prebuilt zero-import Wasm runs under
 Node through the checkout's `cli.mjs`; PDFs run twice, default (`raw`) and
 `--layout auto` (`blood_auto`, PDF only). Requires LibreOffice (`soffice`) for the
-legacy corpus and a prepared PR scope (`just eval-public-prepare`).
+legacy corpus and a prepared PR scope (`just bench-setup`); run it as `just bench anydoc`.
 """
 import argparse
 import json
@@ -206,7 +206,7 @@ def markdown_report(rows, results, provenance, tools=("markkit", "anydoc")):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--out", type=Path, default=ROOT / "crates/markkit-eval/results")
+    parser.add_argument("--out", type=Path, default=ROOT / "target/bench/anydoc")
     parser.add_argument("--no-legacy", action="store_true", help="skip the LibreOffice-derived corpus")
     parser.add_argument("--blood", type=Path, help="Blood AnyDoc checkout to compare as well (needs node)")
     args = parser.parse_args()

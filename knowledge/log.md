@@ -27,6 +27,7 @@
 - [HTML Extraction](formats/html-extraction.md): streaming builder accepts tokenizer parse errors as html5ever recovers them (name chars, stray `/`, `</>`/`</ x>`, char refs without `;`); `HtmlPage::html()` unwraps unsafe tag names. WCXB dev 1,125 → 1,220 of 1,361 streamed.
 - [HTML Extraction](formats/html-extraction.md): streaming builder models active formatting elements (reconstruction, Noah's ark, adoption agency) with bounds (64 entries, 2x cap); `</body>` in `select`, `</head>` after head and `</body>` in SVG fixed. WCXB dev 1,220 → 1,291 of 1,361 streamed.
 - [HTML Extraction](formats/html-extraction.md): streaming builder supports `caption` ("in caption" mode with a formatting marker). WCXB dev 1,291 → 1,312 of 1,361 streamed.
+- [Performance Results](operations/performance-results.md): benchmarks standardized: one registry (`scripts/bench.py` `SUITES`), `just bench SUITE`, one results layout `benchmarks/results/<suite>/<date>[-<moniker>][-<label>]`, `run` provenance block, one summary chart, catalog checked by script tests. Mira runs move to `target/mira-runs/`; [Evaluation Harness](operations/eval.md) commands and links updated.
 
 ## 2026-12-30
 

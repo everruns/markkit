@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Breaking (dev tooling):** benchmarks are standardized. `just bench` lists every suite
+  (speed and quality, Markkit-only and head-to-head) and `just bench SUITE [args]` runs one;
+  results go to `benchmarks/results/<suite>/<date>[-<machine>][-<label>].*` with a common
+  `run` provenance block. `just bench-chart` renders one summary image
+  (`benchmarks/summary.png`: quality and Wasm time per format vs anydoc and Blood AnyDoc).
+  Replaces `bench-accurate`, `bench-quick`, `bench-list`, `bench-criterion`, `eval`,
+  `eval-list`, `eval-pdf`, `eval-llm`, `eval-public*`, `eval-ocr*`, `eval-rtl`,
+  `eval-anydoc` and `bench-blood-anydoc`; committed results moved out of
+  `crates/markkit-bench/results/` and `crates/markkit-eval/results/`. The HTML renderer
+  timing harness is now in the repo (`just bench html-renderer`).
+
 ## [0.5.0] - 2026-12-31
 
 ### Highlights

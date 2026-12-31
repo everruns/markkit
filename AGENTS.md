@@ -44,7 +44,7 @@ Fix root cause. Unsure: read more code; if stuck, ask w/ short options. Unrecogn
 | operations/examples | `examples/` contents and requirements |
 | operations/maintenance | Maintenance invocation contract + checklist + workflow credential audit |
 | operations/release-process | Agent-driven release, crates.io + PyPI + npm |
-| operations/performance-results | Benchmark harness, metrics, committed results |
+| operations/performance-results | Benchmark suites, `just bench`, results layout, metrics |
 | operations/eval | mira eval study: dataset, checks, metrics, baseline |
 
 ### Documentation
@@ -79,15 +79,11 @@ just lint          # clippy -D warnings
 just check         # fmt + clippy + test + knowledge + scripts + examples
 just check-okf     # knowledge/ OKF conformance
 just examples      # Run every example
-just bench         # Benchmark harness, saves results to crates/markkit-bench/results
-just bench-criterion # Criterion micro-benches (crates/markkit/benches)
-just eval-public-setup   # Pinned Mira + isolated Python scorer environment
-just eval-public-prepare # Download and verify public corpora (PR slice)
-just eval-public        # Release WCXB + AgentDocBench runs and regression gate
-just eval-pdf           # Authored PDF text/layout/table expectations
-just ocr-models         # Verify optional OCR model assets and attribution
-just eval-ocr           # Tesseract/ocrs quality, geometry, timing and memory comparison
-just eval-anydoc        # Markkit vs firecrawl/anydoc on AgentDocBench (+ LibreOffice legacy re-saves)
+just bench         # List every benchmark suite (speed + quality); see benchmarks/README.md
+just bench SUITE   # Run one (native, criterion, html-renderer, public, extract, pdf, pdf-rtl, qa, ocr, ocr-engines, anydoc, wasm-speed); saves benchmarks/results/<suite>/
+just bench-setup   # Pinned Mira + scorer venv + public corpora (PR slice)
+just bench-chart   # Re-render benchmarks/summary.png from the latest anydoc + wasm-speed runs
+just ocr-models    # Verify optional OCR model assets and attribution
 just pre-pr        # Pre-PR checks
 ```
 
@@ -98,7 +94,7 @@ just pre-pr        # Pre-PR checks
 | `markkit` | Core extraction library (HTML, DOCX, spreadsheets) |
 | `markkit-cli` | CLI, installed command `mk` (Homebrew `everruns/tap/markkit`) |
 | `markkit-bench` | Benchmark harness: ops/s, throughput, allocations; results committed |
-| `markkit-eval` | Extraction-quality eval, mira study (`just eval`) |
+| `markkit-eval` | Extraction-quality eval, mira study (`just bench extract`) |
 | `markkit-python` | Python bindings (PyO3), module `markkit` |
 | `markkit-js` | Node.js bindings (NAPI-RS), package `@everruns/markkit` |
 | `markkit-wasm` | Browser/edge WebAssembly (wasm-bindgen), package `@everruns/markkit-wasm` |

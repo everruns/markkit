@@ -59,10 +59,10 @@ each security test states exactly which bytes it feeds the parser.
   [Fuzzing](../security/fuzzing.md)
 - **Security**: one or more tests per mitigated threat; the
   [Threat Model](../security/threat-model.md) maps threats to test names
-- **Benchmarks**: `just bench` runs `markkit-bench` (ops/s, throughput, allocations)
-  and saves results; `just bench-criterion` for micro-benchmarks. See
-  [Performance Results](performance-results.md)
-- **Eval**: `just eval` scores extraction quality (mira study, not a gate); its
+- **Benchmarks**: `just bench SUITE` runs any speed or quality suite (`native`
+  markkit-bench, `criterion`, `public`, `anydoc`, ...) and files results under
+  `benchmarks/results/<suite>/`. See [Performance Results](performance-results.md)
+- **Eval**: `just bench extract` scores extraction quality (mira study, not a gate); its
   unit tests run in `cargo test`. See [Evaluation Harness](eval.md)
 
 The independent Email body compatibility job builds and tests `email-body` on

@@ -1,7 +1,7 @@
 ---
 type: Playbook
 title: Performance Results
-description: Benchmark harnesses, measured metrics, committed result locations, naming, and run contract.
+description: Benchmark suites, the `just bench` runner, committed results layout and naming, metrics, and run contract.
 tags:
   - markkit
   - benchmarks
@@ -13,16 +13,54 @@ tags:
 ## Status
 Implemented
 
-Benchmark runs are historical artifacts committed to the repo, following
-everruns/bashkit's `bashkit-bench` layout. Reviewers compare a PR's run with the
-latest committed run from the same moniker.
+Every benchmark, speed or quality, Markkit-only or head-to-head, is a suite in
+one registry (`SUITES` in `scripts/bench.py`), runs through one entry point and
+files its report in one layout. Catalog, latest run per suite and the summary
+chart: `benchmarks/README.md`.
 
-## Harnesses
+## Standard
 
-| Harness | Purpose | Results |
-|---------|---------|---------|
-| `markkit-bench` (`crates/markkit-bench`) | End-to-end extraction per case: latency, ops/s, throughput, heap allocations | `crates/markkit-bench/results/` |
-| Criterion (`crates/markkit/benches/extraction.rs`) | Statistically rigorous micro-benchmarks | `target/criterion/` (not committed) |
+- **Run**: `just bench` lists suites; `just bench SUITE [args]` runs one.
+  `--label NAME` and `--no-save` belong to the runner wherever they appear;
+  every other argument goes to the harness. `just bench-setup` prepares the
+  scorer venv, Mira and public corpora (once per checkout/scope).
+- **Results**: `benchmarks/results/<suite>/<YYYY-MM-DD>[-<moniker>][-<label>].<ext>`.
+  Speed suites carry the machine moniker (`<host>-<os>-<arch>`, sanitized to
+  `[a-z0-9._-]`) because timings compare only on one machine. A same-day name
+  clash gets `-2`; an unlabelled run sorts before labelled re-runs that day.
+- **Provenance**: the runner prepends a `run` block to each JSON report: suite,
+  kind, date, command, git revision, dirty flag, machine (moniker, OS, arch,
+  CPUs). Harness-specific provenance stays in the report as before.
+- **Scratch**: harnesses write into `target/bench/<suite>/<timestamp>/`; only the
+  runner copies into `benchmarks/results/`. Mira run folders live in
+  `target/mira-runs/` (`mira.toml`).
+- **Chart**: `just bench-chart` renders `benchmarks/summary.{svg,png,md}` from the
+  latest `anydoc` (prefers a `blood` run) and `wasm-speed` results: quality index
+  and Wasm time per format for Markkit, anydoc and Blood AnyDoc. One static image
+  on purpose; it is the picture to share.
+- **Catalog**: `just bench-catalog` regenerates the suite table in
+  `benchmarks/README.md`; `scripts/tests/test_bench.py` fails when it is stale.
+- **New benchmark**: add a `Suite` (name, kind, compares, corpus, cadence,
+  steps, collect, machine), run it once, commit the result and catalog. No new
+  recipes, no output folders elsewhere, no out-of-tree timing scripts.
+
+## Suites
+
+| Suite | Kind | Harness |
+|-------|------|---------|
+| `native` | speed | `markkit-bench` (`crates/markkit-bench`): end-to-end per case, latency, ops/s, throughput, heap allocations |
+| `criterion` | speed | `crates/markkit/benches/extraction.rs`, not saved (`target/criterion/`) |
+| `html-renderer` | speed | `markkit-bench --bin html-renderer`: tree vs `HtmlRenderer::Auto` on WCXB pages, best of 5 batches, fails if Markdown differs |
+| `public` | quality+speed | `scripts/public_benchmarks/run.py`: WCXB + AgentDocBench through Mira, CI gate (see [Evaluation Harness](eval.md)) |
+| `extract`, `pdf`, `qa` | quality | mira studies in `markkit-eval` |
+| `pdf-rtl` | quality | `scripts/rtl_corpus.py` known-answer set |
+| `ocr`, `ocr-engines` | quality+speed | `scripts/ocr_verify.py` (adoption gate), `scripts/compare_pdf_ocr.py` |
+| `anydoc` | quality+speed | `scripts/compare_anydoc.py`: Markkit vs firecrawl/anydoc (+ Blood AnyDoc) on AgentDocBench |
+| `wasm-speed` | speed | `scripts/compare_blood_anydoc.mjs`: Wasm Markkit Oz/O3 vs Blood AnyDoc vs anydoc, Blood's method |
+
+The rest of this page defines the `native` suite's metrics and corpus.
+
+committed) |
 
 ## Metrics (per case)
 
@@ -49,26 +87,10 @@ committed binaries, within default builder limits. Categories: `html`, `docx`,
 `spreadsheet`, `detect`. Adding or changing a case changes the numbers; note it
 in the PR and in `log.md`, since older runs stop being comparable for that case.
 
-## Result Files
-
-`results/bench-<moniker>-<unix-ts>.json` plus matching `.md`. Moniker defaults
-to `<hostname>-<os>-<arch>`, overridable with `--moniker`, sanitized to
-`[A-Za-z0-9._-]` with no leading dot (no path traversal from hostnames).
-
-## Run Commands
-
-| Recipe | Saves | Use |
-|--------|-------|-----|
-| `just bench` | yes | Default run (20 iterations, 3 warmup) |
-| `just bench-accurate` | yes | 100 iterations, 10 warmup |
-| `just bench-quick [--category C] [--filter S]` | no | Exploration |
-| `just bench-list` | no | List cases |
-| `just bench-criterion` | no | Criterion micro-benches |
-
 ## Contract
 
 Public corpus conversion timing is separate from these in-process generated
-workloads. `just eval-public` builds the release CLI and records the median of
+workloads. `just bench public` builds the release CLI and records the median of
 three fresh processes after one untimed warm-up, sequentially; startup is included,
 downloads/scoring are excluded. Public reports pair duration with quality and
 record source/binary/compiler/platform provenance. Latency is reported, not gated

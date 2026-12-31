@@ -93,66 +93,45 @@ fuzz-build:
     cd crates/markkit && cargo +nightly fuzz build -O
 
 # ─── Benchmarks ──────────────────────────────────────────────
+# One registry (scripts/bench.py), one entry point, one results folder:
+#   just bench                 list suites
+#   just bench SUITE [args]    run one; saves benchmarks/results/<suite>/<date>[-<machine>][-<label>].*
+# --label NAME and --no-save are taken anywhere; every other arg goes to the harness.
+# Catalog + latest runs: benchmarks/README.md; contract: knowledge/operations/performance-results.md.
 
-# Run the benchmark harness and save JSON/Markdown results to crates/markkit-bench/results/
-bench:
-    cargo run -p markkit-bench --release -- --save
+# List suites, or run one (just bench native --iterations 100; just bench anydoc --blood ../blood-anydoc)
+bench suite="" *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -z "{{suite}}" ]; then python3 scripts/bench.py list; else python3 scripts/bench.py run {{suite}} {{args}}; fi
 
-# Benchmark with more iterations for accuracy and save results
-bench-accurate:
-    cargo run -p markkit-bench --release -- --iterations 100 --warmup 10 --save
-
-# Exploratory run, nothing saved (e.g. just bench-quick --category html)
-bench-quick *args:
-    cargo run -p markkit-bench --release -- {{args}}
-
-# List benchmark cases
-bench-list:
-    cargo run -p markkit-bench --release -- --list
-
-# Run criterion micro-benchmarks for the core crate
-bench-criterion *args:
-    cargo bench -p markkit --bench extraction {{args}}
-
-# ─── Eval ────────────────────────────────────────────────────
-
-# Evals run through the mira host CLI (cargo install mira-cli); markkit-eval is
-# the study binary. Saved runs: crates/markkit-eval/results (mira.toml).
-# See knowledge/operations/eval.md.
-
-# List advertised evals, samples, scorers, and targets
-eval-list:
-    mira list --study-bin markkit-eval
-
-# Run the extraction-quality eval. Extra mira flags pass through, e.g.
-#   just eval --tag docs --format html --out report.html
-eval *args:
-    mira run --study-bin markkit-eval markkit_extract {{args}}
-
-# PDF text/layout quality, including column and table reconstruction.
-eval-pdf *args:
-    mira run --study-bin markkit-eval markkit_pdf {{args}}
-
-# Run the LLM QA eval (markkit markdown vs raw HTML as model context). Needs
-# ANTHROPIC_API_KEY / OPENROUTER_API_KEY; unkeyed targets are skipped. Keys live
-# in Doppler: doppler run -- just eval-llm
-eval-llm *args:
-    mira run --study-bin markkit-eval markkit_qa {{args}}
-
-# Install pinned public-benchmark scorer dependencies and verified Mira (Linux x86_64).
-eval-public-setup:
+# Pinned scorer venv + verified Mira, then download/verify public corpora (PR slice; --scope dev|test for more)
+bench-setup *args:
     python3 -m venv target/public-benchmarks/venv
     target/public-benchmarks/venv/bin/python -m pip install --require-hashes -r scripts/public_benchmarks/requirements.txt
     target/public-benchmarks/venv/bin/python scripts/public_benchmarks/install_mira.py
-
-# Download and verify the fixed PR sample, or --scope dev / test. Evaluation is offline.
-eval-public-prepare *args:
     target/public-benchmarks/venv/bin/python scripts/public_benchmarks/prepare.py {{args}}
 
-# Release CLI, public quality scores, conversion timing and canonical regression gate.
-eval-public *args:
-    cargo build --locked --release -p markkit-cli
-    target/public-benchmarks/venv/bin/python scripts/public_benchmarks/run.py {{args}}
+# Re-render benchmarks/summary.{svg,png,md} from the latest committed anydoc + wasm-speed runs
+bench-chart:
+    python3 scripts/bench.py chart --png
+    python3 scripts/bench.py catalog
+
+# Refresh the suite catalog in benchmarks/README.md (CI checks it is current)
+bench-catalog:
+    python3 scripts/bench.py catalog
+
+# List markkit-bench cases (native suite)
+bench-cases:
+    cargo run -p markkit-bench --release -- --list
+
+# Score the out-of-tree pdfc-ocr candidate against Tesseract and ocrs (ocr suite, label pdfc)
+bench-ocr-pdfc tessdata="/usr/share/tesseract-ocr/5/tessdata" *args="":
+    cargo build --release --locked --manifest-path scripts/ocr_candidates/pdfc_probe/Cargo.toml
+    python3 scripts/prepare_ocr_models.py
+    python3 scripts/bench.py run --label pdfc ocr --engines tesseract,ocrs --runs 3 \
+        --command-engine 'pdfc-ocr=scripts/ocr_candidates/pdfc_probe/target/release/pdfc-probe {image} {{tessdata}}/{language}.traineddata' \
+        --command-engine 'tesseract-cli=tesseract {image} - -l {language} --psm 3' {{args}}
 
 # ─── Security & Audit ───────────────────────────────────────
 
@@ -215,42 +194,6 @@ docs-build:
 ocr-models *args:
     python3 scripts/prepare_ocr_models.py {{args}}
 
-# Repeated Tesseract vs ocrs comparisons on the existing pinned public scans.
-eval-ocr *args:
-    target/public-benchmarks/venv/bin/python scripts/compare_pdf_ocr.py {{args}}
-
-# Right-to-left PDF known-answer set (Arabic/Hebrew/Persian/Urdu; needs ReportLab, libfribidi, fonts-noto-core).
-eval-rtl dir="target/rtl-corpus":
-    cargo build --release -p markkit-cli
-    python3 scripts/rtl_corpus.py generate {{dir}}
-    python3 scripts/rtl_corpus.py score {{dir}} target/release/mk
-
-# Markkit vs firecrawl/anydoc (pinned, built from crates.io) on AgentDocBench + LibreOffice re-saves.
-eval-anydoc *args:
-    target/public-benchmarks/venv/bin/python scripts/compare_anydoc.py {{args}}
-
-# Wasm speed vs Blood AnyDoc + @firecrawl/anydoc-wasm (local paths, nothing fetched), Blood's method.
-# Add Blood to the quality run with: just eval-anydoc --blood BLOOD
-bench-blood-anydoc blood anydoc *args:
-    bash scripts/install-wasm-bindgen.sh
-    for p in wasm-release release; do \
-      cargo build --locked -p markkit-wasm --features bench-all-formats --target wasm32-unknown-unknown --profile $p && \
-      wasm-bindgen target/wasm32-unknown-unknown/$p/markkit_wasm.wasm --target web --out-dir target/blood-compare/mk-$p --out-name markkit_wasm; \
-    done
-    node scripts/compare_blood_anydoc.mjs --blood {{blood}} --anydoc {{anydoc}} --markkit markkit_oz=target/blood-compare/mk-wasm-release --markkit markkit_o3=target/blood-compare/mk-release {{args}}
-
-# OCR verification: pinned corpus + ground truth, CER/WER gates vs Tesseract (eng, ukr, chi_sim).
-eval-ocr-verify *args:
-    python3 scripts/ocr_verify.py {{args}}
-
 # Check (or with --write, regenerate) the OCR corpus against its manifest.
 ocr-corpus *args:
     python3 scripts/ocr_corpus.py {{args}}
-
-# Score the out-of-tree pdfc-ocr candidate against Tesseract and ocrs.
-eval-ocr-verify-pdfc tessdata="/usr/share/tesseract-ocr/5/tessdata" *args="":
-    cargo build --release --locked --manifest-path scripts/ocr_candidates/pdfc_probe/Cargo.toml
-    python3 scripts/prepare_ocr_models.py
-    python3 scripts/ocr_verify.py --engines tesseract,ocrs --runs 3 \
-        --command-engine 'pdfc-ocr=scripts/ocr_candidates/pdfc_probe/target/release/pdfc-probe {image} {{tessdata}}/{language}.traineddata' \
-        --command-engine 'tesseract-cli=tesseract {image} - -l {language} --psm 3' {{args}}
