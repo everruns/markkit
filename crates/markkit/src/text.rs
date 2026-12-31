@@ -35,7 +35,11 @@ pub(crate) fn decode(bytes: &[u8]) -> Decoded {
         utf8(bytes, &mut warnings)
     };
     Decoded {
-        text: normalize(&raw),
+        text: if needs_normalize(&raw) {
+            normalize(&raw)
+        } else {
+            raw
+        },
         warnings,
     }
 }
@@ -75,6 +79,13 @@ fn utf16(
         ));
     }
     s
+}
+
+/// Whether [`normalize`] would change `s` (CR or an ASCII control other than
+/// tab and LF); a byte scan, so clean input is not copied twice.
+fn needs_normalize(s: &str) -> bool {
+    s.bytes()
+        .any(|b| (b < 0x20 && b != b'\t' && b != b'\n') || b == 0x7F)
 }
 
 /// CRLF/CR → LF; drop C0 controls (except `\t`, `\n`) and DEL.
@@ -183,5 +194,23 @@ mod tests {
             ])
         );
         assert_eq!(ir("\n \n").1, 0);
+    }
+
+    #[test]
+    fn needs_normalize_agrees_with_normalize() {
+        for s in [
+            "",
+            "plain",
+            "tab\tand\nlf",
+            "crlf\r\n",
+            "cr\r",
+            "nul\0",
+            "del\x7f",
+            "esc\x1b[0m",
+            "unicode é — \u{85}",
+            "\u{2028}",
+        ] {
+            assert_eq!(needs_normalize(s), normalize(s) != s, "{s:?}");
+        }
     }
 }

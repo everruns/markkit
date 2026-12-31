@@ -33,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   into a buffer sized from the declared size (still capped by the archive
   limits), slicing-by-8 CRC-32, and PDF structure trees no longer re-parse the
   page dictionary per element. Output is unchanged.
+- Faster CSV/TSV and plain-text extraction: the CSV reader scans bytes and
+  moves fields into cells instead of copying them, and clean UTF-8 text is no
+  longer copied a second time during line-ending normalization (10k-row CSV
+  about 12% faster, small files about 30%). Row/column caps and output are
+  unchanged.
 
 ### Fixed
 

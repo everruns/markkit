@@ -42,9 +42,11 @@ pub(crate) fn parse(
     let mut warnings = Vec::new();
 
     let mut reader = Reader::new(text, delim, max_cols);
-    let mut records: Vec<Vec<String>> = Vec::new();
+    let mut records: Vec<Vec<TableCell>> = Vec::new();
     let mut truncated_rows = false;
-    while let Some(rec) = reader.next_record() {
+    // One field buffer reused for every record; its strings move into cells.
+    let mut rec: Vec<String> = Vec::new();
+    while reader.next_record_into(&mut rec) {
         if budget.expired() {
             return Err(budget.timeout_error());
         }
@@ -56,7 +58,16 @@ pub(crate) fn parse(
             truncated_rows = true;
             break;
         }
-        records.push(rec);
+        let mut cells = Vec::with_capacity(rec.len());
+        cells.extend(rec.drain(..).map(|mut f| {
+            trim_in_place(&mut f);
+            TableCell::new(if f.is_empty() {
+                vec![]
+            } else {
+                vec![Node::Text(f)]
+            })
+        }));
+        records.push(cells);
     }
     if reader.unterminated {
         warnings.push(crate::extract::Warning::new(
@@ -78,18 +89,7 @@ pub(crate) fn parse(
     }
 
     let width = records.iter().map(Vec::len).max().unwrap_or(0);
-    let mut rows = records.into_iter().map(|rec| {
-        let mut cells: Vec<TableCell> = rec
-            .iter()
-            .map(|f| {
-                let f = f.trim();
-                TableCell::new(if f.is_empty() {
-                    vec![]
-                } else {
-                    vec![Node::Text(f.to_string())]
-                })
-            })
-            .collect();
+    let mut rows = records.into_iter().map(|mut cells| {
         cells.resize_with(width, || TableCell::new(vec![]));
         cells
     });
@@ -114,6 +114,16 @@ pub(crate) fn parse(
         rows: n,
         tables: 1,
     })
+}
+
+/// Trim surrounding whitespace without reallocating the field.
+fn trim_in_place(f: &mut String) {
+    let end = f.trim_end().len();
+    f.truncate(end);
+    let lead = f.len() - f.trim_start().len();
+    if lead > 0 {
+        f.drain(..lead);
+    }
 }
 
 fn sniff_delimiter(text: &str) -> char {
@@ -150,9 +160,12 @@ fn sniff_delimiter(text: &str) -> char {
     CANDIDATES[best]
 }
 
+/// Byte-scanning reader: delimiters, quotes and LF are ASCII, so runs between
+/// them are copied as whole `str` slices instead of char by char.
 struct Reader<'a> {
-    chars: std::iter::Peekable<std::str::Chars<'a>>,
-    delim: char,
+    text: &'a str,
+    pos: usize,
+    delim: u8,
     max_cols: usize,
     unterminated: bool,
     truncated_cols: bool,
@@ -160,58 +173,86 @@ struct Reader<'a> {
 
 impl<'a> Reader<'a> {
     fn new(text: &'a str, delim: char, max_cols: usize) -> Self {
+        debug_assert!(delim.is_ascii());
         Self {
-            chars: text.chars().peekable(),
-            delim,
+            text,
+            pos: 0,
+            delim: delim as u8,
             max_cols,
             unterminated: false,
             truncated_cols: false,
         }
     }
 
-    /// Next record, or `None` at end of input. Input is LF-normalized.
-    fn next_record(&mut self) -> Option<Vec<String>> {
-        self.chars.peek()?;
-        let mut rec = Vec::new();
+    /// Next record into `rec` (cleared first); false at end of input. Input is
+    /// LF-normalized.
+    fn next_record_into(&mut self, rec: &mut Vec<String>) -> bool {
+        rec.clear();
+        let bytes = self.text.as_bytes();
+        if self.pos >= bytes.len() {
+            return false;
+        }
         let mut field = String::new();
-        let mut quoted = false;
+        // Only whitespace so far in this field: a `"` here opens a quoted field.
         let mut at_start = true;
         loop {
-            let Some(c) = self.chars.next() else {
-                if quoted {
-                    self.unterminated = true;
-                }
-                self.push_field(&mut rec, &mut field);
-                return Some(rec);
-            };
-            if quoted {
-                if c == '"' {
-                    if self.chars.peek() == Some(&'"') {
-                        self.chars.next();
-                        field.push('"');
-                    } else {
-                        quoted = false;
-                    }
-                } else {
-                    field.push(c);
-                }
-                continue;
-            }
-            if c == self.delim {
-                self.push_field(&mut rec, &mut field);
-                at_start = true;
-            } else if c == '\n' {
-                self.push_field(&mut rec, &mut field);
-                return Some(rec);
-            } else if c == '"' && at_start && field.trim().is_empty() {
-                field.clear();
-                quoted = true;
+            // Unquoted run up to the next delimiter, LF or quote.
+            let rest = &bytes[self.pos..];
+            let stop = rest
+                .iter()
+                .position(|&b| b == self.delim || b == b'\n' || b == b'"');
+            let run = &self.text[self.pos..self.pos + stop.unwrap_or(rest.len())];
+            field.push_str(run);
+            if at_start && !run.chars().all(char::is_whitespace) {
                 at_start = false;
-            } else {
-                field.push(c);
-                if !c.is_whitespace() {
+            }
+            let Some(stop) = stop else {
+                self.pos = bytes.len();
+                self.push_field(rec, &mut field);
+                return true;
+            };
+            self.pos += stop + 1;
+            match rest[stop] {
+                b'"' if at_start => {
+                    field.clear();
                     at_start = false;
+                    if !self.quoted(&mut field) {
+                        self.unterminated = true;
+                        self.push_field(rec, &mut field);
+                        return true;
+                    }
                 }
+                b'"' => field.push('"'),
+                b'\n' => {
+                    self.push_field(rec, &mut field);
+                    return true;
+                }
+                _ => {
+                    self.push_field(rec, &mut field);
+                    at_start = true;
+                }
+            }
+        }
+    }
+
+    /// Body of a quoted field after its opening quote; `""` is a quote.
+    /// Returns false when the input ends before the closing quote.
+    fn quoted(&mut self, field: &mut String) -> bool {
+        let bytes = self.text.as_bytes();
+        loop {
+            let rest = &bytes[self.pos..];
+            let Some(q) = rest.iter().position(|&b| b == b'"') else {
+                field.push_str(&self.text[self.pos..]);
+                self.pos = bytes.len();
+                return false;
+            };
+            field.push_str(&self.text[self.pos..self.pos + q]);
+            self.pos += q + 1;
+            if bytes.get(self.pos) == Some(&b'"') {
+                field.push('"');
+                self.pos += 1;
+            } else {
+                return true;
             }
         }
     }
@@ -232,7 +273,8 @@ mod tests {
 
     fn records(text: &str, delim: char) -> Vec<Vec<String>> {
         let mut r = Reader::new(text, delim, 100);
-        std::iter::from_fn(|| r.next_record()).collect()
+        let mut rec = Vec::new();
+        std::iter::from_fn(|| r.next_record_into(&mut rec).then(|| rec.clone())).collect()
     }
 
     #[test]
@@ -244,11 +286,40 @@ mod tests {
     }
 
     #[test]
+    fn reader_edge_cases_match_char_semantics() {
+        // Leading whitespace before a quote, text after a closing quote, a
+        // literal quote mid-field, multibyte text, empty fields and no final LF.
+        assert_eq!(
+            records("  \"a,b\"x\"y,é\"ü,,\n,\"\"\n\"\"\"\"", ','),
+            vec![vec!["a,bx\"y", "é\"ü", "", ""], vec!["", ""], vec!["\""],]
+        );
+        assert_eq!(records("a;b\tc", ';'), vec![vec!["a", "b\tc"]]);
+        assert_eq!(records("", ','), Vec::<Vec<String>>::new());
+        assert_eq!(records("\n", ','), vec![vec![""]]);
+    }
+
+    #[test]
+    fn trim_in_place_keeps_inner_text() {
+        for (input, want) in [
+            ("  a b ", "a b"),
+            ("x", "x"),
+            ("   ", ""),
+            ("\u{a0}é\t", "é"),
+        ] {
+            let mut s = input.to_string();
+            trim_in_place(&mut s);
+            assert_eq!(s, want);
+        }
+    }
+
+    #[test]
     fn reader_unterminated_quote() {
         let mut r = Reader::new("a,\"open\nrest", ',', 100);
-        assert_eq!(r.next_record().unwrap(), vec!["a", "open\nrest"]);
+        let mut rec = Vec::new();
+        assert!(r.next_record_into(&mut rec));
+        assert_eq!(rec, vec!["a", "open\nrest"]);
         assert!(r.unterminated);
-        assert!(r.next_record().is_none());
+        assert!(!r.next_record_into(&mut rec));
     }
 
     #[test]
