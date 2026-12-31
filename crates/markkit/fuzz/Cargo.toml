@@ -48,6 +48,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "html_page"
+path = "fuzz_targets/html_page.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "document"
 path = "fuzz_targets/document.rs"
 test = false

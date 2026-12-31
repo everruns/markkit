@@ -30,6 +30,12 @@ use html5ever::{Attribute, QualName, local_name, ns};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub(crate) struct NodeId(u32);
 
+impl NodeId {
+    pub(crate) fn index(self) -> usize {
+        self.0 as usize
+    }
+}
+
 /// Text content (derefs to `str`).
 #[derive(Debug, Clone)]
 pub(crate) struct Text(pub(super) StrTendril);

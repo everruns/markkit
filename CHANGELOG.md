@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- `Markkit::parse_html_page`: parse HTML once, walk its elements and text
+  (`HtmlPage::events`), then render chosen nodes as Markdown, text or
+  sanitized HTML with an `HtmlFilter` that can skip, unwrap or relabel
+  elements, and per-render exclude selectors. Limits apply as for
+  `extract_html`. Rust only.
 - Faster HTML parsing: `html_renderer` option (`HtmlRenderer`; CLI
   `--html-renderer`, Python `html_renderer=`, Node/WASM `htmlRenderer`).
   `auto` builds the element tree in one pass whenever the page is in the

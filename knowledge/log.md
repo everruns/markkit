@@ -22,6 +22,7 @@
 - [Evaluation Harness](operations/eval.md): Wasm speed re-run after the XML streaming PRs (`blood-anydoc-speed-2026-12-31-streaming.md`): Markkit O3 40.3 → 34.5 µs geomean, Oz 88.7 → 75.4.
 - [HTML Extraction](formats/html-extraction.md): `noembed`/`noframes` join the always-stripped elements; their raw-text bodies leaked as escaped markup.
 - [HTML Extraction](formats/html-extraction.md): streaming builder models `<template>` (contents fragment, in-template mode, scope boundary); WCXB PR slice 61/70 streamed.
+- [HTML Extraction](formats/html-extraction.md), [Threat Model](security/threat-model.md) S24, [Fuzzing](security/fuzzing.md): `parse_html_page` / `HtmlPage` (events, `HtmlFilter`, Markdown/text/sanitized HTML renders) for Fetchkit; target `html_page`.
 
 ## 2026-12-30
 
