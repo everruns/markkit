@@ -37,6 +37,14 @@ pub struct MarkkitOptions {
     pub pdf_layout: Option<bool>,
     /// Drop margin headers/footers repeated across PDF pages (default false).
     pub pdf_remove_repeated_headers: Option<bool>,
+    /// PDF pages to extract, in order: `"1,3-5"`, `"2-"` (to the end), `"3,1"`.
+    pub pdf_pages: Option<String>,
+    /// PDF reading order and tables: `"auto"` (default), `"raw"`, `"columns"`, `"tables"`.
+    pub pdf_layout_mode: Option<String>,
+    /// Add per-page Markdown, size and text flag in `Extraction.pages` (PDF).
+    pub split_pages: Option<bool>,
+    /// Render PPTX/PPT/ODP speaker notes under `### Notes` (default false).
+    pub include_slide_notes: Option<bool>,
     /// OCR PDF pages that have no text layer (default false). Needs Tesseract
     /// and language data installed, or the `ocrs` backend.
     pub pdf_ocr: Option<bool>,
@@ -145,6 +153,8 @@ pub struct Warning {
 pub struct Extraction {
     /// PDF source geometry; present only with `pdfLayout: true` on PDF input.
     pub layout: Option<PdfLayout>,
+    /// Per-page Markdown in extraction order; only with `splitPages: true` on PDF input.
+    pub pages: Option<Vec<PageOutput>>,
     /// The extracted Markdown.
     pub markdown: String,
     /// Document title when the source declares one (HTML `<title>`, document properties).
@@ -157,6 +167,21 @@ pub struct Extraction {
     pub stats: ExtractionStats,
     /// HTML page metadata; empty for other formats.
     pub metadata: Metadata,
+}
+
+/// One extracted page.
+#[napi(object)]
+pub struct PageOutput {
+    /// One-based page number in the original PDF.
+    pub page: u32,
+    /// Display width in points.
+    pub width: f64,
+    /// Display height in points.
+    pub height: f64,
+    /// Markdown of the blocks that start on this page.
+    pub markdown: String,
+    /// False for a blank page, a scan without OCR or unmapped text.
+    pub has_text: bool,
 }
 
 /// PDF source geometry; coordinates are display points, x right and y down.
@@ -286,6 +311,18 @@ fn markkit(options: Option<MarkkitOptions>) -> napi::Result<markkit::Markkit> {
     if let Some(v) = o.pdf_remove_repeated_headers {
         b = b.pdf_remove_repeated_headers(v);
     }
+    if let Some(v) = o.pdf_pages {
+        b = b.pdf_pages(v.parse().map_err(napi::Error::from_reason)?);
+    }
+    if let Some(v) = o.pdf_layout_mode {
+        b = b.pdf_layout_mode(v.parse().map_err(napi::Error::from_reason)?);
+    }
+    if let Some(v) = o.split_pages {
+        b = b.split_pages(v);
+    }
+    if let Some(v) = o.include_slide_notes {
+        b = b.include_slide_notes(v);
+    }
     if let Some(v) = o.pdf_ocr {
         b = b.pdf_ocr(v);
     }
@@ -371,6 +408,18 @@ fn count(v: Option<usize>) -> Option<u32> {
 
 fn to_js(e: markkit::Extraction) -> Extraction {
     Extraction {
+        pages: e.pages.map(|pages| {
+            pages
+                .into_iter()
+                .map(|p| PageOutput {
+                    page: p.page,
+                    width: p.width,
+                    height: p.height,
+                    markdown: p.markdown,
+                    has_text: p.has_text,
+                })
+                .collect()
+        }),
         layout: e.layout.map(|l| PdfLayout {
             version: l.version,
             pages: l

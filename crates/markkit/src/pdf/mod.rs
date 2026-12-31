@@ -14,6 +14,9 @@
 //! URI link annotations become Markdown links and outline (bookmark) titles
 //! mark headings (nav.rs).
 //!
+//! `pdf_pages` selects and orders pages (numbers stay the original ones in
+//! layout and `Source::page`); `pdf_layout_mode` switches analyzer passes.
+//!
 //! Limits: `max_pdf_pages` (truncate + `truncated_pdf` warning),
 //! `max_pdf_stream_size` / `max_pdf_decoded_size` for decoding, and the same
 //! total as an interpretation budget, so a form XObject reused on every page
@@ -73,6 +76,8 @@ pub(crate) struct PdfOutput {
     pub doc: Document,
     pub title: Option<String>,
     pub pages: usize,
+    /// Extracted pages in output order, with display sizes.
+    pub page_sizes: Vec<crate::extract::PageInfo>,
     pub warnings: Vec<crate::extract::Warning>,
 }
 
@@ -110,6 +115,16 @@ pub(crate) fn parse(
 
     let pages = pdf.pages();
     let mut warnings = Vec::new();
+    // Selected pages in request order (zero-based), capped at max_pdf_pages.
+    let (selected, truncated) = match &cfg.pdf_pages {
+        Some(sel) => sel
+            .resolve(pages.len(), cfg.limits.max_pdf_pages)
+            .map_err(Error::PdfExtract)?,
+        None => (
+            (0..pages.len().min(cfg.limits.max_pdf_pages)).collect(),
+            pages.len() > cfg.limits.max_pdf_pages,
+        ),
+    };
     let mut interp = Interpreter::new(
         cfg.limits.max_pdf_stream_size,
         cfg.limits.max_pdf_decoded_size,
@@ -120,14 +135,15 @@ pub(crate) fn parse(
     let mut page_rules = Vec::new();
     let mut page_links = Vec::new();
     let mut page_ids = HashMap::new();
-    for (i, page) in pages.iter().take(cfg.limits.max_pdf_pages).enumerate() {
+    for (i, &index) in selected.iter().enumerate() {
         clock.check_time()?;
+        let page = &pages[index];
         interp.current_page = page.raw().obj_id();
         if let Some(id) = interp.current_page {
             page_ids.entry(id).or_insert(i);
         }
         if let Some(layout) = &mut interp.layout {
-            layout.page(page, clock)?;
+            layout.page(page, index as u32 + 1, clock)?;
             page_links.push(nav::page_links(page, &layout.space, clock)?);
         }
         let res = page.resources().clone();
@@ -156,14 +172,20 @@ pub(crate) fn parse(
                 .collect::<Vec<_>>(),
         );
     }
-    if pages.len() > cfg.limits.max_pdf_pages {
+    if truncated {
         warnings.push(crate::extract::Warning::new(
             crate::extract::WarningCode::TruncatedPdf,
-            format!(
-                "rendered {} of {} pages (max_pdf_pages)",
-                cfg.limits.max_pdf_pages,
-                pages.len()
-            ),
+            match &cfg.pdf_pages {
+                Some(sel) => format!(
+                    "rendered the first {} pages of selection {sel} (max_pdf_pages)",
+                    cfg.limits.max_pdf_pages
+                ),
+                None => format!(
+                    "rendered {} of {} pages (max_pdf_pages)",
+                    cfg.limits.max_pdf_pages,
+                    pages.len()
+                ),
+            },
         ));
     }
     let mut unmapped: Vec<&String> = interp.unmapped.iter().collect();
@@ -195,7 +217,17 @@ pub(crate) fn parse(
         cfg,
         clock,
     )?;
-    if nodes.is_empty() && !pages.is_empty() {
+    let page_sizes = capture
+        .output
+        .pages
+        .iter()
+        .map(|p| crate::extract::PageInfo {
+            page: p.page,
+            width: p.width,
+            height: p.height,
+        })
+        .collect();
+    if nodes.is_empty() && !selected.is_empty() {
         warnings.push(crate::extract::Warning::new(
             crate::extract::WarningCode::PdfNoText,
             "no extractable text found (enable PDF OCR for scanned pages)",
@@ -209,7 +241,8 @@ pub(crate) fn parse(
         },
         doc: Document::new(nodes),
         title,
-        pages: pages.len().min(cfg.limits.max_pdf_pages),
+        pages: selected.len(),
+        page_sizes,
         warnings,
     })
 }

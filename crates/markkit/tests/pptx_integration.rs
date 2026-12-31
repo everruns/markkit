@@ -110,11 +110,17 @@ fn tables_with_spans_and_escaping() {
 fn speaker_notes_rendered_under_notes_heading() {
     let mut slide = PSlide::new(title_and_body("Plan", &a_para("Ship it")));
     slide.notes = Some("Say thanks");
-    let e = extract(&pptx(&[slide]));
+    let bytes = pptx(&[slide]);
+    let e = extract_with(
+        &Markkit::builder().include_slide_notes(true).build(),
+        &bytes,
+    );
     assert_eq!(
         e.markdown,
         "## Slide 1: Plan\n\n- Ship it\n\n### Notes\n\nSay thanks\n"
     );
+    // Speaker notes are presenter-only: off by default.
+    assert_eq!(extract(&bytes).markdown, "## Slide 1: Plan\n\n- Ship it\n");
 }
 
 #[test]
@@ -212,7 +218,10 @@ fn real_deck_from_python_pptx() {
         env!("CARGO_MANIFEST_DIR")
     ))
     .unwrap();
-    let e = extract(&bytes);
+    let e = extract_with(
+        &Markkit::builder().include_slide_notes(true).build(),
+        &bytes,
+    );
     assert_eq!(e.title.as_deref(), Some("Quarterly Review"));
     assert_eq!(
         e.markdown,

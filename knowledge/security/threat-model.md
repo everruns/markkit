@@ -604,6 +604,14 @@ decompression or content amplification, crashing the parser, or hiding text.
 - CMaps keep at most 16 codespace ranges (each code is compared with all of them; real files have up to 7).
 - CMap `bfrange`s are never expanded (binary-searched ranges); `/W` arrays capped at 65 536 entries.
 - `max_pdf_pages` (10 000) truncates with a `truncated_pdf` warning.
+- `pdf_pages` selections are stored as ranges (text form ≤ 4 KiB), expanded
+  only up to `max_pdf_pages`; a page past the end or selected twice is an error,
+  so a selection can never interpret a page more than once. `split_pages` moves
+  blocks into per-page groups (no IR copy) and charges page Markdown to the
+  `max_output_size` left after the whole document. Layout modes only disable or
+  loosen analyzer passes; every pass keeps its work budget and grid caps.
+  Tests: `pdf_pages::security_selection_is_bounded_by_max_pdf_pages`,
+  `security_page_markdown_shares_the_output_limit`.
 - Source pages/runs/words, vector segments, structure-tree objects and semantic
   regions count against `max_nodes`, including when layout JSON is disabled. Before
   cloning each run, retained struct/text/font storage is charged to a separate
@@ -733,6 +741,8 @@ at an LLM that consumes the extracted Markdown.
   same warning.
 - EPUB: chapters use the HTML rules above.
 - Spreadsheets: hidden sheets already skipped (T6e).
+- Presentations (PPTX, PPT, ODP): speaker notes, presenter-only text an
+  audience never sees, render only with `include_slide_notes(true)`.
 
 **Residual**: hiding through stylesheets or classes (`.sr-only`, off-screen
 positioning, white-on-white via CSS), and `w:vanish` inherited from a character

@@ -149,11 +149,19 @@ fn extract_with(m: &Markkit, bytes: &[u8]) -> markkit::Result<markkit::Extractio
 
 #[test]
 fn slides_titles_bullets_text_boxes_and_notes() {
-    let e = extract_with(&Markkit::builder().build(), &sample(true)).unwrap();
+    let notes = Markkit::builder().include_slide_notes(true).build();
+    let e = extract_with(&notes, &sample(true)).unwrap();
     assert_eq!(e.format, Format::Ppt);
     assert_eq!(
         e.markdown,
         "## Slide 1: Quarterly plan\n\n- Grow revenue\n- Hire  \n  two\n\nFree text 平\n\n### Notes\n\nSay hello\n\nThen \\[31mstop\n"
+    );
+    // Speaker notes are presenter-only: off by default.
+    assert_eq!(
+        extract_with(&Markkit::builder().build(), &sample(true))
+            .unwrap()
+            .markdown,
+        "## Slide 1: Quarterly plan\n\n- Grow revenue\n- Hire  \n  two\n\nFree text 平\n"
     );
     assert_eq!(e.stats.pages, Some(1));
     assert_eq!(e.title.as_deref(), Some("Quarterly plan"));
