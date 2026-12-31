@@ -11,14 +11,14 @@ API. For Python, Node.js and WebAssembly, see the
 
 ```toml
 [dependencies]
-markkit = "0.4"                     # HTML only, no network stack
+markkit = "0.5"                     # HTML only, no network stack
 ```
 
 Enable the formats you need:
 
 ```toml
 [dependencies]
-markkit = { version = "0.4", features = ["pdf", "docx", "pptx", "spreadsheet"] }
+markkit = { version = "0.5", features = ["pdf", "docx", "pptx", "spreadsheet"] }
 # or everything: features = ["all_formats", "http_client"]
 ```
 

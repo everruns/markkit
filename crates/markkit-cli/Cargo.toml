@@ -51,7 +51,7 @@ ppt = ["markkit/ppt"]
 doc = ["markkit/doc"]
 
 [dependencies]
-markkit = { path = "../markkit", version = "0.4.0", features = ["tool"] }
+markkit = { path = "../markkit", version = "0.5.0", features = ["tool"] }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "io-std", "io-util"] }
 clap.workspace = true
 anyhow.workspace = true

@@ -10,3 +10,4 @@ cc b89aa4b69c5a22c886dc9132affa9b66fa1739928e87afd9d17302b872ee406d # shrinks to
 cc 8f2d21e33a0a8315b4f8c0df5ec001e8f320b93c8ee16dce8809cdb1ed6535ff # shrinks to r = "\\\\%2A#"
 cc c738b1ad39dbe88ae01d75416d0da42abb049886aa7239e89b2bbff50c8ee7a5 # shrinks to r = "a://%"
 cc aacdcc0b4a417fd3198c36504b853b15768f31f316ad5921259ef0e183b14eff # shrinks to r = "\\\\@_"
+cc 91435d8b95fa5ee5c6091144c41e954b474da092e4f6b8582f3cd8acc32303d6 # shrinks to r = " ///0"

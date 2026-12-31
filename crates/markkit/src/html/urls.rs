@@ -657,6 +657,7 @@ mod differential {
         "#frag",
         "//",
         "///x",
+        " ///0",
         "émoji/ü?ä#ö",
         "a//b",
         "%zz",
@@ -667,7 +668,14 @@ mod differential {
 
     /// The `url` crate rejects `///host` and `//\\host` references (EmptyHost); the
     /// WHATWG spec and browsers skip the extra slashes, as this resolver does.
+    /// Parsers strip leading/trailing C0 controls and spaces and drop tabs/newlines
+    /// first, so `" ///x"` hits the same quirk.
     fn url_crate_empty_host_quirk(r: &str, theirs: &Option<String>) -> bool {
+        let r: String = r
+            .trim_matches(|c: char| c <= ' ')
+            .chars()
+            .filter(|c| !matches!(c, '\t' | '\n' | '\r'))
+            .collect();
         theirs.is_none() && r.starts_with("//") && r[2..].starts_with(['/', '\\'])
     }
 
