@@ -471,9 +471,9 @@ to lam + alef stays one ligature. `logical` only expands presentation forms
 direction; `preserve` keeps sequence and forms. Rows with bidi controls or > 64 KiB
 keep sequence (flagged). OCR words and layout spans/words keep their strings. XY cuts
 read the right column first on pages whose strong characters are mostly RTL. Table
-columns stay in page order. Known-answer set: `scripts/rtl_corpus.py` (ReportLab +
+columns stay in page order. Known-answer set: `benchmarks/study/rtl.py` (`just bench pdf_rtl`) (ReportLab +
 FriBidi, after Blood AnyDoc's RTL cases), 184/188 lines, the 4 misses are flagged
-isolated logical words; results in `benchmarks/results/pdf-rtl/2026-12-31.md`.
+isolated logical words; results in `benchmarks/results/pdf_rtl/2026-12-31.md`.
 
 Tables: axis-aligned vector rulings form connected grids. Missing internal borders
 infer rectangular merged cells (row/column spans); nonrectangular ambiguous merges

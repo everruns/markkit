@@ -1,0 +1,99 @@
+{
+  "run": {
+    "suite": "pdf_rtl",
+    "kind": "quality",
+    "date": "2027-01-01",
+    "command": [
+      "target/public-benchmarks/bin/mira run --study-python benchmarks/study/study.py --evals pdf_rtl --max-concurrent 1 --max-retries 0 --timeout 600 --group-by category --format json --out target/bench/pdf_rtl/20270101T011626/report.json"
+    ],
+    "git_revision": "c5208e3afbed3b43fed1f2928837189d36892a0e",
+    "git_dirty": false,
+    "machine": {
+      "moniker": "vm-linux-x86_64",
+      "os": "Linux",
+      "arch": "x86_64",
+      "cpus": 4,
+      "python": "3.13.18"
+    }
+  },
+  "provenance": {
+    "engines": {
+      "markkit": {
+        "order": "visual-rtl"
+      }
+    }
+  },
+  "groups": {
+    "category": {
+      "isolated-logical": {
+        "passed": 4,
+        "scored": 4
+      },
+      "isolated-visual-rtl": {
+        "passed": 4,
+        "scored": 4
+      },
+      "logical": {
+        "passed": 4,
+        "scored": 4
+      },
+      "unshaped": {
+        "passed": 4,
+        "scored": 4
+      },
+      "visual-ltr": {
+        "passed": 4,
+        "scored": 4
+      },
+      "visual-rtl": {
+        "passed": 4,
+        "scored": 4
+      },
+      "visual-runs": {
+        "passed": 4,
+        "scored": 4
+      }
+    }
+  },
+  "summary": {
+    "failed": 0,
+    "na": 0,
+    "passed": 28,
+    "scored": 28,
+    "skipped": 0,
+    "total_cost_usd": 0.0,
+    "total_duration_ms": 84,
+    "total_tokens": 0,
+    "total_tool_calls": 0
+  },
+  "cases": [
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "ar-logical.pdf", "scores": [{"pass": true, "reason": "10/10 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 162, "metadata": {"category": "logical", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 10.0, "lines_total": 10.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.469415, "time_ms_max": 3.645263, "time_ms_min": 3.416693, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "ar-visual-rtl.pdf", "scores": [{"pass": true, "reason": "10/10 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 162, "metadata": {"category": "visual-rtl", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 10.0, "lines_total": 10.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.632797, "time_ms_max": 3.734431, "time_ms_min": 3.5368489999999997, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "ar-visual-ltr.pdf", "scores": [{"pass": true, "reason": "10/10 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 282, "metadata": {"category": "visual-ltr", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 10.0, "lines_total": 10.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.906312, "time_ms_max": 3.950963, "time_ms_min": 3.900901, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "ar-visual-runs.pdf", "scores": [{"pass": true, "reason": "10/10 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 162, "metadata": {"category": "visual-runs", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 10.0, "lines_total": 10.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.462357, "time_ms_max": 3.5174070000000004, "time_ms_min": 3.337155, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "he-logical.pdf", "scores": [{"pass": true, "reason": "10/10 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 143, "metadata": {"category": "logical", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 10.0, "lines_total": 10.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.3355949999999996, "time_ms_max": 3.416937, "time_ms_min": 3.306154, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "he-visual-rtl.pdf", "scores": [{"pass": true, "reason": "10/10 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 143, "metadata": {"category": "visual-rtl", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 10.0, "lines_total": 10.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.525108, "time_ms_max": 3.621513, "time_ms_min": 3.495435, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "he-visual-ltr.pdf", "scores": [{"pass": true, "reason": "10/10 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 263, "metadata": {"category": "visual-ltr", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 10.0, "lines_total": 10.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.869809, "time_ms_max": 3.877425, "time_ms_min": 3.73665, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "he-visual-runs.pdf", "scores": [{"pass": true, "reason": "10/10 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 143, "metadata": {"category": "visual-runs", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 10.0, "lines_total": 10.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.2721690000000003, "time_ms_max": 3.297308, "time_ms_min": 3.219292, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "fa-logical.pdf", "scores": [{"pass": true, "reason": "10/10 lines exact (flagged pdf_rtl_uncertain)", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 147, "metadata": {"category": "logical", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 10.0, "lines_total": 10.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 1.0, "time_ms": 3.414525, "time_ms_max": 3.435111, "time_ms_min": 3.356711, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "fa-visual-rtl.pdf", "scores": [{"pass": true, "reason": "10/10 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 147, "metadata": {"category": "visual-rtl", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 10.0, "lines_total": 10.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.478301, "time_ms_max": 3.5538190000000003, "time_ms_min": 3.459184, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "fa-visual-ltr.pdf", "scores": [{"pass": true, "reason": "10/10 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 267, "metadata": {"category": "visual-ltr", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 10.0, "lines_total": 10.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.788351, "time_ms_max": 3.90656, "time_ms_min": 3.761869, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "fa-visual-runs.pdf", "scores": [{"pass": true, "reason": "10/10 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 147, "metadata": {"category": "visual-runs", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 10.0, "lines_total": 10.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.411323, "time_ms_max": 3.605459, "time_ms_min": 3.40554, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "ur-logical.pdf", "scores": [{"pass": true, "reason": "10/10 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 149, "metadata": {"category": "logical", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 10.0, "lines_total": 10.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.611842, "time_ms_max": 3.714681, "time_ms_min": 3.580869, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "ur-visual-rtl.pdf", "scores": [{"pass": true, "reason": "10/10 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 149, "metadata": {"category": "visual-rtl", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 10.0, "lines_total": 10.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.888404, "time_ms_max": 3.967763, "time_ms_min": 3.752719, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "ur-visual-ltr.pdf", "scores": [{"pass": true, "reason": "10/10 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 269, "metadata": {"category": "visual-ltr", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 10.0, "lines_total": 10.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 4.0070820000000005, "time_ms_max": 4.125049000000001, "time_ms_min": 4.005701, "timed_runs": 3.0}, "timing": {"duration_ms": 4}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "ur-visual-runs.pdf", "scores": [{"pass": true, "reason": "10/10 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 149, "metadata": {"category": "visual-runs", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 10.0, "lines_total": 10.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.601063, "time_ms_max": 3.642701, "time_ms_min": 3.543204, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "ar-unshaped.pdf", "scores": [{"pass": true, "reason": "5/5 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 80, "metadata": {"category": "unshaped", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 5.0, "lines_total": 5.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.436337, "time_ms_max": 3.450265, "time_ms_min": 3.357857, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "he-unshaped.pdf", "scores": [{"pass": true, "reason": "5/5 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 65, "metadata": {"category": "unshaped", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 5.0, "lines_total": 5.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.279162, "time_ms_max": 3.295606, "time_ms_min": 3.230918, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "fa-unshaped.pdf", "scores": [{"pass": true, "reason": "5/5 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 76, "metadata": {"category": "unshaped", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 5.0, "lines_total": 5.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.3716229999999996, "time_ms_max": 3.401261, "time_ms_min": 3.334176, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "ur-unshaped.pdf", "scores": [{"pass": true, "reason": "5/5 lines exact", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 70, "metadata": {"category": "unshaped", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 5.0, "lines_total": 5.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 0.0, "time_ms": 3.4817479999999996, "time_ms_max": 3.561583, "time_ms_min": 3.390328, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 0.0, "eval": "pdf_rtl", "passed": true, "sample": "ar-isolated-logical.pdf", "scores": [{"pass": true, "reason": "0/1 lines exact (flagged pdf_rtl_uncertain)", "scorer": "exact_lines", "value": 0.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 5, "metadata": {"category": "isolated-logical", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 0.0, "lines_total": 1.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 1.0, "time_ms": 3.02704, "time_ms_max": 3.125008, "time_ms_min": 2.907899, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "ar-isolated-visual-rtl.pdf", "scores": [{"pass": true, "reason": "1/1 lines exact (flagged pdf_rtl_uncertain)", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 5, "metadata": {"category": "isolated-visual-rtl", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 1.0, "lines_total": 1.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 1.0, "time_ms": 2.9031819999999997, "time_ms_max": 3.0122560000000003, "time_ms_min": 2.890438, "timed_runs": 3.0}, "timing": {"duration_ms": 2}}},
+{"aggregate": 0.0, "eval": "pdf_rtl", "passed": true, "sample": "he-isolated-logical.pdf", "scores": [{"pass": true, "reason": "0/1 lines exact (flagged pdf_rtl_uncertain)", "scorer": "exact_lines", "value": 0.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 6, "metadata": {"category": "isolated-logical", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 0.0, "lines_total": 1.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 1.0, "time_ms": 3.109813, "time_ms_max": 3.1461829999999997, "time_ms_min": 2.978913, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "he-isolated-visual-rtl.pdf", "scores": [{"pass": true, "reason": "1/1 lines exact (flagged pdf_rtl_uncertain)", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 6, "metadata": {"category": "isolated-visual-rtl", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 1.0, "lines_total": 1.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 1.0, "time_ms": 3.041083, "time_ms_max": 3.26784, "time_ms_min": 2.975462, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 0.0, "eval": "pdf_rtl", "passed": true, "sample": "fa-isolated-logical.pdf", "scores": [{"pass": true, "reason": "0/1 lines exact (flagged pdf_rtl_uncertain)", "scorer": "exact_lines", "value": 0.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 7, "metadata": {"category": "isolated-logical", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 0.0, "lines_total": 1.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 1.0, "time_ms": 3.0682460000000003, "time_ms_max": 3.070596, "time_ms_min": 3.044275, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "fa-isolated-visual-rtl.pdf", "scores": [{"pass": true, "reason": "1/1 lines exact (flagged pdf_rtl_uncertain)", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 7, "metadata": {"category": "isolated-visual-rtl", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 1.0, "lines_total": 1.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 1.0, "time_ms": 3.0495460000000003, "time_ms_max": 3.09518, "time_ms_min": 3.03404, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 0.0, "eval": "pdf_rtl", "passed": true, "sample": "ur-isolated-logical.pdf", "scores": [{"pass": true, "reason": "0/1 lines exact (flagged pdf_rtl_uncertain)", "scorer": "exact_lines", "value": 0.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 5, "metadata": {"category": "isolated-logical", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 0.0, "lines_total": 1.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 1.0, "time_ms": 3.042086, "time_ms_max": 3.085056, "time_ms_min": 3.022829, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}},
+{"aggregate": 1.0, "eval": "pdf_rtl", "passed": true, "sample": "ur-isolated-visual-rtl.pdf", "scores": [{"pass": true, "reason": "1/1 lines exact (flagged pdf_rtl_uncertain)", "scorer": "exact_lines", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 5, "metadata": {"category": "isolated-visual-rtl", "engine": "markkit", "format": "pdf"}, "metrics": {"lines_exact": 1.0, "lines_total": 1.0, "peak_rss_bytes": 46723072.0, "rtl_flagged": 1.0, "time_ms": 3.149393, "time_ms_max": 3.219533, "time_ms_min": 3.059501, "timed_runs": 3.0}, "timing": {"duration_ms": 3}}}
+]
+}

@@ -1,4 +1,4 @@
-// markkit_qa: downstream usefulness of markkit output for an LLM.
+// qa eval: downstream usefulness of markkit output for an LLM.
 //
 // A target model answers a factual question about a page, given the page as
 // context. The `input` axis picks what the model reads: markkit's markdown
@@ -8,7 +8,7 @@
 // accuracy/token trade-off per input.
 //
 // Decisions:
-// - Questions reuse the `markkit_extract` pages (data/pages/), one sample per
+// - Questions reuse the `extract` pages (data/pages/), one sample per
 //   question, so a wrong answer points at one fact on one page.
 // - Answers are accepted substrings, matched case-insensitively with
 //   whitespace collapsed. Short factual answers keep this deterministic; no
@@ -215,7 +215,7 @@ pub fn answer_scorer() -> Box<dyn mira::scorer::Scorer> {
 /// `--tag <page>`, models with `--targets`.
 pub fn qa_eval() -> Eval {
     let samples = qa_samples(QA_TASKS).expect("embedded QA dataset is valid (tested)");
-    let mut b = Eval::new("markkit_qa")
+    let mut b = Eval::new("qa")
         .describe("LLM answers questions from markkit markdown vs raw HTML")
         .subject(qa_subject())
         .scorer(answer_scorer())

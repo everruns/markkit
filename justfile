@@ -99,7 +99,7 @@ fuzz-build:
 # --label NAME and --no-save are taken anywhere; every other arg goes to the harness.
 # Catalog + latest runs: benchmarks/README.md; contract: knowledge/operations/performance-results.md.
 
-# List suites, or run one (just bench native --iterations 100; just bench anydoc --blood ../blood-anydoc)
+# List suites, or run one (just bench native --iterations 100; just bench agentdocbench --anydoc --blood ../blood-anydoc)
 bench suite="" *args:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -108,11 +108,11 @@ bench suite="" *args:
 # Pinned scorer venv + verified Mira, then download/verify public corpora (PR slice; --scope dev|test for more)
 bench-setup *args:
     python3 -m venv target/public-benchmarks/venv
-    target/public-benchmarks/venv/bin/python -m pip install --require-hashes -r scripts/public_benchmarks/requirements.txt
-    target/public-benchmarks/venv/bin/python scripts/public_benchmarks/install_mira.py
-    target/public-benchmarks/venv/bin/python scripts/public_benchmarks/prepare.py {{args}}
+    target/public-benchmarks/venv/bin/python -m pip install --require-hashes -r benchmarks/study/requirements.txt
+    target/public-benchmarks/venv/bin/python benchmarks/study/install_mira.py
+    target/public-benchmarks/venv/bin/python benchmarks/study/prepare.py {{args}}
 
-# Re-render benchmarks/summary.{svg,png,md} from the latest committed anydoc + wasm-speed runs
+# Re-render benchmarks/summary.{svg,png,md} from the latest committed agentdocbench + wasm_speed runs
 bench-chart:
     python3 scripts/bench.py chart --png
     python3 scripts/bench.py catalog
@@ -121,9 +121,10 @@ bench-chart:
 bench-catalog:
     python3 scripts/bench.py catalog
 
-# List markkit-bench cases (native suite)
+# List the samples of every Rust-hosted benchmark eval (native, html_renderer, extract, pdf, qa)
 bench-cases:
-    cargo run -p markkit-bench --release -- --list
+    cargo build --locked --release -p markkit-eval
+    target/public-benchmarks/bin/mira list --study-cmd target/release/markkit-eval
 
 # Score the out-of-tree pdfc-ocr candidate against Tesseract and ocrs (ocr suite, label pdfc)
 bench-ocr-pdfc tessdata="/usr/share/tesseract-ocr/5/tessdata" *args="":

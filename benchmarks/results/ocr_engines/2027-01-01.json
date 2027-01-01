@@ -1,0 +1,47 @@
+{
+  "run": {
+    "suite": "ocr_engines",
+    "kind": "quality+speed",
+    "date": "2027-01-01",
+    "command": [
+      "target/public-benchmarks/bin/mira run --study-python benchmarks/study/study.py --evals ocr_engines"
+    ],
+    "git_revision": "c5208e3afbed3b43fed1f2928837189d36892a0e",
+    "git_dirty": false,
+    "machine": {
+      "moniker": "vm-linux-x86_64",
+      "os": "Linux",
+      "arch": "x86_64",
+      "cpus": 4,
+      "python": "3.13.18"
+    }
+  },
+  "provenance": {},
+  "groups": {
+    "category": {
+      "scanned": {
+        "passed": 6,
+        "scored": 6
+      }
+    }
+  },
+  "summary": {
+    "failed": 0,
+    "na": 0,
+    "passed": 6,
+    "scored": 6,
+    "skipped": 0,
+    "total_cost_usd": 0.0,
+    "total_duration_ms": 133001,
+    "total_tokens": 0,
+    "total_tool_calls": 0
+  },
+  "cases": [
+{"aggregate": 0.6180166666666667, "eval": "ocr_engines", "passed": true, "sample": "scan-nasa-budget", "scores": [{"pass": true, "reason": "converted", "scorer": "succeeded", "value": 1.0}, {"pass": true, "reason": "OCR word boxes finite, non-empty, on page", "scorer": "geometry_valid", "value": 1.0}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "document_score", "value": 0.427}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "sentences", "value": 0.2}, {"na": true, "pass": false, "reason": "metric not applicable", "scorer": "text_f1", "value": 0.0}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "order", "value": 0.9167}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "table_cells_f1", "value": 0.1644}], "skipped": false, "target": "tesseract", "transcript": {"final_response_chars": 5371, "metadata": {"category": "scanned", "corpus": "native", "engine": "tesseract", "format": "pdf"}, "metrics": {"ocr_pages": 3.0, "ocr_words": 839.0, "peak_rss_bytes": 50892800.0, "time_ms": 3642.295366, "time_ms_max": 3679.864114, "time_ms_min": 3640.129145, "timed_runs": 3.0}, "timing": {"duration_ms": 3642}}},
+{"aggregate": 0.8136, "eval": "ocr_engines", "passed": true, "sample": "scan-nasa-budget", "scores": [{"pass": true, "reason": "converted", "scorer": "succeeded", "value": 1.0}, {"pass": true, "reason": "OCR word boxes finite, non-empty, on page", "scorer": "geometry_valid", "value": 1.0}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "document_score", "value": 0.7204}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "sentences", "value": 0.6}, {"na": true, "pass": false, "reason": "metric not applicable", "scorer": "text_f1", "value": 0.0}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "order", "value": 0.9167}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "table_cells_f1", "value": 0.6445}], "skipped": false, "target": "ocrs", "transcript": {"final_response_chars": 5478, "metadata": {"category": "scanned", "corpus": "native", "engine": "ocrs", "format": "pdf"}, "metrics": {"ocr_pages": 3.0, "ocr_words": 847.0, "peak_rss_bytes": 244764672.0, "time_ms": 19006.318713999997, "time_ms_max": 19139.370112, "time_ms_min": 18884.96356, "timed_runs": 3.0}, "timing": {"duration_ms": 19006}}},
+{"aggregate": 0.7575833333333333, "eval": "ocr_engines", "passed": true, "sample": "scan-nasa-notes", "scores": [{"pass": true, "reason": "converted", "scorer": "succeeded", "value": 1.0}, {"pass": true, "reason": "OCR word boxes finite, non-empty, on page", "scorer": "geometry_valid", "value": 1.0}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "document_score", "value": 0.6364}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "sentences", "value": 1.0}, {"na": true, "pass": false, "reason": "metric not applicable", "scorer": "text_f1", "value": 0.0}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "order", "value": 0.9091}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "table_cells_f1", "value": 0.0}], "skipped": false, "target": "tesseract", "transcript": {"final_response_chars": 4867, "metadata": {"category": "scanned", "corpus": "native", "engine": "tesseract", "format": "pdf"}, "metrics": {"ocr_pages": 3.0, "ocr_words": 787.0, "peak_rss_bytes": 50892800.0, "time_ms": 3396.315681, "time_ms_max": 3503.6743229999997, "time_ms_min": 3374.47555, "timed_runs": 3.0}, "timing": {"duration_ms": 3396}}},
+{"aggregate": 0.7037111111111111, "eval": "ocr_engines", "passed": true, "sample": "scan-nasa-notes", "scores": [{"pass": true, "reason": "converted", "scorer": "succeeded", "value": 1.0}, {"pass": true, "reason": "OCR word boxes finite, non-empty, on page", "scorer": "geometry_valid", "value": 1.0}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "document_score", "value": 0.5556}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "sentences", "value": 0.6666666666666666}, {"na": true, "pass": false, "reason": "metric not applicable", "scorer": "text_f1", "value": 0.0}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "order", "value": 1.0}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "table_cells_f1", "value": 0.0}], "skipped": false, "target": "ocrs", "transcript": {"final_response_chars": 4923, "metadata": {"category": "scanned", "corpus": "native", "engine": "ocrs", "format": "pdf"}, "metrics": {"ocr_pages": 3.0, "ocr_words": 788.0, "peak_rss_bytes": 220917760.0, "time_ms": 18424.941337, "time_ms_max": 18794.500127, "time_ms_min": 18257.346177, "timed_runs": 3.0}, "timing": {"duration_ms": 18424}}},
+{"aggregate": 1.0, "eval": "ocr_engines", "passed": true, "sample": "scan-oklahoma-address", "scores": [{"pass": true, "reason": "converted", "scorer": "succeeded", "value": 1.0}, {"pass": true, "reason": "OCR word boxes finite, non-empty, on page", "scorer": "geometry_valid", "value": 1.0}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "document_score", "value": 1.0}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "sentences", "value": 1.0}, {"na": true, "pass": false, "reason": "metric not applicable", "scorer": "text_f1", "value": 0.0}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "order", "value": 1.0}, {"na": true, "pass": false, "reason": "metric not applicable", "scorer": "table_cells_f1", "value": 0.0}], "skipped": false, "target": "tesseract", "transcript": {"final_response_chars": 18975, "metadata": {"category": "scanned", "corpus": "native", "engine": "tesseract", "format": "pdf"}, "metrics": {"ocr_pages": 7.0, "ocr_words": 3174.0, "peak_rss_bytes": 60366848.0, "time_ms": 11959.851397, "time_ms_max": 11988.264523, "time_ms_min": 11893.780884, "timed_runs": 3.0}, "timing": {"duration_ms": 11959}}},
+{"aggregate": 0.9500066666666668, "eval": "ocr_engines", "passed": true, "sample": "scan-oklahoma-address", "scores": [{"pass": true, "reason": "converted", "scorer": "succeeded", "value": 1.0}, {"pass": true, "reason": "OCR word boxes finite, non-empty, on page", "scorer": "geometry_valid", "value": 1.0}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "document_score", "value": 0.9167}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "sentences", "value": 0.8333333333333334}, {"na": true, "pass": false, "reason": "metric not applicable", "scorer": "text_f1", "value": 0.0}, {"pass": true, "reason": "continuous quality; runner gates canonical baseline", "scorer": "order", "value": 1.0}, {"na": true, "pass": false, "reason": "metric not applicable", "scorer": "table_cells_f1", "value": 0.0}], "skipped": false, "target": "ocrs", "transcript": {"final_response_chars": 19113, "metadata": {"category": "scanned", "corpus": "native", "engine": "ocrs", "format": "pdf"}, "metrics": {"ocr_pages": 7.0, "ocr_words": 3165.0, "peak_rss_bytes": 258535424.0, "time_ms": 76574.830996, "time_ms_max": 77156.209325, "time_ms_min": 76275.971068, "timed_runs": 3.0}, "timing": {"duration_ms": 76574}}}
+]
+}

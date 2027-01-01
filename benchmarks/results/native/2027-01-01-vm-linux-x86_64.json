@@ -1,0 +1,65 @@
+{
+  "run": {
+    "suite": "native",
+    "kind": "speed",
+    "date": "2027-01-01",
+    "command": [
+      "target/public-benchmarks/bin/mira run --study-cmd target/release/markkit-eval --evals native --max-concurrent 1 --max-retries 0 --timeout 600 --group-by category --format json --out target/bench/native/20270101T011511/report.json"
+    ],
+    "git_revision": "c5208e3afbed3b43fed1f2928837189d36892a0e",
+    "git_dirty": false,
+    "machine": {
+      "moniker": "vm-linux-x86_64",
+      "os": "Linux",
+      "arch": "x86_64",
+      "cpus": 4,
+      "python": "3.13.18"
+    }
+  },
+  "provenance": {},
+  "groups": {
+    "category": {
+      "detect": {
+        "passed": 1,
+        "scored": 1
+      },
+      "docx": {
+        "passed": 2,
+        "scored": 2
+      },
+      "html": {
+        "passed": 6,
+        "scored": 6
+      },
+      "spreadsheet": {
+        "passed": 3,
+        "scored": 3
+      }
+    }
+  },
+  "summary": {
+    "failed": 0,
+    "na": 0,
+    "passed": 12,
+    "scored": 12,
+    "skipped": 0,
+    "total_cost_usd": 0.0,
+    "total_duration_ms": 226,
+    "total_tokens": 0,
+    "total_tool_calls": 0
+  },
+  "cases": [
+{"aggregate": 1.0, "eval": "native", "input": ["Golden fixture full_article.html"], "passed": true, "sample": "html_fixture_article", "scores": [{"pass": true, "reason": "no error", "scorer": "succeeded", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 0, "metadata": {"category": "html", "format": "html"}, "metrics": {"allocated_bytes": 31608.0, "allocations": 183.0, "batch_size": 111.0, "input_bytes": 881.0, "output_bytes": 315.0, "peak_heap_bytes": 18510.0, "throughput_mib_s": 17.38593858516674, "time_ms": 0.04832566666666667, "time_ms_max": 0.04917281981981982, "time_ms_min": 0.04776591891891892, "timed_runs": 11.0}}},
+{"aggregate": 1.0, "eval": "native", "input": ["Article with nav/footer/scripts, 20 sections"], "passed": true, "sample": "html_blog_post", "scores": [{"pass": true, "reason": "no error", "scorer": "succeeded", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 0, "metadata": {"category": "html", "format": "html"}, "metrics": {"allocated_bytes": 337598.0, "allocations": 2310.0, "batch_size": 28.0, "input_bytes": 15685.0, "output_bytes": 12030.0, "peak_heap_bytes": 209748.0, "throughput_mib_s": 26.680599114535895, "time_ms": 0.5606463928571429, "time_ms_max": 0.5622978928571428, "time_ms_min": 0.5600208928571428, "timed_runs": 11.0}, "timing": {"duration_ms": 1}}},
+{"aggregate": 1.0, "eval": "native", "input": ["Long docs page, 400 sections, no chrome"], "passed": true, "sample": "html_docs_page", "scores": [{"pass": true, "reason": "no error", "scorer": "succeeded", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 0, "metadata": {"category": "html", "format": "html"}, "metrics": {"allocated_bytes": 6825763.0, "allocations": 44872.0, "batch_size": 1.0, "input_bytes": 306808.0, "output_bytes": 240691.0, "peak_heap_bytes": 4232595.0, "throughput_mib_s": 24.923737629737616, "time_ms": 11.739608, "time_ms_max": 12.371707, "time_ms_min": 11.376097, "timed_runs": 11.0}, "timing": {"duration_ms": 12}}},
+{"aggregate": 1.0, "eval": "native", "input": ["50 tables x 40 rows x 6 cols"], "passed": true, "sample": "html_tables", "scores": [{"pass": true, "reason": "no error", "scorer": "succeeded", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 0, "metadata": {"category": "html", "format": "html"}, "metrics": {"allocated_bytes": 5789038.0, "allocations": 33660.0, "batch_size": 1.0, "input_bytes": 262766.0, "output_bytes": 174139.0, "peak_heap_bytes": 4239693.0, "throughput_mib_s": 18.68141033013206, "time_ms": 13.41404, "time_ms_max": 13.81191, "time_ms_min": 13.216395, "timed_runs": 11.0}, "timing": {"duration_ms": 13}}},
+{"aggregate": 1.0, "eval": "native", "input": ["Mostly script/style/nav to strip, little content"], "passed": true, "sample": "html_boilerplate", "scores": [{"pass": true, "reason": "no error", "scorer": "succeeded", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 0, "metadata": {"category": "html", "format": "html"}, "metrics": {"allocated_bytes": 199325.0, "allocations": 82.0, "batch_size": 26.0, "input_bytes": 46312.0, "output_bytes": 182.0, "peak_heap_bytes": 192506.0, "throughput_mib_s": 66.06939917730249, "time_ms": 0.6684874615384615, "time_ms_max": 0.6726565, "time_ms_min": 0.6653080384615385, "timed_runs": 11.0}, "timing": {"duration_ms": 1}}},
+{"aggregate": 1.0, "eval": "native", "input": ["Divs nested past the depth limit (1000 levels)"], "passed": true, "sample": "html_deep_nesting", "scores": [{"pass": true, "reason": "no error", "scorer": "succeeded", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 0, "metadata": {"category": "html", "format": "html"}, "metrics": {"allocated_bytes": 167223.0, "allocations": 578.0, "batch_size": 35.0, "input_bytes": 11011.0, "output_bytes": 5.0, "peak_heap_bytes": 40267.0, "throughput_mib_s": 22.741175233370654, "time_ms": 0.46175748571428565, "time_ms_max": 0.4865728571428572, "time_ms_min": 0.4579568, "timed_runs": 11.0}}},
+{"aggregate": 1.0, "eval": "native", "input": ["Short memo: heading, 10 paragraphs, 1 list"], "passed": true, "sample": "docx_memo", "scores": [{"pass": true, "reason": "no error", "scorer": "succeeded", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 0, "metadata": {"category": "docx", "format": "docx"}, "metrics": {"allocated_bytes": 25523.0, "allocations": 227.0, "batch_size": 117.0, "input_bytes": 1429.0, "output_bytes": 636.0, "peak_heap_bytes": 10463.0, "throughput_mib_s": 29.950288740951883, "time_ms": 0.045502085470085475, "time_ms_max": 0.04722796581196581, "time_ms_min": 0.04489548717948718, "timed_runs": 11.0}}},
+{"aggregate": 1.0, "eval": "native", "input": ["Report: 400 sections with lists and tables"], "passed": true, "sample": "docx_report", "scores": [{"pass": true, "reason": "no error", "scorer": "succeeded", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 0, "metadata": {"category": "docx", "format": "docx"}, "metrics": {"allocated_bytes": 11099723.0, "allocations": 80672.0, "batch_size": 1.0, "input_bytes": 9299.0, "output_bytes": 268569.0, "peak_heap_bytes": 4108266.0, "throughput_mib_s": 0.6629708370453247, "time_ms": 13.376482, "time_ms_max": 13.748713, "time_ms_min": 13.094644, "timed_runs": 11.0}, "timing": {"duration_ms": 13}}},
+{"aggregate": 1.0, "eval": "native", "input": ["1 sheet, 50 rows x 5 cols"], "passed": true, "sample": "xlsx_small", "scores": [{"pass": true, "reason": "no error", "scorer": "succeeded", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 0, "metadata": {"category": "spreadsheet", "format": "spreadsheet"}, "metrics": {"allocated_bytes": 92668.0, "allocations": 1787.0, "batch_size": 47.0, "input_bytes": 2865.0, "output_bytes": 2723.0, "peak_heap_bytes": 44617.0, "throughput_mib_s": 9.191250965038192, "time_ms": 0.2972693191489362, "time_ms_max": 0.3012788085106383, "time_ms_min": 0.29645872340425533, "timed_runs": 11.0}}},
+{"aggregate": 1.0, "eval": "native", "input": ["3 sheets, 5000 rows x 10 cols each (150k cells)"], "passed": true, "sample": "xlsx_large", "scores": [{"pass": true, "reason": "no error", "scorer": "succeeded", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 0, "metadata": {"category": "spreadsheet", "format": "spreadsheet"}, "metrics": {"allocated_bytes": 48137525.0, "allocations": 902683.0, "batch_size": 1.0, "input_bytes": 784216.0, "output_bytes": 1844036.0, "peak_heap_bytes": 22510370.0, "throughput_mib_s": 4.447992830859321, "time_ms": 168.140257, "time_ms_max": 170.016367, "time_ms_min": 166.946138, "timed_runs": 11.0}, "timing": {"duration_ms": 168}}},
+{"aggregate": 1.0, "eval": "native", "input": ["1 sheet, 2000 rows x 8 cols"], "passed": true, "sample": "ods_medium", "scores": [{"pass": true, "reason": "no error", "scorer": "succeeded", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 0, "metadata": {"category": "spreadsheet", "format": "spreadsheet"}, "metrics": {"allocated_bytes": 8893949.0, "allocations": 92384.0, "batch_size": 1.0, "input_bytes": 71489.0, "output_bytes": 166354.0, "peak_heap_bytes": 4267100.0, "throughput_mib_s": 3.771475519928945, "time_ms": 18.077069, "time_ms_max": 18.569948, "time_ms_min": 17.909499999999998, "timed_runs": 11.0}, "timing": {"duration_ms": 18}}},
+{"aggregate": 1.0, "eval": "native", "input": ["Sniff DOCX from bytes without a hint"], "passed": true, "sample": "detect_docx_magic", "scores": [{"pass": true, "reason": "no error", "scorer": "succeeded", "value": 1.0}], "skipped": false, "target": "markkit", "transcript": {"final_response_chars": 0, "metadata": {"category": "detect", "format": "detect"}, "metrics": {"allocated_bytes": 0.0, "allocations": 0.0, "batch_size": 1000.0, "input_bytes": 9299.0, "output_bytes": 0.0, "peak_heap_bytes": 0.0, "throughput_mib_s": 4261.0688583285655, "time_ms": 0.002081219, "time_ms_max": 0.00215203, "time_ms_min": 0.002062648, "timed_runs": 11.0}}}
+]
+}

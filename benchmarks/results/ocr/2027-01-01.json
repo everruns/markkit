@@ -1,0 +1,324 @@
+{
+  "run": {
+    "suite": "ocr",
+    "kind": "quality+speed",
+    "date": "2027-01-01",
+    "command": [
+      "python3 benchmarks/study/ocr.py --out target/bench/ocr/20270101T011717"
+    ],
+    "git_revision": "c5208e3afbed3b43fed1f2928837189d36892a0e",
+    "git_dirty": false,
+    "machine": {
+      "moniker": "vm-linux-x86_64",
+      "os": "Linux",
+      "arch": "x86_64",
+      "cpus": 4,
+      "python": "3.13.18"
+    }
+  },
+  "scope": "Synthetic pinned OCR corpus with authored ground truth; reference engine vs candidates.",
+  "source_revision": "c5208e3afbed3b43fed1f2928837189d36892a0e",
+  "source_dirty": true,
+  "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39",
+  "tesseract": "tesseract 5.3.4",
+  "reference": "tesseract",
+  "method": {
+    "eval": "mira eval `ocr` (benchmarks/study/study.py)",
+    "runs": 1,
+    "warmups": 1,
+    "timeout_seconds": 120,
+    "candidate_tolerance": {
+      "cer": 0.01,
+      "wer": 0.02,
+      "order": 0.02
+    },
+    "baseline_tolerance": {
+      "cer": 0.02,
+      "wer": 0.03,
+      "order": 0.05
+    },
+    "metrics": "CER/WER: edit distance over NFKC, whitespace-collapsed text (CJK: whitespace removed, WER n/a); reading order: longest increasing subsequence of located truth lines.",
+    "timing": "timing.py: fresh process end-to-end including model loading and rendering; scoring outside.",
+    "thread_environment": {
+      "OMP_THREAD_LIMIT": "1",
+      "RTEN_NUM_THREADS": "1",
+      "RAYON_NUM_THREADS": "1"
+    }
+  },
+  "engines": {
+    "tesseract": {
+      "kind": "markkit-cli",
+      "backend": "tesseract",
+      "binary_sha256": "3c9ec2b1537201540ef755543d110bdfa5db4189dc96cf8710d361df357471d4"
+    }
+  },
+  "baseline_gate": {
+    "passed": true,
+    "failures": []
+  },
+  "candidate_verdicts": {},
+  "slices": {
+    "tesseract": {
+      "cjk": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": null,
+        "reading_order": 1.0
+      },
+      "clean": {
+        "cases": 2,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "cyrillic": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "low-dpi": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "multi-column": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "noisy": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "rotated": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "skewed": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      },
+      "small-font": {
+        "cases": 1,
+        "cer": 0.00152,
+        "wer": 0.01266,
+        "reading_order": 1.0
+      },
+      "table": {
+        "cases": 1,
+        "cer": 0.0,
+        "wer": 0.0,
+        "reading_order": 1.0
+      }
+    }
+  },
+  "cases": [
+    {
+      "id": "clean-serif",
+      "slice": "clean",
+      "language": "eng",
+      "image_sha256": "796d3df237669e5b83bf59425191ad542eb6e9334942e74abfb5f5b36d054da4",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0
+          },
+          "median_seconds": 0.6685,
+          "peak_rss_bytes": 48062464.0
+        }
+      }
+    },
+    {
+      "id": "clean-sans",
+      "slice": "clean",
+      "language": "eng",
+      "image_sha256": "3f98a3045a2a20565f3c5490d09964bdb68f014f9e16ca2356ced94a3550de16",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0
+          },
+          "median_seconds": 0.5468,
+          "peak_rss_bytes": 46284800.0
+        }
+      }
+    },
+    {
+      "id": "noisy-scan",
+      "slice": "noisy",
+      "language": "eng",
+      "image_sha256": "b6e4b7d5441f79a1213a75c01ef22b2dd7c818eb1b0b36cb831e4290b000ccad",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0
+          },
+          "median_seconds": 0.5768,
+          "peak_rss_bytes": 46239744.0
+        }
+      }
+    },
+    {
+      "id": "skewed-scan",
+      "slice": "skewed",
+      "language": "eng",
+      "image_sha256": "53c71b0235989b4e4bada2c0be41f928b434282a4f8837c785e30930cb5b5008",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0
+          },
+          "median_seconds": 0.572,
+          "peak_rss_bytes": 45490176.0
+        }
+      }
+    },
+    {
+      "id": "rotated-page",
+      "slice": "rotated",
+      "language": "eng",
+      "image_sha256": "ea7562ac487055d6d9e3744c004e5daeb46c1489eea3782faf3115022317f698",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0
+          },
+          "median_seconds": 0.4931,
+          "peak_rss_bytes": 45740032.0
+        }
+      }
+    },
+    {
+      "id": "two-column",
+      "slice": "multi-column",
+      "language": "eng",
+      "image_sha256": "31df5e05f97cf95a9de560b53ec262628124cff4742d516050c03918fe847d30",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0
+          },
+          "median_seconds": 0.5636,
+          "peak_rss_bytes": 45690880.0
+        }
+      }
+    },
+    {
+      "id": "table",
+      "slice": "table",
+      "language": "eng",
+      "image_sha256": "b2457ed92c153dc5b48785a37267e601024188c654f34c7e7808a670f8b29fc6",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0
+          },
+          "median_seconds": 0.3508,
+          "peak_rss_bytes": 45547520.0
+        }
+      }
+    },
+    {
+      "id": "small-font",
+      "slice": "small-font",
+      "language": "eng",
+      "image_sha256": "9174811f617a41c4a4604b187c373d025653ec106f256060e1f440c066c34b36",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.00152,
+            "wer": 0.01266,
+            "reading_order": 1.0
+          },
+          "median_seconds": 0.6031,
+          "peak_rss_bytes": 47013888.0
+        }
+      }
+    },
+    {
+      "id": "low-dpi",
+      "slice": "low-dpi",
+      "language": "eng",
+      "image_sha256": "aade512a72df6fcea0bc217c760094a71b066d64d048e67aa35b1ae367853c7e",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0
+          },
+          "median_seconds": 0.4582,
+          "peak_rss_bytes": 45789184.0
+        }
+      }
+    },
+    {
+      "id": "cyrillic-ukr",
+      "slice": "cyrillic",
+      "language": "ukr",
+      "image_sha256": "0e0593d47157cf2b8b165ab87b96d332483a33de682f4660f29a73d5dcff4442",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": 0.0,
+            "reading_order": 1.0
+          },
+          "median_seconds": 0.4523,
+          "peak_rss_bytes": 38080512.0
+        }
+      }
+    },
+    {
+      "id": "cjk-chi-sim",
+      "slice": "cjk",
+      "language": "chi_sim",
+      "image_sha256": "d823820f30d6f6fd7039df26216c2421667eedded73cd9f6495ef828c752d1e3",
+      "engines": {
+        "tesseract": {
+          "status": "ok",
+          "scores": {
+            "cer": 0.0,
+            "wer": null,
+            "reading_order": 1.0
+          },
+          "median_seconds": 0.5545,
+          "peak_rss_bytes": 77991936.0
+        }
+      }
+    }
+  ]
+}

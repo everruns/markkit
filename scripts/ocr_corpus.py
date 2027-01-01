@@ -157,7 +157,8 @@ def main():
     args = parser.parse_args()
     manifest_path = CORPUS / 'manifest.json'
     if not args.write:
-        from ocr_verify import load_manifest
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'benchmarks/study'))
+        from ocr import load_manifest
         load_manifest(CORPUS)
         print('corpus matches manifest')
         return

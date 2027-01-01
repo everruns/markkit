@@ -1,5 +1,11 @@
 # Markkit Knowledge Update Log
 
+## 2027-01-01
+
+- [Evaluation Harness](operations/eval.md), [Performance Results](operations/performance-results.md): benchmarks move onto mira (user decision): the public-corpus study is `benchmarks/study/` with evals `wcxb`, `agentdocbench`; compared engines (anydoc, Blood AnyDoc) are targets; shared process timing (`timing.py`); scorers split into `scoring.py` so the contract no longer hashes the study; baseline re-recorded.
+- [Performance Results](operations/performance-results.md), [Testing Strategy](operations/testing.md), [Architecture](foundations/architecture.md): speed suites are mira evals too: `native` and `html_renderer` in `markkit-eval` (markkit-bench crate removed), `wasm_speed` in the Python study (`wasm_timer.mjs`; `compare_blood_anydoc.mjs` removed). One in-process timing method (calibrated ~20 ms batches, 2 warm-up + 11 timed, median per call) in `timing.rs` and `wasm_timer.mjs`; suite names equal eval names (`html_renderer`, `wasm_speed`, `pdf_rtl`, `ocr_engines`); Rust evals renamed `extract`, `pdf`, `qa`.
+- [Evaluation Harness](operations/eval.md), [Testing Strategy](operations/testing.md): `ocr`, `ocr_engines` and `pdf_rtl` are mira evals in the Python study (`ocr.py` keeps the baseline/candidate gates over the `ocr` report; CI installs Mira for it); every suite but `criterion` now runs on mira. Process timing measures `peak_rss_bytes` via wait4. Same results as the old scripts: OCR slices identical, baseline passes; RTL 184/188.
+
 ## 2026-12-31
 
 - [Threat Model](security/threat-model.md) T6a: XML name/value interning is a direct-mapped cache (O(1) per lookup, no hash-flooding path); ZIP inflate presizes from the declared size, clamped to the entry/total caps and 16x the compressed size + 4 KiB.

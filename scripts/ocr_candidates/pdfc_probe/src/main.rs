@@ -1,4 +1,4 @@
-//! pdfc-ocr as an out-of-tree OCR candidate for `scripts/ocr_verify.py`.
+//! pdfc-ocr as an out-of-tree OCR candidate for `benchmarks/study/ocr.py`.
 //!
 //! Usage: `pdfc-probe <page.png> <lang.traineddata>`; prints plain text. Quarter
 //! turns are detected automatically, so the `{rotate}` placeholder is unused.
