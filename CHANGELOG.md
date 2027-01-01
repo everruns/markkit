@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   caches tag and attribute names, and decodes entities faster; rendering trims and
   collapses text and escapes link targets without per-character copies. On 8 WCXB pages of
   260–415 KB: parse −7%, Markdown −17%, freeing the page −44%.
+- HTML metadata, the document base and exclude selectors no longer walk the whole page once per
+  selector, and tree building compares names by atom. Same output; together with the entry
+  above, the 8 pages take 24% fewer instructions (220M → 166M).
 
 - **Breaking (dev tooling):** benchmarks are standardized. `just bench` lists every suite
   (speed and quality, Markkit-only and head-to-head) and `just bench SUITE [args]` runs one;

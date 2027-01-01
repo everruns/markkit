@@ -36,6 +36,29 @@ impl NodeId {
     }
 }
 
+/// Hasher for [`NodeId`] keys: one multiply instead of SipHash. Ids are
+/// dense arena indices the page cannot choose, so there is no flooding risk.
+#[derive(Default, Clone, Copy)]
+pub(crate) struct IdHasher(u64);
+
+impl std::hash::Hasher for IdHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.write_u32(u32::from(b) ^ (self.0 as u32));
+        }
+    }
+    fn write_u32(&mut self, n: u32) {
+        self.0 = (u64::from(n) ^ self.0.rotate_left(5)).wrapping_mul(0x9e37_79b9_7f4a_7c15);
+    }
+}
+
+/// A map keyed by node id.
+pub(crate) type IdMap<V> =
+    std::collections::HashMap<NodeId, V, std::hash::BuildHasherDefault<IdHasher>>;
+
 /// Text content (derefs to `str`).
 #[derive(Debug, Clone)]
 pub(crate) struct Text(pub(super) StrTendril);
@@ -57,6 +80,16 @@ pub(crate) struct Element {
 impl Element {
     /// Local name (lower-case for HTML elements).
     pub(crate) fn name(&self) -> &str {
+        &self.name.local
+    }
+
+    /// In the HTML namespace (names lower case).
+    pub(crate) fn is_html(&self) -> bool {
+        self.name.ns == ns!(html)
+    }
+
+    /// Local name as an atom.
+    pub(crate) fn local(&self) -> &html5ever::LocalName {
         &self.name.local
     }
 
@@ -485,6 +518,10 @@ impl<'a> Deref for ElementRef<'a> {
 #[derive(Debug, Clone)]
 pub(crate) struct Html {
     pub(crate) tree: Tree,
+    /// `base`, `meta`, `link`, `script` and `title` elements in document
+    /// order, found in one walk on first use: metadata and the document base
+    /// select only these, and each `select` used to walk the whole page.
+    head_tags: std::cell::OnceCell<Vec<NodeId>>,
 }
 
 impl Html {
@@ -512,7 +549,10 @@ impl Html {
 
     /// Wrap a tree built outside html5ever (`stream.rs`).
     pub(super) fn from_tree(tree: Tree) -> Self {
-        Html { tree }
+        Html {
+            tree,
+            head_tags: std::cell::OnceCell::new(),
+        }
     }
 
     /// The `<html>` element (the document's first element child).
@@ -529,12 +569,37 @@ impl Html {
         &'a self,
         selector: &'s super::select::Selector,
     ) -> impl Iterator<Item = ElementRef<'a>> + use<'a, 's> {
-        self.tree
-            .root()
-            .descendants()
+        // Same elements, same order: a selector whose every subject names
+        // one of the indexed tags can only match an indexed element.
+        let indexed = selector.subject_tag().is_some_and(is_head_tag).then(|| {
+            self.head_tags.get_or_init(|| {
+                self.tree
+                    .root()
+                    .descendants()
+                    .filter(|n| {
+                        n.value()
+                            .as_element()
+                            .is_some_and(|e| is_head_tag(e.name()))
+                    })
+                    .map(|n| n.id)
+                    .collect()
+            })
+        });
+        let (walk, list) = match indexed {
+            Some(ids) => (None, Some(ids.iter().filter_map(|&id| self.tree.get(id)))),
+            None => (Some(self.tree.root().descendants()), None),
+        };
+        walk.into_iter()
+            .flatten()
+            .chain(list.into_iter().flatten())
             .filter_map(ElementRef::wrap)
             .filter(move |e| selector.matches(e))
     }
+}
+
+/// Tags [`Html::select`] finds through its index (lower-case local names).
+fn is_head_tag(name: &str) -> bool {
+    matches!(name, "base" | "meta" | "link" | "script" | "title")
 }
 
 /// html5ever `TreeSink` over a [`Tree`].
@@ -546,9 +611,7 @@ impl TreeSink for Sink {
     type ElemName<'a> = Ref<'a, QualName>;
 
     fn finish(self) -> Html {
-        Html {
-            tree: self.0.into_inner(),
-        }
+        Html::from_tree(self.0.into_inner())
     }
 
     fn parse_error(&self, _msg: Cow<'static, str>) {}
@@ -671,6 +734,55 @@ impl TreeSink for Sink {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn indexed_select_matches_a_full_walk() {
+        use super::super::select::Selector;
+        let page = r#"<html><head><title>a</title><meta name=x content=1>
+            <link rel=canonical href=/c><base href=/b/><script>1</script></head>
+            <body><svg><title>svg title</title><script>2</script></svg>
+            <template><meta name=in-template><base href=/t/></template>
+            <p><META NAME=late content=2></p><script type=ld>3</script>
+            <math><mi>x</mi></math></body></html>"#;
+        let dom = Html::parse_document(page);
+        let full = |sel: &Selector| -> Vec<NodeId> {
+            dom.tree
+                .root()
+                .descendants()
+                .filter_map(ElementRef::wrap)
+                .filter(|e| sel.matches(e))
+                .map(|e| e.id())
+                .collect()
+        };
+        for css in [
+            "title",
+            "meta",
+            "meta[name]",
+            "link[rel][href]",
+            "base[href]",
+            "script",
+            "head > script",
+            "svg script, script",
+            "title, meta",
+            "p",
+            "*",
+        ] {
+            let sel = Selector::parse(css).unwrap();
+            let got: Vec<NodeId> = dom.select(&sel).map(|e| e.id()).collect();
+            assert_eq!(got, full(&sel), "{css}");
+        }
+        assert_eq!(Selector::parse("a b.c").unwrap().subject_tag(), Some("b"));
+        assert_eq!(Selector::parse("a .c").unwrap().subject_tag(), None);
+        assert_eq!(
+            Selector::parse("a > meta").unwrap().subject_tag(),
+            Some("meta")
+        );
+        assert_eq!(Selector::parse("meta, link").unwrap().subject_tag(), None);
+        assert_eq!(
+            Selector::parse("META, meta").unwrap().subject_tag(),
+            Some("meta")
+        );
+    }
 
     fn names(html: &Html) -> Vec<String> {
         html.tree

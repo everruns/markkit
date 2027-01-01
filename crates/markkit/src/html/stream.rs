@@ -193,12 +193,22 @@ impl Scope {
     /// applet, marquee, object and foreign elements never are on the stack
     /// here).
     fn bounds(self, name: &LocalName) -> bool {
+        // Atom compares: this runs for every open element on every scope check.
         match self {
-            Scope::Table => matches!(&**name, "html" | "table" | "template"),
+            Scope::Table => matches!(
+                *name,
+                local_name!("html") | local_name!("table") | local_name!("template")
+            ),
             _ => {
                 matches!(
-                    &**name,
-                    "html" | "table" | "td" | "th" | "caption" | "select" | "template"
+                    *name,
+                    local_name!("html")
+                        | local_name!("table")
+                        | local_name!("td")
+                        | local_name!("th")
+                        | local_name!("caption")
+                        | local_name!("select")
+                        | local_name!("template")
                 ) || match self {
                     Scope::Button => *name == local_name!("button"),
                     Scope::ListItem => *name == local_name!("ol") || *name == local_name!("ul"),
@@ -277,7 +287,7 @@ struct Builder<'a> {
 /// Direct-mapped cache of name atoms by a cheap byte hash. `LocalName::from`
 /// hashes with SipHash for the static set and takes a global lock for
 /// names outside it; a page repeats a few dozen names thousands of times.
-struct NameCache(Vec<Option<LocalName>>);
+struct NameCache(Vec<Option<(Box<str>, LocalName)>>);
 
 impl NameCache {
     const SLOTS: usize = 256;
@@ -294,14 +304,15 @@ impl NameCache {
             [f, .., l] | [f @ l] => (b.len() * 31) ^ (usize::from(*f) * 7) ^ (usize::from(*l) << 3),
         };
         let slot = &mut self.0[h % Self::SLOTS];
-        if let Some(a) = slot
-            && a.len() == s.len()
-            && &**a == s
+        // The name is kept beside its atom: comparing bytes is cheaper than
+        // reading an atom's text back.
+        if let Some((name, a)) = slot
+            && **name == *s
         {
             return a.clone();
         }
         let a = LocalName::from(s);
-        *slot = Some(a.clone());
+        *slot = Some((s.into(), a.clone()));
         a
     }
 }
@@ -361,7 +372,10 @@ impl Builder<'_> {
     fn share(&self, s: &str) -> StrTendril {
         let base = self.src.as_ptr() as usize;
         let at = s.as_ptr() as usize;
+        // Up to 8 bytes live inline in the tendril: a copy is cheaper than
+        // `subtendril`'s UTF-8 boundary checks.
         if let Some(whole) = &self.whole
+            && s.len() > 8
             && at >= base
             && at + s.len() <= base + self.src.len()
         {

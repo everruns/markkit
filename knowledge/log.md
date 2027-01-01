@@ -3,6 +3,7 @@
 ## 2027-01-01
 
 - [HTML Extraction](formats/html-extraction.md): cost notes: the streaming builder shares one source tendril for undecoded values and text, caches name atoms, decodes with `memchr3`; render trims and collapses text without per-char copies. Same output; 336 KB page 17.7M → 13.8M instructions.
+- [HTML Extraction](formats/html-extraction.md): indexed `select` for head tags, tag-atom quick reject in selectors, atom scope checks, node-id hasher (ideas from fcb's design, no code). Same output.
 
 ## 2026-12-31
 

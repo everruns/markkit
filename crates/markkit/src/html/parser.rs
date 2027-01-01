@@ -155,7 +155,7 @@ pub struct HtmlParser<'a> {
     /// Base for relative URLs (caller base, then the document `<base href>`).
     base: Option<Url>,
     /// Cached 1-based index of an element among same-name element siblings.
-    sibling_index: RefCell<HashMap<NodeId, usize>>,
+    sibling_index: RefCell<super::dom::IdMap<usize>>,
     /// Main-content mode: also drop "unlikely" subtrees (sidebars, share bars, ...).
     drop_unlikely: Cell<bool>,
     /// Compiled element rules, in priority order.
@@ -192,9 +192,9 @@ impl<'a> HtmlParser<'a> {
             config,
             budget: BudgetRef::Owned(Budget::new(&config.limits)),
             max_depth: config.limits.nesting_depth(),
-            footnote_labels: RefCell::new(HashMap::new()),
+            footnote_labels: RefCell::new(Default::default()),
             base: urls::parse_base(config.base_url.as_deref()),
-            sibling_index: RefCell::new(HashMap::new()),
+            sibling_index: RefCell::new(Default::default()),
             drop_unlikely: Cell::new(false),
             rules,
             rule_error,
@@ -209,9 +209,9 @@ impl<'a> HtmlParser<'a> {
             config,
             budget: BudgetRef::Borrowed(budget),
             max_depth: config.limits.nesting_depth(),
-            footnote_labels: RefCell::new(HashMap::new()),
+            footnote_labels: RefCell::new(Default::default()),
             base: urls::parse_base(config.base_url.as_deref()),
-            sibling_index: RefCell::new(HashMap::new()),
+            sibling_index: RefCell::new(Default::default()),
             drop_unlikely: Cell::new(false),
             rules,
             rule_error,
@@ -332,8 +332,8 @@ impl<'a> HtmlParser<'a> {
             config: self.config,
             budget: BudgetRef::Borrowed(self.budget()),
             max_depth: self.max_depth,
-            footnote_labels: RefCell::new(HashMap::new()),
-            sibling_index: RefCell::new(HashMap::new()),
+            footnote_labels: RefCell::new(Default::default()),
+            sibling_index: RefCell::new(Default::default()),
             base: urls::document_base(dom, self.base.clone()),
             drop_unlikely: Cell::new(false),
             rules: self.rules.clone(),

@@ -109,6 +109,15 @@ instructions for parse + events + Markdown + drop):
   nothing to escape unchanged, and `math_wrapper` checks for `katex` in the
   class before splitting it. Output is byte-identical (1,361 WCXB dev pages,
   `tree` and `auto`, with and without `main_content`).
+- `Html::select` with a selector whose subjects all name `base`, `meta`,
+  `link`, `script` or `title` walks a per-page list of those elements (built
+  once, document order) instead of the whole page; metadata and the
+  document base use only such selectors. `Selector::matches` rejects on the
+  subject's tag atom first (HTML elements only; foreign names keep the
+  case-insensitive path). Scope boundaries compare atoms. Maps keyed by
+  node id use a multiplicative hasher (ids are dense arena indices, not
+  page-chosen). Values up to 8 bytes are copied inline rather than taken as
+  subtendrils (which check UTF-8 boundaries).
 
 ## Parsed Pages (`parse_html_page`)
 

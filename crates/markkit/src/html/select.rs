@@ -31,7 +31,7 @@ const MAX_NESTING: usize = 16;
 
 /// A parsed selector list.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Selector(Vec<Complex>);
+pub(crate) struct Selector(Vec<Complex>, Option<html5ever::LocalName>);
 
 /// Compounds right-to-left; `combinators[i]` joins `compounds[i]` (right) to
 /// `compounds[i + 1]` (left).
@@ -118,7 +118,30 @@ impl Selector {
         Ok(list)
     }
 
+    fn new(list: Vec<Complex>) -> Self {
+        let mut s = Selector(list, None);
+        s.1 = s.subject_tag().map(html5ever::LocalName::from);
+        s
+    }
+
+    /// The lower-case type every selector in the list requires of its
+    /// subject, if they all name the same one.
+    pub(crate) fn subject_tag(&self) -> Option<&str> {
+        let mut tags = self.0.iter().map(|c| c.compounds.first()?.tag.as_deref());
+        let first = tags.next()??;
+        tags.all(|t| t == Some(first)).then_some(first)
+    }
+
     pub(crate) fn matches(&self, el: &ElementRef<'_>) -> bool {
+        // Quick reject by atom: HTML element names are lower case, so an
+        // atom mismatch is a name mismatch (foreign elements take the full
+        // case-insensitive path).
+        if let Some(tag) = &self.1
+            && el.value().is_html()
+            && el.value().local() != tag
+        {
+            return false;
+        }
         self.0
             .iter()
             .any(|c| match_complex(c, 0, *el) == Match::Yes)
@@ -171,7 +194,7 @@ impl Parser<'_> {
         loop {
             self.ws();
             if !self.eat(b',') {
-                return Ok(Selector(out));
+                return Ok(Selector::new(out));
             }
             out.push(self.complex(depth)?);
         }
@@ -306,14 +329,14 @@ impl Parser<'_> {
             "last-child" => nth(0, 1, true, false),
             "first-of-type" => nth(0, 1, false, true),
             "last-of-type" => nth(0, 1, true, true),
-            "only-child" => Simple::Is(Selector(vec![Complex {
+            "only-child" => Simple::Is(Selector::new(vec![Complex {
                 compounds: vec![Compound {
                     tag: None,
                     simple: vec![nth(0, 1, false, false), nth(0, 1, true, false)],
                 }],
                 combinators: vec![],
             }])),
-            "only-of-type" => Simple::Is(Selector(vec![Complex {
+            "only-of-type" => Simple::Is(Selector::new(vec![Complex {
                 compounds: vec![Compound {
                     tag: None,
                     simple: vec![nth(0, 1, false, true), nth(0, 1, true, true)],
