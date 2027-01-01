@@ -38,7 +38,7 @@ registry of benchmarks. Add a benchmark there, not as a new recipe or output fol
 |---|---|---|---|---|---|---|
 | `native` | speed | Markkit only | generated HTML/DOCX/XLSX cases (native_cases.rs) | performance PRs, releases | - | [2027-01-01-vm-linux-x86_64.md](results/native/2027-01-01-vm-linux-x86_64.md) |
 | `criterion` | speed | Markkit only | criterion micro-benches (crates/markkit/benches) | local only, not saved | - | not saved |
-| `html_renderer` | speed | Markkit tree vs auto (streaming) HTML renderer, + fcb (--fcb BIN) | WCXB pages (public corpus) | HTML renderer PRs | bench-setup | [2027-01-01-vm-linux-x86_64-fcb.md](results/html_renderer/2027-01-01-vm-linux-x86_64-fcb.md) |
+| `html_renderer` | speed | Markkit tree vs auto (streaming) HTML renderer, + fcb (--fcb BIN) | WCXB pages (public corpus) | HTML renderer PRs | bench-setup | [2027-01-01-vm-linux-x86_64-fcb-2.md](results/html_renderer/2027-01-01-vm-linux-x86_64-fcb-2.md) |
 | `public` | quality+speed | Markkit vs committed baseline (CI gate) | WCXB + AgentDocBench (PR slice) | every PR in CI; save before releases | bench-setup | [2026-10-28-pr.md](results/public/2026-10-28-pr.md) |
 | `extract` | quality | Markkit default vs main_content | 10 authored web pages | extraction PRs | - | [2026-10-28.md](results/extract/2026-10-28.md) |
 | `pdf` | quality | Markkit only | 20 authored PDF scenes | PDF PRs | - | [2026-10-29-hayro.json](results/pdf/2026-10-29-hayro.json) |

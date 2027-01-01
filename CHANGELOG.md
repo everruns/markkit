@@ -23,7 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   names go through a packed cache. Script data with `<!--` escapes now takes the streaming
   builder too. Same output (1,361 WCXB dev pages and the AgentDocBench HTML, both renderers);
   with the entries above, the `auto` renderer takes half the instructions of the last release
-  on the 70-page WCXB PR slice (1,257M → 627M per pass; fcb ≈430M).
+  on the 70-page WCXB PR slice (1,257M → 593M per pass; fcb ≈430M; wall 1.47 →
+  0.59 ms per page geomean, fcb 0.36 ms).
 - **Dev tooling:** `just bench html_renderer --fcb BIN` adds fcb (Firecrawl Blood) as an external
   target, timed with its own repeat loop.
 

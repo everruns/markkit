@@ -95,8 +95,9 @@ streams too: 1,314 pages, and all 70 of the PR slice. Remaining fallbacks:
 reference right after `<textarea>`.
 
 Cost notes (2027-01-01; callgrind per pass over the 70 WCXB PR-slice pages,
-shipping release profile: 1,257M instructions before PR 170, 627M after it;
-fcb, the external comparison target, takes about 430M):
+shipping release profile: 1,257M instructions before PR 170, 593M after it;
+fcb, the external comparison target, takes about 430M. Wall, `just bench
+html_renderer --fcb`: 1.47 → 0.59 ms per page geomean, fcb 0.36 ms):
 
 - Tree layout (`dom.rs`): nodes are slots with `u32` links, a local-name atom
   and a namespace index (HTML, SVG, MathML, then any other). Attributes live
@@ -128,14 +129,28 @@ fcb, the external comparison target, takes about 430M):
   probes look for the token with `memchr` before splitting; whitespace
   collapse is one pass for ASCII. Render: edge text is trimmed in place and
   `safe_destination` returns printable ASCII URLs with nothing to escape
-  unchanged.
+  unchanged (a `&` that starts no entity included); the scheme check reads
+  plain ASCII schemes in place. Block wrappers and inline wrappers convert
+  into the parent's node list and normalize that tail in place. Exclude
+  selectors read the element name once; a bare type selector is decided by
+  the atom. Nested list, quote and footnote bodies render into pooled
+  buffers. On `http(s)` pages a plain path reference (no dot segments, only
+  characters no resolution step changes) resolves by concatenation;
+  `fast_join_matches_join*` tests hold it to the general join.
 - Inlining matters: the DOM views (`NodeRef::value`, `ElementRef::value`,
-  `Tree::str`) are `#[inline(always)]`; measure with the workspace release
+  `Tree::str`) are `#[inline(always)]` in optimized builds (in debug builds
+  forced inlining grew the recursive converters' frames to ~6.5 KB and a
+  nesting-capped test overflowed its 2 MB stack); measure with the workspace release
   profile (thin LTO, one codegen unit), a default-profile build inlines
   differently and misleads.
 - Tried and dropped (no gain): a scalar look-ahead before `memchr3` in
   `decode`, a byte loop for short quoted attribute values, searching the page
-  for `katex` once to skip class probes (the search cost more than it saved).
+  for `katex` once to skip class probes (the search cost more than it saved),
+  parsing JSON-LD lazily (metadata always needs it), a name cache kept across
+  pages (2M). A one-pass Markdown writer without the IR cannot keep output
+  identical: the renderer chooses blank lines and list tightness by looking
+  at the next converted node, and renders a nested list to inspect its first
+  line.
 
 ## Parsed Pages (`parse_html_page`)
 
