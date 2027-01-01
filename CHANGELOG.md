@@ -17,6 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - HTML metadata, the document base and exclude selectors no longer walk the whole page once per
   selector, and tree building compares names by atom. Same output; together with the entry
   above, the 8 pages take 24% fewer instructions (220M → 166M).
+- HTML tree building and conversion use a leaner page layout: text and attribute values are
+  spans of one text store, elements keep an atom name and a namespace index, attributes sit in
+  one array per page (reopened formatting elements share their run), and tag and attribute
+  names go through a packed cache. Script data with `<!--` escapes now takes the streaming
+  builder too. Same output (1,361 WCXB dev pages and the AgentDocBench HTML, both renderers);
+  on the 70-page WCXB PR slice the `auto` renderer takes 26% fewer instructions (848M → 627M).
+- **Dev tooling:** `just bench html_renderer --fcb BIN` adds fcb (Firecrawl Blood) as an external
+  target, timed with its own repeat loop.
 
 - **Breaking (dev tooling):** benchmarks are standardized. `just bench` lists every suite
   (speed and quality, Markkit-only and head-to-head) and `just bench SUITE [args]` runs one;

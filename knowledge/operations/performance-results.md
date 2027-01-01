@@ -71,7 +71,7 @@ Markdown come from one code path.
 |-------|------|---------|
 | `native` | speed | Rust `native`: markkit × generated cases (`native_cases.rs`); time, throughput, heap allocations |
 | `criterion` | speed | not mira: `crates/markkit/benches/extraction.rs`, local only (`target/criterion/`) |
-| `html_renderer` | speed | Rust `html_renderer`: `tree`, `auto` × WCXB pages; scorer `same_markdown` fails if Auto's Markdown differs |
+| `html_renderer` | speed | Rust `html_renderer`: `tree`, `auto` (+ `fcb` with `--fcb BIN`: the fcb binary's own `--repeat` loop, (t(N+1)−t(1))/N per page) × WCXB pages; scorer `same_markdown` fails if Auto's Markdown differs (n/a for fcb) |
 | `wasm_speed` | speed | Python `wasm_speed`: `markkit_oz`, `markkit_o3`, + `blood`, `anydoc` × Blood's fixtures + 10,000-row CSV |
 | `public` | quality+speed | `benchmarks/study/run.py`: CI regression gate over `wcxb` + `agentdocbench`, Markkit only (see [Evaluation Harness](eval.md)) |
 | `wcxb`, `agentdocbench` | quality+speed | Python: markkit (+ anydoc, Blood AnyDoc) × public corpora |
