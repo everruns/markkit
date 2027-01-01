@@ -36,6 +36,8 @@
 use html5ever::tendril::StrTendril;
 use html5ever::{LocalName, QualName, local_name, ns};
 
+use super::nesting::script_end;
+
 use super::dom::{Element, Html, Node, NodeId, Tree};
 use super::nesting::{RAW_TEXT, UNCOUNTED, VOID, one_of};
 
@@ -548,7 +550,7 @@ impl Builder<'_> {
         // The first `</name` ends it (as for `cap_nesting`), and only if the
         // tokenizer agrees: followed by whitespace, `/` or `>`.
         let mut at = from;
-        let close = loop {
+        let mut close = loop {
             let p = memchr::memmem::find(&b[at..], b"</")
                 .map(|p| at + p)
                 .ok_or_else(|| Unsupported(format!("unterminated <{}>", &*name)))?;
@@ -557,6 +559,12 @@ impl Builder<'_> {
             }
             at = p + 2;
         };
+        // A script holding `<!--` before that may run past it (the
+        // tokenizer's escaped states); `cap_nesting` follows the same rule.
+        if kind == Raw::Script && memchr::memmem::find(&b[from..close], b"<!--").is_some() {
+            close =
+                script_end(b, from).ok_or_else(|| Unsupported("unterminated <script>".into()))?;
+        }
         if !matches!(
             b[close + 2 + n],
             b'\t' | b'\n' | b'\x0C' | b'\r' | b' ' | b'/' | b'>'
@@ -564,9 +572,6 @@ impl Builder<'_> {
             return unsupported(format!("unusual </{}", &*name));
         }
         let mut content = &src[from..close];
-        if kind == Raw::Script && script_double_escape(content.as_bytes()) {
-            return unsupported("`<!--` then `<script` inside <script>");
-        }
         if std::mem::take(&mut self.ignore_lf) {
             // `<textarea>`: drop one leading LF.
             if content.starts_with('&') {
@@ -2386,18 +2391,6 @@ fn adjust_svg_attr(name: QualName) -> QualName {
     QualName::new(None, ns!(), LocalName::from(fixed))
 }
 
-/// `<!--` followed later by `<script`: the tokenizer's double-escaped state,
-/// where `</script` does not end the element.
-fn script_double_escape(b: &[u8]) -> bool {
-    let Some(open) = memchr::memmem::find(b, b"<!--") else {
-        return false;
-    };
-    memchr::memchr_iter(b'<', &b[open..]).any(|p| {
-        b.get(open + p + 1..open + p + 7)
-            .is_some_and(|w| w.eq_ignore_ascii_case(b"script"))
-    })
-}
-
 fn normalize_newlines(s: &str, out: &mut String) {
     let mut rest = s;
     while let Some(p) = rest.find('\r') {
@@ -2658,6 +2651,8 @@ mod tests {
     #[test]
     fn supported_inputs_match_html5ever() {
         let cases = [
+            // Double-escaped script data runs past the first `</script>`.
+            "<script><!--<script>x</script>y</script>",
             "<template>x</template>",
             "<html><head><template><meta charset=x><p>t</p></template><title>T</title></head><body>b",
             "<body><p>a<template><div>x<p>y</template>b</p>",
@@ -2823,7 +2818,6 @@ mod tests {
             "<template><tr><td>x</template>",
             "<p>open<template>never closed",
             "<template></template></template>",
-            "<script><!--<script>x</script>y</script>",
             "<style>x</stylex>",
             "<!-->",
             "<!--x--!>y-->",
@@ -2985,6 +2979,55 @@ mod tests {
 
     /// Random tag soup over the supported vocabulary plus some unsupported
     /// tags: whatever the builder accepts must equal html5ever's tree.
+    #[test]
+    fn script_escape_states_match_html5ever() {
+        const PIECES: &[&str] = &[
+            "<!--",
+            "-->",
+            "--",
+            "-",
+            ">",
+            "<script>",
+            "<script ",
+            "</script>",
+            "</script ",
+            "<\\/script>",
+            "<scriptx>",
+            "</scriptx>",
+            "x",
+            "<",
+            "</",
+            "<!-->",
+            "<!--->",
+            "<SCRIPT>",
+            "</SCRIPT\n>",
+            "document.write('",
+            "')",
+            " ",
+        ];
+        let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+        let mut next = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let mut ok = 0;
+        for _ in 0..4000 {
+            let mut s = String::from("<p>a</p><script>");
+            for _ in 0..next(14) {
+                s.push_str(PIECES[next(PIECES.len())]);
+            }
+            s.push_str("</script><p>after</p><script>x</script>");
+            ok += usize::from(check(&s));
+        }
+        assert!(ok > 2000, "{ok} of 4000 streamed");
+        // The common shape: `document.write` of a script inside `<!--`.
+        assert!(check(
+            "<script><!--\ndocument.write('<script src=a></script>');\n// --></script><p>x"
+        ));
+    }
+
     #[test]
     fn random_tag_soup_matches_html5ever() {
         const TAGS: &[&str] = &[
