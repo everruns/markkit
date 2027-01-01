@@ -892,7 +892,7 @@ impl<'a> HtmlParser<'a> {
             // Runs for most elements: one substring probe before the splits.
             _ if !v
                 .attr_local(&local_name!("class"))
-                .is_some_and(|c| c.contains("katex")) =>
+                .is_some_and(|c| has_substr(c, "katex")) =>
             {
                 return None;
             }
@@ -1470,7 +1470,24 @@ fn has_class(el: &ElementRef<'_>, class: &str) -> bool {
         .attr_local(&local_name!("class"))
         // A token equal to `class` is a substring of the attribute: most
         // class lists fail the plain search without splitting.
-        .is_some_and(|c| c.contains(class) && c.split_whitespace().any(|x| x == class))
+        .is_some_and(|c| has_substr(c, class) && c.split_whitespace().any(|x| x == class))
+}
+
+/// `hay.contains(needle)` for the short class lists of [`has_class`]:
+/// memchr for the first byte, then a prefix compare (no searcher setup).
+fn has_substr(hay: &str, needle: &str) -> bool {
+    let (h, n) = (hay.as_bytes(), needle.as_bytes());
+    let Some(&first) = n.first() else {
+        return true;
+    };
+    let mut i = 0;
+    while let Some(p) = memchr::memchr(first, &h[i..]) {
+        if h[i + p..].starts_with(n) {
+            return true;
+        }
+        i += p + 1;
+    }
+    false
 }
 
 fn is_footnote_ref(el: &ElementRef<'_>) -> bool {

@@ -132,6 +132,7 @@ impl Selector {
         tags.all(|t| t == Some(first)).then_some(first)
     }
 
+    #[inline]
     pub(crate) fn matches(&self, el: &ElementRef<'_>) -> bool {
         // Quick reject by atom: HTML element names are lower case, so an
         // atom mismatch is a name mismatch (foreign elements take the full
@@ -142,6 +143,11 @@ impl Selector {
         {
             return false;
         }
+        self.matches_slow(el)
+    }
+
+    #[inline(never)]
+    fn matches_slow(&self, el: &ElementRef<'_>) -> bool {
         self.0
             .iter()
             .any(|c| match_complex(c, 0, *el) == Match::Yes)
