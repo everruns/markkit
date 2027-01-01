@@ -207,18 +207,6 @@ impl Tree {
     /// The document node.
     pub(super) const DOCUMENT: NodeId = NodeId(0);
 
-    /// Append `text` to `parent`, merged into its last child when that is text
-    /// (as the tree builder does).
-    pub(super) fn append_text(&mut self, parent: NodeId, text: &str) {
-        let last = self.slot(parent).last;
-        if let Some(Node::Text(t)) = last.map(|id| &mut self.slot_mut(id).value) {
-            t.0.push_slice(text);
-            return;
-        }
-        let id = self.orphan(Node::Text(Text(StrTendril::from_slice(text))));
-        self.append(parent, id);
-    }
-
     fn slot(&self, id: NodeId) -> &Slot {
         &self.nodes[id.0 as usize]
     }
@@ -304,6 +292,19 @@ impl Tree {
                 }
             }
         }
+    }
+
+    /// Append `text` to `parent`, merged into its last child when that is
+    /// text (as the tree builder does). Adjacent subtendrils of one shared
+    /// buffer merge without copying.
+    pub(super) fn append_tendril(&mut self, parent: NodeId, text: StrTendril) {
+        let last = self.slot(parent).last;
+        if let Some(Node::Text(t)) = last.map(|id| &mut self.slot_mut(id).value) {
+            t.0.push_tendril(&text);
+            return;
+        }
+        let id = self.orphan(Node::Text(Text(text)));
+        self.append(parent, id);
     }
 
     /// Append `text` to `id` if it is a text node.

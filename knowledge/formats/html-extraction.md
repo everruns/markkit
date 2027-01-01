@@ -91,6 +91,25 @@ With the formatting list: 1,291 of 1,361 dev pages stream; with `caption`
 (8), unusual comments, script double-escape, `script`/`style` after
 `</head>`, a char reference right after `<textarea>`.
 
+Cost notes (2027-01-01, callgrind on a 336 KB WCXB page, 17.7M → 13.8M
+instructions for parse + events + Markdown + drop):
+
+- The streaming builder keeps the input as one shared `StrTendril`;
+  attribute values and text that need no decoding are subtendrils of it (a
+  refcount, no allocation). Only values with `&`, CR or NUL are decoded,
+  into a fresh tendril. Dropping the page frees far fewer buffers.
+- Tag and attribute names go through a 256-slot direct-mapped cache (slot
+  from length, first and last byte) in front of `LocalName::from`, whose
+  SipHash and, for names outside html5ever's static set, global lock run
+  once per distinct name per slot rather than per occurrence.
+- `decode` jumps between `&`/CR/NUL with `memchr3`; `amp`, `quot`, `lt`,
+  `gt`, `nbsp`, `apos` with `;` skip the named-entity table.
+- Render: edge text is trimmed in place, `collapse_whitespace` copies runs
+  (ASCII fast path), `safe_destination` returns printable ASCII URLs with
+  nothing to escape unchanged, and `math_wrapper` checks for `katex` in the
+  class before splitting it. Output is byte-identical (1,361 WCXB dev pages,
+  `tree` and `auto`, with and without `main_content`).
+
 ## Parsed Pages (`parse_html_page`)
 
 `Markkit::parse_html_page(html, base_url)` (Rust, `html` feature) parses once

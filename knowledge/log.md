@@ -1,5 +1,9 @@
 # Markkit Knowledge Update Log
 
+## 2027-01-01
+
+- [HTML Extraction](formats/html-extraction.md): cost notes: the streaming builder shares one source tendril for undecoded values and text, caches name atoms, decodes with `memchr3`; render trims and collapses text without per-char copies. Same output; 336 KB page 17.7M → 13.8M instructions.
+
 ## 2026-12-31
 
 - [Threat Model](security/threat-model.md) T6a: XML name/value interning is a direct-mapped cache (O(1) per lookup, no hash-flooding path); ZIP inflate presizes from the declared size, clamped to the entry/total caps and 16x the compressed size + 4 KiB.

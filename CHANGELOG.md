@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- HTML extraction and `parse_html_page` are faster with the same output: the streaming
+  builder shares the page's text instead of copying each attribute value and text run,
+  caches tag and attribute names, and decodes entities faster; rendering trims and
+  collapses text and escapes link targets without per-character copies. On 8 WCXB pages of
+  260–415 KB: parse −7%, Markdown −17%, freeing the page −44%.
+
 - **Breaking (dev tooling):** benchmarks are standardized. `just bench` lists every suite
   (speed and quality, Markkit-only and head-to-head) and `just bench SUITE [args]` runs one;
   results go to `benchmarks/results/<suite>/<date>[-<machine>][-<label>].*` with a common

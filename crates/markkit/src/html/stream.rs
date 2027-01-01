@@ -244,6 +244,9 @@ enum Raw {
 
 struct Builder<'a> {
     src: &'a str,
+    /// `src` as one shared tendril: attribute values and text that need no
+    /// decoding become subtendrils of it (no allocation, no copy).
+    whole: Option<StrTendril>,
     tree: Tree,
     mode: Mode,
     /// Stack of open elements.
@@ -267,6 +270,40 @@ struct Builder<'a> {
     afl: Vec<Fmt>,
     /// Scratch for decoded text.
     buf: String,
+    /// Recently seen tag and attribute names.
+    names: NameCache,
+}
+
+/// Direct-mapped cache of name atoms by a cheap byte hash. `LocalName::from`
+/// hashes with SipHash for the static set and takes a global lock for
+/// names outside it; a page repeats a few dozen names thousands of times.
+struct NameCache(Vec<Option<LocalName>>);
+
+impl NameCache {
+    const SLOTS: usize = 256;
+
+    fn new() -> Self {
+        NameCache(vec![None; Self::SLOTS])
+    }
+
+    fn get(&mut self, s: &str) -> LocalName {
+        // Length, first and last bytes pick the slot.
+        let b = s.as_bytes();
+        let h = match b {
+            [] => 0,
+            [f, .., l] | [f @ l] => (b.len() * 31) ^ (usize::from(*f) * 7) ^ (usize::from(*l) << 3),
+        };
+        let slot = &mut self.0[h % Self::SLOTS];
+        if let Some(a) = slot
+            && a.len() == s.len()
+            && &**a == s
+        {
+            return a.clone();
+        }
+        let a = LocalName::from(s);
+        *slot = Some(a.clone());
+        a
+    }
 }
 
 /// Build the tree html5ever would build for `cap_nesting(html, cap)`, or say
@@ -274,6 +311,10 @@ struct Builder<'a> {
 pub(crate) fn build(html: &str, cap: usize, capacity: usize) -> R<Html> {
     let mut b = Builder {
         src: html,
+        // Tendril offsets are u32; a larger input just copies each value.
+        whole: u32::try_from(html.len())
+            .ok()
+            .map(|_| StrTendril::from_slice(html)),
         tree: Tree::with_capacity(capacity),
         mode: Mode::Initial,
         stack: Vec::with_capacity(32),
@@ -287,6 +328,7 @@ pub(crate) fn build(html: &str, cap: usize, capacity: usize) -> R<Html> {
         raw: None,
         afl: Vec::new(),
         buf: String::new(),
+        names: NameCache::new(),
     };
     b.run()?;
     Ok(Html::from_tree(b.tree))
@@ -314,6 +356,21 @@ pub(crate) fn node_estimate(html: &str, max: usize) -> usize {
 }
 
 impl Builder<'_> {
+    /// `s` as a tendril: a subtendril of `whole` when `s` lies in the
+    /// source, else a copy (decoded text from the scratch buffer).
+    fn share(&self, s: &str) -> StrTendril {
+        let base = self.src.as_ptr() as usize;
+        let at = s.as_ptr() as usize;
+        if let Some(whole) = &self.whole
+            && at >= base
+            && at + s.len() <= base + self.src.len()
+        {
+            // Both fit in u32: `whole` exists only for inputs that do.
+            return whole.subtendril((at - base) as u32, s.len() as u32);
+        }
+        StrTendril::from_slice(s)
+    }
+
     fn run(&mut self) -> R {
         let src = self.src;
         let b = src.as_bytes();
@@ -480,12 +537,19 @@ impl Builder<'_> {
                 decode(content, false, &mut buf)
             } else if memchr::memchr(b'\0', content.as_bytes()).is_some() {
                 unsupported("NUL character")
+            } else if memchr::memchr(b'\r', content.as_bytes()).is_none() {
+                // Nothing to normalize: share the source.
+                let t = self.share(content);
+                self.tree.append_tendril(id, t);
+                self.buf = buf;
+                return Ok(self.tag(close + 2)?.end);
             } else {
                 normalize_newlines(content, &mut buf);
                 Ok(())
             };
             if r.is_ok() {
-                self.tree.append_text(id, &buf);
+                let t = self.share(&buf);
+                self.tree.append_tendril(id, t);
             }
             self.buf = buf;
             r?;
@@ -510,7 +574,7 @@ impl Builder<'_> {
             }
             j += 1;
         }
-        let name = lower(&src[start..j]);
+        let name = self.names.get(&lower(&src[start..j]));
         let mut attrs: Vec<(QualName, StrTendril)> = Vec::new();
         let mut self_closing = false;
         loop {
@@ -584,20 +648,27 @@ impl Builder<'_> {
                         &src[v0..j]
                     }
                 };
-                value = decode_into_tendril(raw, true, &mut self.buf)?;
+                value = if needs_decode(raw) {
+                    let mut buf = std::mem::take(&mut self.buf);
+                    buf.clear();
+                    let r = decode(raw, true, &mut buf);
+                    let t = StrTendril::from_slice(&buf);
+                    self.buf = buf;
+                    r?;
+                    t
+                } else {
+                    self.share(raw)
+                };
             }
-            let aname = lower(aname);
-            // Duplicate attributes: the first one wins.
-            if !attrs.iter().any(|(n, _)| &*n.local == aname.as_ref()) {
-                attrs.push((
-                    QualName::new(None, ns!(), LocalName::from(aname.as_ref())),
-                    value,
-                ));
+            let aname = self.names.get(&lower(aname));
+            // Duplicate attributes: the first one wins (atoms compare by id).
+            if !attrs.iter().any(|(n, _)| n.local == aname) {
+                attrs.push((QualName::new(None, ns!(), aname), value));
             }
         }
         let before_gt = b[..j - 1].iter().rposition(|&c| !is_ws(c));
         Ok(Tag {
-            name: LocalName::from(name.as_ref()),
+            name,
             attrs,
             self_closing,
             cap_self_closing: before_gt.is_some_and(|p| b[p] == b'/'),
@@ -636,7 +707,7 @@ impl Builder<'_> {
                     let ws = &s[..s.len() - rest.len()];
                     if !ws.is_empty() {
                         let parent = self.target();
-                        self.tree.append_text(parent, ws);
+                        self.tree.append_tendril(parent, self.share(ws));
                     }
                     s = rest;
                 }
@@ -648,7 +719,7 @@ impl Builder<'_> {
                         return unsupported("text directly inside a table");
                     }
                     let parent = self.target();
-                    self.tree.append_text(parent, s);
+                    self.tree.append_tendril(parent, self.share(s));
                     return Ok(());
                 }
                 Mode::AfterBody | Mode::AfterAfterBody => {
@@ -677,7 +748,7 @@ impl Builder<'_> {
         if !s.is_empty() {
             self.reconstruct_for_text()?;
             let parent = self.target();
-            self.tree.append_text(parent, s);
+            self.tree.append_tendril(parent, self.share(s));
         }
         Ok(())
     }
@@ -2331,15 +2402,6 @@ fn lower(s: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
-fn decode_into_tendril(raw: &str, attr: bool, buf: &mut String) -> R<StrTendril> {
-    if !needs_decode(raw) {
-        return Ok(StrTendril::from_slice(raw));
-    }
-    buf.clear();
-    decode(raw, attr, buf)?;
-    Ok(StrTendril::from_slice(buf))
-}
-
 /// Decode character references and normalize newlines into `out`, the way
 /// the HTML tokenizer does for data (`attr = false`) and attribute values.
 fn decode(s: &str, attr: bool, out: &mut String) -> R {
@@ -2347,6 +2409,11 @@ fn decode(s: &str, attr: bool, out: &mut String) -> R {
     let mut copied = 0;
     let mut i = 0;
     while i < b.len() {
+        // Jump to the next byte that needs work.
+        match memchr::memchr3(b'&', b'\r', b'\0', &b[i..]) {
+            Some(p) => i += p,
+            None => break,
+        }
         match b[i] {
             b'\0' => return unsupported("NUL character"),
             b'\r' => {
@@ -2424,6 +2491,21 @@ fn char_ref(s: &str, amp: usize, attr: bool) -> R<Option<(Decoded, usize)>> {
                 j += 1;
             }
             let entities = &html5ever::data::NAMED_ENTITIES;
+            // The common ones without the table's SipHash lookup.
+            if b.get(j) == Some(&b';') {
+                let c = match &b[start..j] {
+                    b"amp" => Some('&'),
+                    b"quot" => Some('"'),
+                    b"lt" => Some('<'),
+                    b"gt" => Some('>'),
+                    b"nbsp" => Some('\u{a0}'),
+                    b"apos" => Some('\''),
+                    _ => None,
+                };
+                if let Some(c) = c {
+                    return Ok(Some(((c, None), j + 1)));
+                }
+            }
             if b.get(j) == Some(&b';')
                 && let Some(&(c1, c2)) = entities.get(&s[start..=j])
                 && c1 != 0
@@ -2694,6 +2776,42 @@ mod tests {
         ] {
             assert!(build(src, CAP, 0).is_err(), "{src:?}");
         }
+    }
+
+    #[test]
+    fn shared_source_values_and_decoding_match_html5ever() {
+        for src in [
+            // Values longer than a tendril's inline 8 bytes share the source.
+            "<a href=\"https://example.com/long/path\" title='a long title'>x</a>",
+            // Decoded values: common entities, legacy names, numeric ones.
+            "<a title=\"&quot;q&quot; &amp; &lt;&gt; &nbsp;&apos;\">x</a>",
+            "<a title=\"&amp=x &ampx &amp &notin; &notit; &#x41;&#66\">x</a>",
+            "<p>&quot;q&quot; &amp; &lt;&gt;&nbsp;&apos; &amp &notit; &#1234;</p>",
+            // CR normalization in values, text and raw text.
+            "<a title=\"a\r\nb\rc\">x\r\ny</a><script>a\r\nb</script>",
+            "<title>a\rb &amp; c</title><style>x{}\r</style><p>z",
+            // Names: upper case, repeats, duplicates, unknown and custom.
+            "<DIV CLASS=a Class=b data-x=1 data-x=2><x-y data-x=3>t</x-y></DIV>",
+            &"<span data-a=1 data-b=2 aria-label=\"l\">w</span>".repeat(300),
+            // Adjacent text runs merge into one node.
+            "<p>a<!--c-->b&amp;c<!---->d</p>",
+            "<table> <tr> <td>x</td> </tr> </table>",
+        ] {
+            assert!(check(src), "{src:?}");
+        }
+    }
+
+    #[test]
+    fn name_cache_keeps_colliding_names_apart() {
+        // Same length, first and last byte: one cache slot, three names.
+        let mut names = NameCache::new();
+        for _ in 0..3 {
+            assert_eq!(&*names.get("abc"), "abc");
+            assert_eq!(&*names.get("axc"), "axc");
+            assert_eq!(&*names.get("ayc"), "ayc");
+        }
+        assert_eq!(&*names.get(""), "");
+        assert_eq!(&*names.get("q"), "q");
     }
 
     #[test]

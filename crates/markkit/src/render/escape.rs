@@ -252,6 +252,20 @@ pub(crate) enum UrlKind {
 /// Return a Markdown-safe destination for `url`, or `None` when its scheme is not
 /// allowed and the link/image must be dropped.
 pub(crate) fn safe_destination(url: &str, kind: UrlKind) -> Option<String> {
+    // Fast path: printable ASCII with nothing to clean, trim or escape comes
+    // out unchanged, so skip the per-char copies below.
+    if !url.is_empty()
+        && url.bytes().all(|c| {
+            c.is_ascii_graphic() && !matches!(c, b'(' | b')' | b'<' | b'>' | b'\\' | b'`' | b'&')
+        })
+    {
+        return scheme_allowed(url, kind).then(|| url.to_string());
+    }
+    safe_destination_chars(url, kind)
+}
+
+/// [`safe_destination`] without the fast path.
+fn safe_destination_chars(url: &str, kind: UrlKind) -> Option<String> {
     let cleaned: String = url.chars().filter(|c| !c.is_ascii_control()).collect();
     let cleaned = cleaned.trim_matches(|c: char| c.is_ascii_whitespace());
     if !scheme_allowed(cleaned, kind) {
@@ -351,6 +365,40 @@ pub(crate) fn link_title(t: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn destination_fast_path_matches_char_path() {
+        let samples = [
+            "",
+            "https://example.com/a?b=c#d",
+            "/relative/path",
+            "javascript:alert(1)",
+            "JaVaScRiPt:x",
+            "data:image/png;base64,AAAA",
+            "data:text/html,<b>",
+            "a b",
+            "a(b)",
+            "a&amp;b",
+            "a&b",
+            "x\\y",
+            "x`y",
+            " https://e.com ",
+            "java\tscript:x",
+            "ftp://e.com/~x",
+            "mailto:a@b.c",
+            "https://e.com/é",
+            "vbscript:x",
+        ];
+        for url in samples {
+            for kind in [UrlKind::Link, UrlKind::Image] {
+                assert_eq!(
+                    safe_destination(url, kind),
+                    safe_destination_chars(url, kind),
+                    "{url:?}"
+                );
+            }
+        }
+    }
 
     fn esc(s: &str, pos: Position) -> String {
         let mut b = String::new();

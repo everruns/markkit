@@ -887,6 +887,8 @@ impl<'a> HtmlParser<'a> {
         let (display, math) = match v.name() {
             "math" => (v.attr("display") == Some("block"), el),
             "mjx-container" => (v.attr("display") == Some("true"), find_math(el)?),
+            // Runs for most elements: one substring probe before the splits.
+            _ if !v.attr("class").is_some_and(|c| c.contains("katex")) => return None,
             _ if has_class(&el, "katex-display") => (true, find_math(el)?),
             _ if has_class(&el, "katex") => (false, find_math(el)?),
             _ => return None,
@@ -1508,27 +1510,41 @@ fn collapse_whitespace(s: &str) -> String {
     let has_leading_space = s.starts_with(char::is_whitespace);
     let has_trailing_space = s.ends_with(char::is_whitespace);
 
+    // Words joined by one space (`split_whitespace` uses the same
+    // `char::is_whitespace`), copied a run at a time.
     let mut result = String::with_capacity(s.len());
-    let mut prev_space = true; // suppress leading space initially
-    for ch in s.chars() {
-        if ch.is_whitespace() {
-            if !prev_space {
+    if has_leading_space {
+        result.push(' ');
+    }
+    if s.is_ascii() {
+        // ASCII `char::is_whitespace`: TAB, LF, VT, FF, CR, space.
+        let ws = |c: u8| matches!(c, b'\t' | b'\n' | 0x0B | 0x0C | b'\r' | b' ');
+        let b = s.as_bytes();
+        let mut i = 0;
+        while i < b.len() {
+            while i < b.len() && ws(b[i]) {
+                i += 1;
+            }
+            let start = i;
+            while i < b.len() && !ws(b[i]) {
+                i += 1;
+            }
+            if start < i {
+                if result.len() > usize::from(has_leading_space) {
+                    result.push(' ');
+                }
+                result.push_str(&s[start..i]);
+            }
+        }
+    } else {
+        for (i, word) in s.split_whitespace().enumerate() {
+            if i > 0 {
                 result.push(' ');
             }
-            prev_space = true;
-        } else {
-            prev_space = false;
-            result.push(ch);
+            result.push_str(word);
         }
     }
-    if result.ends_with(' ') {
-        result.pop();
-    }
-
-    if has_leading_space && !result.is_empty() {
-        result.insert(0, ' ');
-    }
-    if has_trailing_space && !result.is_empty() {
+    if has_trailing_space {
         result.push(' ');
     }
 
@@ -1586,21 +1602,25 @@ fn flush_inline_run(run: &mut Vec<Node>, out: &mut Vec<Node>) {
 
 /// Trim whitespace at the outer edges of an inline run, dropping emptied text nodes.
 fn trim_edge_text(children: &mut Vec<Node>) {
-    while let Some(Node::Text(t)) = children.first_mut() {
-        let trimmed = t.trim_start();
-        if trimmed.is_empty() {
-            children.remove(0);
+    // Trim in place: no copy when the edge text has no whitespace to drop.
+    let mut empty = 0;
+    for child in children.iter_mut() {
+        let Node::Text(t) = child else { break };
+        let cut = t.len() - t.trim_start().len();
+        if cut == t.len() {
+            empty += 1;
         } else {
-            *t = trimmed.to_string();
+            t.drain(..cut);
             break;
         }
     }
+    children.drain(..empty);
     while let Some(Node::Text(t)) = children.last_mut() {
-        let trimmed = t.trim_end();
-        if trimmed.is_empty() {
+        let keep = t.trim_end().len();
+        if keep == 0 {
             children.pop();
         } else {
-            *t = trimmed.to_string();
+            t.truncate(keep);
             break;
         }
     }
@@ -1697,6 +1717,64 @@ fn text_outside_noscript(root: NodeRef<'_>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn collapse_whitespace_ascii_and_unicode_agree() {
+        // The reference: words split on `char::is_whitespace`, one space
+        // between them, one space kept at each edge that had any.
+        fn reference(s: &str) -> String {
+            if s.trim().is_empty() {
+                return String::new();
+            }
+            let words = s.split_whitespace().collect::<Vec<_>>().join(" ");
+            let lead = if s.starts_with(char::is_whitespace) {
+                " "
+            } else {
+                ""
+            };
+            let trail = if s.ends_with(char::is_whitespace) {
+                " "
+            } else {
+                ""
+            };
+            format!("{lead}{words}{trail}")
+        }
+        for s in [
+            "",
+            "   ",
+            "a",
+            " a ",
+            "a  b\t\nc",
+            "\x0Ba\x0Bb\x0B",
+            "\x0C a \r\n b",
+            "a\u{a0}b",
+            "\u{2003}x\u{3000}",
+            "x\x1Fy",
+            "é  ü ",
+        ] {
+            assert_eq!(collapse_whitespace(s), reference(s), "{s:?}");
+        }
+    }
+
+    #[test]
+    fn trim_edge_text_drops_blank_edges_in_place() {
+        let text = |s: &str| Node::Text(s.to_string());
+        let mut v = vec![
+            text("  "),
+            text(" \n"),
+            text("  a "),
+            text(" b  "),
+            text(" "),
+        ];
+        trim_edge_text(&mut v);
+        assert_eq!(v, vec![text("a "), text(" b")]);
+        let mut v = vec![text(" \t")];
+        trim_edge_text(&mut v);
+        assert!(v.is_empty());
+        let mut v = vec![text("x"), Node::LineBreak, text("y")];
+        trim_edge_text(&mut v);
+        assert_eq!(v, vec![text("x"), Node::LineBreak, text("y")]);
+    }
 
     #[test]
     fn node_estimate_tracks_tags_and_text_but_is_clamped() {
