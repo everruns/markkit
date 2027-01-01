@@ -665,8 +665,10 @@ impl Markkit {
         // `str::from_utf8` has a word-at-a-time ASCII path that
         // `from_utf8_lossy` lacks (~7 instructions/byte on a 344 KB page);
         // fall back to lossy only for invalid input.
-        let text = std::str::from_utf8(bytes)
-            .map_or_else(|_| String::from_utf8_lossy(bytes), std::borrow::Cow::Borrowed);
+        let text = std::str::from_utf8(bytes).map_or_else(
+            |_| String::from_utf8_lossy(bytes),
+            std::borrow::Cow::Borrowed,
+        );
         let parser = crate::html::HtmlParser::with_budget(&self.config, budget);
         let (mut doc, page) = parser.parse_page(&text)?;
         self.config.transforms.apply(&mut doc)?;

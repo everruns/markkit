@@ -295,7 +295,10 @@ struct Builder<'a> {
 /// bytes are packed, lower-cased, into one `u128` key while scanning, so a
 /// hit is one integer compare (no `lower` copy, no `memcmp`, no atom-table
 /// hash); longer names take the plain path.
-struct NameCache(Vec<Option<(u128, LocalName, (Kind, u8))>>);
+/// Packed name key, atom and tag class.
+type NameSlot = Option<(u128, LocalName, (Kind, u8))>;
+
+struct NameCache(Vec<NameSlot>);
 
 impl NameCache {
     const SLOTS: usize = 512;
