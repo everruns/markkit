@@ -459,7 +459,7 @@ impl<'a> HtmlParser<'a> {
     }
 
     fn is_excluded(&self, el: &ElementRef<'_>, exclude: &[Selector]) -> bool {
-        exclude.iter().any(|sel| sel.matches(el))
+        Selector::any_matches(exclude, el)
             || (self.drop_unlikely.get() && readability::is_unlikely(*el))
             || (!self.config.include_hidden_content && is_hidden(el.value()))
     }

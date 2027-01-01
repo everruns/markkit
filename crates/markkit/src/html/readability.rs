@@ -56,7 +56,7 @@ pub(crate) fn main_content<'a>(
         let Some(el) = ElementRef::wrap(node) else {
             continue;
         };
-        if el.id() != body.id() && (is_unlikely(el) || exclude.iter().any(|s| s.matches(&el))) {
+        if el.id() != body.id() && (is_unlikely(el) || Selector::any_matches(exclude, &el)) {
             skip = Some(el.id());
             continue;
         }
@@ -122,7 +122,7 @@ pub(crate) fn main_content<'a>(
             });
             continue;
         }
-        if is_unlikely(sib) || exclude.iter().any(|s| s.matches(&sib)) {
+        if is_unlikely(sib) || Selector::any_matches(exclude, &sib) {
             continue;
         }
         let keep = scores
