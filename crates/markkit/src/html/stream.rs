@@ -291,7 +291,11 @@ struct Builder<'a> {
 /// Direct-mapped cache of name atoms by a cheap byte hash. `LocalName::from`
 /// hashes with SipHash for the static set and takes a global lock for
 /// names outside it; a page repeats a few dozen names thousands of times.
-struct NameCache(Vec<Option<(Box<str>, LocalName)>>);
+/// Direct-mapped cache of tag and attribute names to atoms. Names up to 16
+/// bytes are packed, lower-cased, into one `u128` key while scanning, so a
+/// hit is one integer compare (no `lower` copy, no `memcmp`, no atom-table
+/// hash); longer names take the plain path.
+struct NameCache(Vec<Option<(u128, LocalName, (Kind, u8))>>);
 
 impl NameCache {
     const SLOTS: usize = 512;
@@ -300,24 +304,38 @@ impl NameCache {
         NameCache(vec![None; Self::SLOTS])
     }
 
-    fn get(&mut self, s: &str) -> LocalName {
-        // Length, first and last bytes pick the slot.
-        let b = s.as_bytes();
-        let h = match b {
-            [] => 0,
-            [f, .., l] | [f @ l] => (b.len() * 31) ^ (usize::from(*f) * 7) ^ (usize::from(*l) << 3),
+    /// Atom for `raw` (ASCII upper case folded, as the tokenizer does).
+    fn get(&mut self, raw: &str) -> LocalName {
+        self.get_classified(raw).0
+    }
+
+    /// Atom and [`classify`] result for a tag name, cached together.
+    fn get_classified(&mut self, raw: &str) -> (LocalName, (Kind, u8)) {
+        let b = raw.as_bytes();
+        let fresh = || {
+            let a = LocalName::from(&*lower(raw));
+            let class = classify(&a);
+            (a, class)
         };
-        let slot = &mut self.0[h % Self::SLOTS];
-        // The name is kept beside its atom: comparing bytes is cheaper than
-        // reading an atom's text back.
-        if let Some((name, a)) = slot
-            && **name == *s
-        {
-            return a.clone();
+        if b.is_empty() || b.len() > 16 {
+            return fresh();
         }
-        let a = LocalName::from(s);
-        *slot = Some((s.into(), a.clone()));
-        a
+        let mut key = 0u128;
+        for &c in b {
+            key = (key << 8) | u128::from(c.to_ascii_lowercase());
+        }
+        // The length tag keeps `a` and `\0a` apart.
+        key ^= (b.len() as u128) << 124;
+        let h = ((key as u64) ^ ((key >> 64) as u64)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let slot = &mut self.0[(h >> 55) as usize % Self::SLOTS];
+        if let Some((k, a, class)) = slot
+            && *k == key
+        {
+            return (a.clone(), *class);
+        }
+        let (a, class) = fresh();
+        *slot = Some((key, a.clone(), class));
+        (a, class)
     }
 }
 
@@ -629,7 +647,7 @@ impl Builder<'_> {
         if b.get(j) == Some(&0) {
             return unsupported("NUL in a tag name");
         }
-        let name = self.names.get(&lower(&src[start..j]));
+        let (name, class) = self.names.get_classified(&src[start..j]);
         let mut attrs: Vec<Attr> = Vec::new();
         let mut self_closing = false;
         loop {
@@ -716,7 +734,7 @@ impl Builder<'_> {
                     Tree::source_span(raw.as_ptr() as usize - src.as_ptr() as usize, raw)
                 };
             }
-            let aname = self.names.get(&lower(aname));
+            let aname = self.names.get(aname);
             // Duplicate attributes: the first one wins (atoms compare by id).
             if !attrs.iter().any(|a| a.name.local == aname) {
                 attrs.push(Attr {
@@ -728,6 +746,7 @@ impl Builder<'_> {
         let before_gt = b[..j - 1].iter().rposition(|&c| !is_ws(c));
         Ok(Tag {
             name,
+            class,
             attrs,
             self_closing,
             cap_self_closing: before_gt.is_some_and(|p| b[p] == b'/'),
@@ -1295,7 +1314,7 @@ impl Builder<'_> {
         if self.in_svg() {
             return self.svg_start_tag(tag);
         }
-        let (kind, flags) = classify(&tag.name);
+        let (kind, flags) = tag.class;
         if kind == Kind::Unsupported {
             return unsupported(format!("<{}>", &*tag.name));
         }
@@ -2432,6 +2451,8 @@ fn normalize_newlines(s: &str, out: &mut String) {
 
 struct Tag {
     name: LocalName,
+    /// [`classify`] of `name`.
+    class: (Kind, u8),
     attrs: Vec<Attr>,
     /// Honoured for SVG elements only (HTML void ones are void anyway).
     self_closing: bool,
@@ -2444,6 +2465,7 @@ struct Tag {
 impl Tag {
     fn new(name: LocalName, attrs: Vec<Attr>) -> Self {
         Tag {
+            class: classify(&name),
             name,
             attrs,
             self_closing: false,
@@ -2894,6 +2916,10 @@ mod tests {
         }
         assert_eq!(&*names.get(""), "");
         assert_eq!(&*names.get("q"), "q");
+        assert_eq!(&*names.get("DIV"), "div");
+        assert_eq!(&*names.get("Data-Long-Attribute-Name"), "data-long-attribute-name");
+        assert_eq!(&*names.get("0123456789abcdef"), "0123456789abcdef");
+        assert_eq!(&*names.get("0123456789abcdeF"), "0123456789abcdef");
     }
 
     #[test]
