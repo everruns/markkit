@@ -26,6 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `scripts/public_benchmarks`, evals `markkit_wcxb`, `markkit_agentdocbench`); timing metrics
   are `time_ms`, `time_ms_min`, `time_ms_max`, `timed_runs`. The regression baseline is
   re-recorded at current quality (it still held October scores).
+- **Breaking (dev tooling):** speed benchmarks are mira evals with one in-process timing
+  method (calibrated ~20 ms batches, 2 warm-up + 11 timed, median per call): `native` and
+  `html_renderer` in `markkit-eval` (the `markkit-bench` crate is removed), `wasm_speed` in the
+  Python study (`--blood DIR`, `--anydoc` installs `@firecrawl/anydoc-wasm`; replaces
+  `scripts/compare_blood_anydoc.mjs`). Suite names equal eval names (`html_renderer`,
+  `wasm_speed`, `pdf_rtl`, `ocr_engines`); the Rust evals are `extract`, `pdf`, `qa` (were
+  `markkit_*`).
 
 ## [0.5.0] - 2026-12-31
 

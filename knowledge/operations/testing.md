@@ -40,8 +40,7 @@ tags:
 | `crates/markkit-cli/tests/cli_integration.rs` | CLI flags and output |
 | `crates/markkit-cli/tests/mcp_integration.rs` | `mk mcp` stdio session end to end |
 | `crates/markkit/benches/extraction.rs` | Criterion micro-benchmarks |
-| `crates/markkit-bench/` | Benchmark harness; `cargo test` runs every case once |
-| `crates/markkit-eval/src/**` `#[cfg(test)]` | Eval dataset validity, check semantics, scorers, subject |
+| `crates/markkit-eval/src/**` `#[cfg(test)]` | Eval dataset validity, check semantics, scorers, subject; timing method; every `native` benchmark case runs once |
 | `scripts/tests/test_homebrew_formula.py` | Homebrew formula rendering, input validation, `mk`/`markkit` binaries, tap-token scoping in `cli-binaries.yml` |
 | `scripts/tests/test_public_benchmarks.py` | Pinned public corpus integrity, split leakage, canonical scores and regression gate |
 
@@ -59,8 +58,8 @@ each security test states exactly which bytes it feeds the parser.
   [Fuzzing](../security/fuzzing.md)
 - **Security**: one or more tests per mitigated threat; the
   [Threat Model](../security/threat-model.md) maps threats to test names
-- **Benchmarks**: `just bench SUITE` runs any speed or quality suite (`native`
-  markkit-bench, `criterion`, `public`, `anydoc`, ...) and files results under
+- **Benchmarks**: `just bench SUITE` runs any speed or quality suite (`native`,
+  `html_renderer`, `wasm_speed`, `public`, `agentdocbench`, ...; all mira evals but `criterion`) and files results under
   `benchmarks/results/<suite>/`. See [Performance Results](performance-results.md)
 - **Eval**: `just bench extract` scores extraction quality (mira study, not a gate); its
   unit tests run in `cargo test`. See [Evaluation Harness](eval.md)

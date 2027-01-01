@@ -6,10 +6,16 @@ Evals (names are the `just bench` suite names):
   PDFs; with a prepared legacy corpus also the LibreOffice re-saves (sample tag
   `legacy`). Engines: markkit, plus anydoc / blood / blood_auto when enabled
   (engines.py).
+- `wasm_speed`: per-call time of Wasm builds in one Node process
+  (wasm_timer.mjs): Markkit Oz and O3, plus Blood AnyDoc and anydoc's Wasm when
+  enabled. Samples: Blood's test fixtures (BLOOD_DIR/tests/<format>/) and a
+  generated 10,000-row CSV.
 
 Decisions:
 - Engines are mira targets, documents are samples, quality is scorers, time is
-  transcript metrics (timing.py: median of 3 fresh processes after 1 warm-up).
+  transcript metrics: timing.py (median of 3 fresh processes after 1 warm-up)
+  for CLI engines, the batch method (wasm_timer.mjs, same as markkit-eval's
+  timing.rs) for in-process Wasm engines.
   Reports group by `format` or `category` with mira's --group-by.
 - Scorers live in scoring.py (the corpus/scorer contract); this file can gain
   engines or evals without a rebaseline.
@@ -20,7 +26,9 @@ from functools import lru_cache
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
+import threading
 
 from common import CACHE, REPO, ROOT, read_manifest, safe_path
 import engines as engine_registry
@@ -40,7 +48,86 @@ def convert(argv, path):
     return mira.transcript(output, timing=mira.Timing(duration_ms=int(metrics["time_ms"])), metrics=metrics)
 
 
+WASM_FORMATS = ("csv", "docx", "pptx", "xlsx", "odt", "odp", "ods", "epub", "rtf", "pdf", "doc", "ppt", "xls", "xlsb")
+TIMER = ROOT / "wasm_timer.mjs"
+
+
+class WasmTimer:
+    """One long-lived Node process holding every Wasm engine; one JSON line per request."""
+
+    def __init__(self, specs):
+        self.specs, self.process, self.info, self.lock = specs, None, {}, threading.Lock()
+
+    def measure(self, engine, path, fmt):
+        with self.lock:
+            if self.process is None:
+                self.process = subprocess.Popen(["node", str(TIMER), *(f"{k}={v}" for k, v in self.specs.items())],
+                                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+                self.info = json.loads(self.process.stdout.readline() or "{}")
+                if not self.info.get("ready"):
+                    raise RuntimeError("wasm timer failed to start")
+            self.process.stdin.write(json.dumps({"engine": engine, "path": str(path), "format": fmt}) + "\n")
+            self.process.stdin.flush()
+            return json.loads(self.process.stdout.readline())
+
+
+def wasm_samples(env):
+    """(id, path, format) for Blood's fixtures plus the generated CSV; ids are <format>/<file>."""
+    rows = []
+    if env.get("BLOOD_DIR"):
+        tests = Path(env["BLOOD_DIR"]) / "tests"
+        for fmt in WASM_FORMATS:
+            folder = tests / fmt
+            if folder.is_dir():
+                rows += [(f"{fmt}/{f.name}", f, fmt) for f in sorted(folder.iterdir()) if f.is_file()]
+    generated = CACHE / "wasm_speed/10000-rows.csv"
+    if not generated.exists():
+        generated.parent.mkdir(parents=True, exist_ok=True)
+        generated.write_text("Name,Quantity,Location\n" + "Widget,123,London\n" * 10000)
+    rows.append(("csv/10000-rows.csv", generated, "csv"))
+    return rows
+
+
+def wasm_speed_eval(env=os.environ):
+    timer = WasmTimer(engine_registry.wasm_engines(env))
+
+    def subject(sample, cx):
+        path, fmt = Path(sample.metadata["path"]), sample.metadata["format"]
+        meta = {"engine": cx.target, "format": fmt, "category": fmt}
+        reply = timer.measure(cx.target, path, fmt)
+        meta["wasm_bytes"] = timer.info.get("wasm_bytes", {}).get(cx.target)
+        meta["node"] = timer.info.get("node")
+        if "error" in reply:
+            return mira.transcript(error=reply["error"], error_kind="subject", metadata=meta)
+        metrics = {**reply["metrics"], "input_bytes": float(path.stat().st_size),
+                   "output_bytes": float(reply["output_bytes"])}
+        return mira.transcript("", timing=mira.Timing(duration_ms=int(metrics["time_ms"])), metrics=metrics,
+                               metadata=meta)
+
+    def succeeded(_sample, transcript):
+        ok = transcript.error is None
+        markkit = (transcript.metadata or {}).get("engine", "").startswith("markkit")
+        # Empty output (a scanned PDF without OCR, which no Wasm build has) is not timed
+        # but is not a Markkit failure; an exception or trap is.
+        failed = not ok and markkit and transcript.error != "empty output"
+        return mira.make_score("succeeded", 1.0 if ok else 0.0, not failed,
+                               "converted" if ok else str(transcript.error))
+
+    return mira.Eval(name="wasm_speed", subject=subject,
+                     samples=[mira.Sample(sid, tags=[fmt], metadata={"path": str(path), "format": fmt,
+                                                                      "category": fmt})
+                              for sid, path, fmt in wasm_samples(env)],
+                     targets=[mira.target(name) for name in timer.specs],
+                     scorers=[mira.scorer("succeeded", succeeded)],
+                     metadata={"timing": "inproc", "headline": "time_ms"})
+
+
 def build_study(manifest_path, provenance, env=os.environ):
+    study = mira.Study("markkit-benchmarks", version="2")
+    if engine_registry.wasm_engines(env):
+        study.add(wasm_speed_eval(env))
+    if not manifest_path.exists():
+        return study  # public corpora not prepared: only wasm_speed (if enabled)
     manifest = read_manifest(manifest_path)
     cache = manifest_path.parent
     enabled = engine_registry.engines(env)
@@ -48,7 +135,6 @@ def build_study(manifest_path, provenance, env=os.environ):
         raise ValueError("build the Markkit CLI before running benchmarks (MARKKIT_BIN)")
     legacy_path = env.get("MARKKIT_LEGACY_MANIFEST")
     legacy = json.loads(Path(legacy_path).read_text())["samples"] if legacy_path else []
-    study = mira.Study("markkit-benchmarks", version="2")
 
     @lru_cache(maxsize=64)
     def cached_values(row_json, markdown):

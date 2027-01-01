@@ -186,6 +186,7 @@ class StudyEnginesTest(unittest.TestCase):
     def build(self, tmp, env):
         import study
         manifest = Path(tmp, "manifest.json")
+        manifest.write_text("{}")
         with patch.object(study, "read_manifest", return_value={"samples": [
                 {"suite": "agentdocbench", "id": "d", "category": "paper", "format": "html", "ocr": False,
                  "file": "d.html", "truth": "t.json"}], "contract": "c", "scope": "pr"}):
@@ -219,3 +220,43 @@ class StudyEnginesTest(unittest.TestCase):
             self.assertTrue(failed["succeeded"].pass_)
             ours = self.case(s, "markkit", mira.transcript(error="boom", error_kind="subject", metadata={"engine": "markkit"}))
             self.assertFalse(ours["succeeded"].pass_)
+
+
+class WasmSpeedTest(unittest.TestCase):
+    """wasm_speed: targets only when Wasm engines are enabled; Markkit traps fail, empty output does not."""
+
+    def test_no_wasm_engines_no_eval_and_no_manifest_no_quality_evals(self):
+        import study
+        with tempfile.TemporaryDirectory() as tmp:
+            self.assertEqual(list(study.build_study(Path(tmp, "missing.json"), {}, {})._evals), [])
+            env = {"MARKKIT_WASM_O3": tmp, "BLOOD_DIR": tmp}
+            built = study.build_study(Path(tmp, "missing.json"), {}, env)
+        self.assertEqual(list(built._evals), ["wasm_speed"])
+        self.assertEqual([t.label for t in built._evals["wasm_speed"].targets], ["markkit_o3", "blood"])
+
+    def test_samples_are_blood_fixtures_plus_generated_csv(self):
+        import study
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "tests/docx").mkdir(parents=True)
+            Path(tmp, "tests/docx/a.docx").write_bytes(b"x")
+            Path(tmp, "tests/abuse").mkdir()
+            Path(tmp, "tests/abuse/evil.docx").write_bytes(b"x")
+            ids = [sid for sid, _, _ in study.wasm_samples({"BLOOD_DIR": tmp})]
+        self.assertEqual(ids, ["docx/a.docx", "csv/10000-rows.csv"])
+
+    def test_succeeded_scorer(self):
+        import mira
+        import study
+        with tempfile.TemporaryDirectory() as tmp:
+            ev = study.wasm_speed_eval({"MARKKIT_WASM_O3": tmp})
+        scorer, sample = ev.scorers[0], ev.samples[0]
+
+        def verdict(engine, error):
+            t = mira.transcript(error=error, metadata={"engine": engine}) if error else \
+                mira.transcript("", metadata={"engine": engine})
+            return scorer.score(sample, t).pass_
+        self.assertTrue(verdict("markkit_o3", None))
+        self.assertTrue(verdict("markkit_o3", "empty output"))
+        self.assertFalse(verdict("markkit_o3", "trap: unreachable"))
+        self.assertTrue(verdict("blood", "Invalid document"))
+

@@ -15,7 +15,7 @@ class RegistryTest(unittest.TestCase):
         names = [s.name for s in bench.SUITES]
         self.assertEqual(len(names), len(set(names)))
         for name in names:
-            self.assertRegex(name, r"^[a-z][a-z0-9-]*$")
+            self.assertRegex(name, r"^[a-z][a-z0-9_]*$")  # suite name == mira eval name
 
     def test_mira_suites_name_a_study_eval_and_headline(self):
         for s in bench.SUITES:
@@ -143,26 +143,53 @@ class MiraTest(unittest.TestCase):
         self.assertEqual(q["doc"], {"markkit": 1.0})
 
 
+class SpeedTest(unittest.TestCase):
+    REPORT = {"cases": [
+        {"eval": "wasm_speed", "target": t, "sample": s, "params": {},
+         "scores": [{"scorer": "succeeded", "value": 1.0}],
+         "transcript": {"metadata": {"format": f, "category": f}, "error": err,
+                        "metrics": {} if err else {"time_ms": ms, "input_bytes": 2048.0}}}
+        for t, s, f, ms, err in (("markkit_o3", "docx/a.docx", "docx", 0.04, None),
+                                 ("blood", "docx/a.docx", "docx", 0.01, None),
+                                 ("markkit_o3", "pdf/scan.pdf", "pdf", 0, "empty output"),
+                                 ("blood", "pdf/scan.pdf", "pdf", 0.02, None))]}
+
+    def test_speed_markdown_is_per_case_with_ratio_and_failures(self):
+        md = bench.mira_markdown(bench.BY_NAME["wasm_speed"], self.REPORT)
+        self.assertIn("| docx/a.docx | docx | 40.0 µs | 10.0 µs | 4.00x | 2.0 KiB |", md)
+        self.assertIn("| pdf/scan.pdf | pdf | - | 20.0 µs | - |", md)
+        self.assertIn("markkit_o3 on pdf/scan.pdf: empty output", md)
+
+    def test_chart_reads_mira_speed_report(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            q, s = Path(tmp, "q.json"), Path(tmp, "s.json")
+            q.write_text(json.dumps(MiraTest.REPORT))
+            s.write_text(json.dumps(self.REPORT))
+            data = dict(bench.chart_data(q, s)["formats"])
+            self.assertAlmostEqual(data["docx"]["us"]["markkit"], 40.0)
+            self.assertAlmostEqual(data["docx"]["us"]["blood"], 10.0)
+            self.assertNotIn("markkit", data["pdf"]["us"])  # failed cases are not timed
+
+
 class CollectTest(unittest.TestCase):
     def test_collect_adds_run_block_and_avoids_overwrite(self):
-        suite = bench.BY_NAME["native"]
+        suite = bench.BY_NAME["ocr"]
         with tempfile.TemporaryDirectory() as tmp:
             scratch, dest = Path(tmp, "s"), Path(tmp, "d")
             scratch.mkdir()
-            (scratch / "bench-vm-1.json").write_text(json.dumps({"results": [], "run": "old"}))
-            (scratch / "bench-vm-1.md").write_text("# r\n")
-            run = {"suite": "native"}
+            (scratch / "summary.json").write_text(json.dumps({"results": [], "run": "old"}))
+            run = {"suite": "ocr"}
             first = bench.collect(suite, scratch, dest, "2026-12-31-vm", run)
             second = bench.collect(suite, scratch, dest, "2026-12-31-vm", run)
-            self.assertEqual([p.name for p in first], ["2026-12-31-vm.json", "2026-12-31-vm.md"])
-            self.assertEqual([p.name for p in second], ["2026-12-31-vm-2.json", "2026-12-31-vm-2.md"])
+            self.assertEqual([p.name for p in first], ["2026-12-31-vm.json"])
+            self.assertEqual([p.name for p in second], ["2026-12-31-vm-2.json"])
             data = json.loads(first[0].read_text())
             self.assertEqual(list(data)[0], "run")
             self.assertEqual(data["run"], run)
 
     def test_collect_nothing_when_harness_wrote_nothing(self):
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertEqual(bench.collect(bench.BY_NAME["native"], Path(tmp), Path(tmp, "d"), "x", {}), [])
+            self.assertEqual(bench.collect(bench.BY_NAME["ocr"], Path(tmp), Path(tmp, "d"), "x", {}), [])
 
 
 class ChartTest(unittest.TestCase):

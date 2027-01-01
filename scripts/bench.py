@@ -64,47 +64,41 @@ class Suite:
     mira: str | None = None  # "<study>:<eval>": study is "python" (benchmarks/study/study.py) or "rust" (markkit-eval)
     headline: str = ""  # the score a summary and the chart lead with
     group_by: str = "format"
+    columns: tuple = ()  # speed suites: extra per-case metrics in the Markdown table (first target's values)
 
 
 SUITES = (
-    Suite("native", "speed", "Markkit only", "generated HTML/DOCX/XLSX cases (cases.rs)",
-          "performance PRs, releases",
-          (["cargo", "run", "-p", "markkit-bench", "--release", "--", "--save", "--output-dir", "{out}"],),
-          (("bench-*.json", "json"), ("bench-*.md", "md")), machine=True),
+    Suite("native", "speed", "Markkit only", "generated HTML/DOCX/XLSX cases (native_cases.rs)",
+          "performance PRs, releases", (), (), machine=True, mira="rust:native", headline="time_ms",
+          group_by="category", columns=("input_bytes", "output_bytes", "throughput_mib_s", "allocations",
+                                        "allocated_bytes", "peak_heap_bytes")),
     Suite("criterion", "speed", "Markkit only", "criterion micro-benches (crates/markkit/benches)",
           "local only, not saved", (["cargo", "bench", "-p", "markkit", "--bench", "extraction"],)),
-    Suite("html-renderer", "speed", "Markkit tree vs auto (streaming) HTML renderer", "WCXB pages (public corpus)",
-          "HTML renderer PRs",
-          (["cargo", "run", "-p", "markkit-bench", "--release", "--bin", "html-renderer", "--",
-            "--json", "{out}/report.json", "--md", "{out}/report.md", "target/public-benchmarks/wcxb"],),
-          (("report.json", "json"), ("report.md", "md")), machine=True, needs="bench-setup"),
+    Suite("html_renderer", "speed", "Markkit tree vs auto (streaming) HTML renderer", "WCXB pages (public corpus)",
+          "HTML renderer PRs", (), (), machine=True, needs="bench-setup", mira="rust:html_renderer",
+          headline="time_ms", columns=("input_bytes", "same_markdown", "fast_path")),
     Suite("public", "quality+speed", "Markkit vs committed baseline (CI gate)", "WCXB + AgentDocBench (PR slice)",
           "every PR in CI; save before releases",
           (["cargo", "build", "--locked", "--release", "-p", "markkit-cli"],
            [VENV_PY, "benchmarks/study/run.py", "--out", "{out}"]),
           (("summary.json", "json"), ("summary.md", "md")), needs="bench-setup",
           label_flags={"--scope=": ""}),
-    Suite("extract", "quality", "Markkit default vs main_content", "10 authored web pages (mira markkit_extract)",
-          "extraction PRs",
-          (["mira", "run", "--study-bin", "markkit-eval", "markkit_extract", "--format", "json", "--out",
-            "{out}/report.json"],), (("report.json", "json"),), needs="cargo install mira-cli"),
-    Suite("pdf", "quality", "Markkit only", "20 authored PDF scenes (mira markkit_pdf)", "PDF PRs",
-          (["mira", "run", "--study-bin", "markkit-eval", "markkit_pdf", "--format", "json", "--out",
-            "{out}/report.json"],), (("report.json", "json"),), needs="cargo install mira-cli"),
-    Suite("pdf-rtl", "quality", "Markkit only", "generated Arabic/Hebrew/Persian/Urdu PDFs", "RTL PRs",
+    Suite("extract", "quality", "Markkit default vs main_content", "10 authored web pages",
+          "extraction PRs", (), (), mira="rust:extract", headline="markkit_expectations", group_by="category"),
+    Suite("pdf", "quality", "Markkit only", "20 authored PDF scenes", "PDF PRs", (), (), mira="rust:pdf",
+          headline="text_fidelity", group_by="category"),
+    Suite("pdf_rtl", "quality", "Markkit only", "generated Arabic/Hebrew/Persian/Urdu PDFs", "RTL PRs",
           (["cargo", "build", "--release", "-p", "markkit-cli"],
            ["python3", "scripts/rtl_corpus.py", "generate", "{out}/corpus"],
            ["python3", "scripts/rtl_corpus.py", "score", "{out}/corpus", "target/release/mk"]),
           (("report.md", "md"),), stdout="report.md", needs="ReportLab, libfribidi, fonts-noto-core"),
-    Suite("qa", "quality", "Markkit Markdown vs raw HTML as LLM context", "23 questions (mira markkit_qa)",
-          "on request (paid)",
-          (["mira", "run", "--study-bin", "markkit-eval", "markkit_qa", "--format", "json", "--out",
-            "{out}/report.json"],), (("report.json", "json"),),
+    Suite("qa", "quality", "Markkit Markdown vs raw HTML as LLM context", "23 questions", "on request (paid)",
+          (), (), mira="rust:qa", headline="answer_correct", group_by="category",
           needs="ANTHROPIC_API_KEY / OPENROUTER_API_KEY (doppler run --)"),
     Suite("ocr", "quality+speed", "Tesseract reference vs candidate OCR engines (adoption gate)",
           "pinned OCR corpus (eng, ukr, chi_sim)", "OCR PRs; CI runs tesseract only",
           (["python3", "scripts/ocr_verify.py", "--out", "{out}"],), (("summary.json", "json"),)),
-    Suite("ocr-engines", "quality+speed", "Tesseract vs ocrs inside Markkit", "public scanned PDFs",
+    Suite("ocr_engines", "quality+speed", "Tesseract vs ocrs inside Markkit", "public scanned PDFs",
           "OCR PRs",
           ([VENV_PY, "scripts/compare_pdf_ocr.py", "--out", "{out}"],), (("summary.json", "json"),),
           needs="bench-setup, just ocr-models"),
@@ -114,17 +108,10 @@ SUITES = (
           "Markkit, + anydoc (--anydoc), + Blood AnyDoc (--blood DIR); --legacy adds LibreOffice re-saves",
           "AgentDocBench documents (+ legacy DOC/RTF/ODT/PPT/ODP/XLS/ODS)", "format PRs, releases", (), (),
           mira="python:agentdocbench", headline="document_score", needs="bench-setup; --legacy needs soffice"),
-    Suite("wasm-speed", "speed", "Markkit Wasm (Oz, O3) vs Blood AnyDoc vs @firecrawl/anydoc-wasm",
-          "anydoc's hand-made fixtures (Blood's method)", "Wasm/perf PRs",
-          (["bash", "scripts/install-wasm-bindgen.sh"],
-           ["bash", "-c", "set -e; for p in wasm-release release; do "
-            "cargo build --locked -p markkit-wasm --features bench-all-formats --target wasm32-unknown-unknown --profile $p; "
-            "wasm-bindgen target/wasm32-unknown-unknown/$p/markkit_wasm.wasm --target web "
-            "--out-dir target/blood-compare/mk-$p --out-name markkit_wasm; done"],
-           ["node", "scripts/compare_blood_anydoc.mjs", "--markkit", "markkit_oz=target/blood-compare/mk-wasm-release",
-            "--markkit", "markkit_o3=target/blood-compare/mk-release", "--json", "{out}/report.json", "{args}"]),
-          (("report.json", "json"), ("report.tsv", "tsv")), stdout="report.tsv", machine=True,
-          needs="--blood DIR --anydoc DIR (local checkouts)"),
+    Suite("wasm_speed", "speed", "Markkit Wasm (Oz, O3), + Blood AnyDoc (--blood DIR), + anydoc Wasm (--anydoc)",
+          "Blood AnyDoc's test fixtures + a 10,000-row CSV", "Wasm/perf PRs", (), (), machine=True,
+          mira="python:wasm_speed", headline="time_ms", group_by="format",
+          columns=("input_bytes",), needs="--blood DIR (Blood AnyDoc checkout for fixtures); node"),
 )
 BY_NAME = {s.name: s for s in SUITES}
 
@@ -273,7 +260,12 @@ def mira_command(suite: Suite, out: Path, args: list[str]) -> tuple[list[str], d
         sys.path.insert(0, str(STUDY_DIR))
         import engines  # noqa: PLC0415 (study helpers, standard library only)
         env["MARKKIT_BIN"] = str(engines.build_markkit())
-        if extra.pop("ANYDOC_BIN", None):
+        if eval_name == "wasm_speed":
+            for engine, out_dir in engines.build_markkit_wasm().items():
+                env["MARKKIT_WASM_" + engine.split("_")[1].upper()] = str(out_dir)
+            if extra.pop("ANYDOC_BIN", None):
+                env["ANYDOC_WASM_DIR"] = str(engines.install_anydoc_wasm())
+        elif extra.pop("ANYDOC_BIN", None):
             env["ANYDOC_BIN"] = str(engines.build_anydoc())
         if extra.pop("MARKKIT_LEGACY_MANIFEST", None):
             import prepare  # noqa: PLC0415
@@ -287,7 +279,11 @@ def mira_command(suite: Suite, out: Path, args: list[str]) -> tuple[list[str], d
     else:
         if extra:
             raise SystemExit(f"{suite.name}: engine flags apply to Python-hosted suites only")
-        launch = ["--study-bin", "markkit-eval", "--package", "markkit-eval"]
+        # Release build: speed evals refuse debug timing, and one binary serves every Rust eval.
+        build = ["cargo", "build", "--locked", "--release", "-p", "markkit-eval"]
+        print("$", " ".join(build), flush=True)
+        subprocess.run(build, cwd=ROOT, check=True)
+        launch = ["--study-cmd", str(ROOT / "target" / "release" / "markkit-eval")]
     argv = [mira_bin(), "run", *launch, "--evals", eval_name, "--max-concurrent", "1", "--max-retries", "0",
             "--timeout", "600", "--group-by", suite.group_by, "--format", "json", "--out", str(out / "report.json"), *rest]
     return argv, env, "-".join(label)
@@ -428,8 +424,71 @@ def mira_summary(suite: Suite, data: dict) -> list[dict]:
     return out
 
 
+def fmt_time(ms: float | None) -> str:
+    if ms is None:
+        return "-"
+    return f"{ms * 1e3:.1f} µs" if ms < 1 else f"{ms:.2f} ms"
+
+
+def fmt_metric(name: str, value) -> str:
+    if value is None:
+        return "-"
+    if name in ("same_markdown", "fast_path"):
+        return "yes" if value else "no"
+    if name.endswith("_bytes"):
+        for unit, size in (("MiB", 1 << 20), ("KiB", 1 << 10)):
+            if value >= size:
+                return f"{value / size:.1f} {unit}"
+        return f"{value:.0f} B"
+    return f"{value:.1f}" if name.endswith("_s") else f"{value:.0f}"
+
+
+def speed_markdown(suite: Suite, data: dict, lines: list[str]) -> str:
+    """Speed suites: one row per case, median time per target, then the suite's extra metrics."""
+    rows = mira_rows(data)
+    targets = list(dict.fromkeys(r["target"] for r in rows))
+    by_case: dict[str, dict[str, dict]] = {}
+    for r in rows:
+        by_case.setdefault(r["sample"], {})[r["target"]] = r
+    ratio = len(targets) == 2
+    head = ["Case", suite.group_by.capitalize()] + [f"{t}" for t in targets]
+    head += [f"{targets[0]} / {targets[1]}"] if ratio else []
+    head += [c.replace("_mib_s", " MiB/s").replace("_", " ") for c in suite.columns]
+    lines += ["| " + " | ".join(head) + " |", "|---|---|" + "---:|" * (len(head) - 2)]
+    for case, cells in by_case.items():
+        first = next(iter(cells.values()))
+        times = [cells.get(t, {}).get("metrics", {}).get("time_ms") if not cells.get(t, {}).get("error") else None
+                 for t in targets]
+        row = [case, first.get(suite.group_by) or "-"] + [fmt_time(t) for t in times]
+        if ratio:
+            row.append(f"{times[0] / times[1]:.2f}x" if all(times) else "-")
+        metrics = cells.get(targets[0], first)["metrics"]
+        row += [fmt_metric(c, metrics.get(c)) for c in suite.columns]
+        lines.append("| " + " | ".join(row) + " |")
+    totals = ["**geomean**", ""] + [fmt_time(geomean([c.get(t, {}).get("metrics", {}).get("time_ms")
+                                                       for c in by_case.values()])) for t in targets]
+    if ratio:
+        a, b = (geomean([c.get(t, {}).get("metrics", {}).get("time_ms") for c in by_case.values()]) for t in targets)
+        totals.append(f"{a / b:.2f}x" if a and b else "-")
+    lines.append("| " + " | ".join(totals + [""] * len(suite.columns)) + " |")
+    failures = [r for r in rows if r["error"]]
+    if failures:
+        lines += ["", "Failures:", ""]
+        lines += [f"- {r['target']} on {r['sample']}: {str(r['error'])[:160]}" for r in failures]
+    return "\n".join(lines) + "\n"
+
+
 def mira_markdown(suite: Suite, data: dict) -> str:
     run = data.get("run", {})
+    if suite.kind == "speed":
+        lines = [f"# {suite.name}", "",
+                 f"{suite.compares}. Corpus: {suite.corpus}. Mira eval `{suite.mira.split(':')[1]}`; "
+                 "time = median per call over 11 timed batches after 2 warm-up batches (`time_ms`, lower is better).",
+                 ""]
+        if run:
+            lines += [f"Run {run.get('date', '')}, Markkit {str(run.get('git_revision', ''))[:12]}"
+                      f"{' (dirty)' if run.get('git_dirty') else ''}, {run.get('machine', {}).get('moniker', '')}.", ""]
+        return speed_markdown(suite, data, lines)
     summary = mira_summary(suite, data)
     targets = sorted({r["target"] for r in summary})
     groups = sorted({r["group"] for r in summary}, key=lambda g: (g.endswith("(legacy)"), g))
@@ -550,7 +609,12 @@ def chart_data(quality_path: Path, speed_path: Path | None) -> dict:
     if speed_path:
         speed = json.loads(speed_path.read_text())
         by_fmt: dict[str, dict[str, list]] = {}
-        for row in speed.get("rows", []):
+        if "cases" in speed:  # mira report (wasm_speed suite)
+            for row in mira_rows(speed):
+                key = {v: k for k, v in speed_engine.items()}.get(row["target"])
+                if key and not row["error"] and "time_ms" in row["metrics"]:
+                    by_fmt.setdefault(row["format"], {}).setdefault(key, []).append(row["metrics"]["time_ms"] * 1e3)
+        for row in speed.get("rows", []):  # pre-mira compare_blood_anydoc report
             for key, source in speed_engine.items():
                 if source in row.get("us", {}):
                     by_fmt.setdefault(row["format"], {}).setdefault(key, []).append(row["us"][source])
@@ -637,7 +701,7 @@ def render_svg(data: dict, quality_name: str, speed_name: str) -> str:
 def render_md(data: dict, quality_name: str, speed_name: str) -> str:
     lines = ["# Benchmark summary", "",
              f"Generated by `just bench-chart` from [`agentdocbench/{quality_name}`](results/agentdocbench/{quality_name}) and "
-             f"[`wasm-speed/{speed_name}`](results/wasm-speed/{speed_name}).", "",
+             f"[`wasm_speed/{speed_name}`](results/wasm_speed/{speed_name}).", "",
              "![Markkit vs anydoc vs Blood AnyDoc](summary.png)", "",
              "| Format | Markkit q | anydoc q | Blood q | Markkit µs | anydoc µs | Blood µs |",
              "|---|---:|---:|---:|---:|---:|---:|"]
@@ -660,7 +724,7 @@ def svg_to_png(svg: Path, png: Path) -> bool:
 
 def cmd_chart(ns) -> int:
     quality = latest("agentdocbench", prefer="blood")
-    speed = latest("wasm-speed")
+    speed = latest("wasm_speed")
     if not quality:
         print("no agentdocbench results to chart: run `just bench agentdocbench --anydoc --blood DIR --legacy`",
               file=sys.stderr)

@@ -157,7 +157,7 @@ fn score(name: &str, sample: &Sample, t: &Transcript) -> Score {
 
 /// Offline Mira study: compare default extraction with optional layout capture.
 pub fn pdf_eval() -> Eval {
-    let mut b = Eval::new("markkit_pdf")
+    let mut b = Eval::new("pdf")
         .describe("PDF text fidelity, positioned geometry, table structure and Markdown parity")
         .subject(subject_fn(|sample: Sample, cx| async move {
             let mode = cx.param("mode").unwrap_or("default");
@@ -167,7 +167,7 @@ pub fn pdf_eval() -> Eval {
             let Some(f) = fixtures().into_iter().find(|f| f.id == sample.id) else {
                 return Transcript::infra_error("missing PDF fixture");
             };
-            transcript(&f, mode == "layout")
+            crate::mira_study::with_group_keys(transcript(&f, mode == "layout"), &sample)
         }))
         .axis("mode", ["default", "layout"])
         .target(crate::mira_study::markkit_target())
@@ -183,6 +183,7 @@ pub fn pdf_eval() -> Eval {
             Sample::new(&f.id, format!("PDF {} scene", f.category))
                 .tag("pdf")
                 .tag(&f.category)
+                .meta("category", f.category.clone())
                 .file("scene.json", serde_json::to_string_pretty(&f).unwrap()),
         );
     }
