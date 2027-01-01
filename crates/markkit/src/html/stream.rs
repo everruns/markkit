@@ -290,7 +290,7 @@ struct Builder<'a> {
 struct NameCache(Vec<Option<(Box<str>, LocalName)>>);
 
 impl NameCache {
-    const SLOTS: usize = 256;
+    const SLOTS: usize = 512;
 
     fn new() -> Self {
         NameCache(vec![None; Self::SLOTS])
@@ -347,6 +347,39 @@ pub(crate) fn build(html: &str, cap: usize, capacity: usize) -> R<Html> {
 
 fn is_ws(c: u8) -> bool {
     matches!(c, b'\t' | b'\n' | b'\x0C' | b'\r' | b' ')
+}
+
+// Byte classes for the tag scanner: one table load per byte instead of a
+// chain of compares.
+const C_WS: u8 = 1;
+const C_SLASH: u8 = 2;
+const C_GT: u8 = 4;
+const C_EQ: u8 = 8;
+const C_NUL: u8 = 16;
+static CLASS: [u8; 256] = {
+    let mut t = [0u8; 256];
+    t[b'\t' as usize] = C_WS;
+    t[b'\n' as usize] = C_WS;
+    t[0x0C] = C_WS;
+    t[b'\r' as usize] = C_WS;
+    t[b' ' as usize] = C_WS;
+    t[b'/' as usize] = C_SLASH;
+    t[b'>' as usize] = C_GT;
+    t[b'=' as usize] = C_EQ;
+    t[0] = C_NUL;
+    t
+};
+
+/// First index from `j` whose byte has a class in `stop`, or `b.len()`.
+#[inline]
+fn scan_until(b: &[u8], mut j: usize, stop: u8) -> usize {
+    while let Some(&c) = b.get(j) {
+        if CLASS[c as usize] & stop != 0 {
+            break;
+        }
+        j += 1;
+    }
+    j
 }
 
 fn find_byte(b: &[u8], from: usize, c: u8) -> Option<usize> {
@@ -580,19 +613,16 @@ impl Builder<'_> {
     fn tag(&mut self, start: usize) -> R<Tag> {
         let src = self.src;
         let b = src.as_bytes();
-        let mut j = start;
-        while j < b.len() && !is_ws(b[j]) && b[j] != b'/' && b[j] != b'>' {
-            // `"`, `'`, `<`, `=` are part of the name (as the tokenizer).
-            if b[j] == b'\0' {
-                return unsupported("NUL in a tag name");
-            }
-            j += 1;
+        // `"`, `'`, `<`, `=` are part of the name (as the tokenizer).
+        let mut j = scan_until(b, start, C_WS | C_SLASH | C_GT | C_NUL);
+        if b.get(j) == Some(&0) {
+            return unsupported("NUL in a tag name");
         }
         let name = self.names.get(&lower(&src[start..j]));
         let mut attrs: Vec<(QualName, StrTendril)> = Vec::new();
         let mut self_closing = false;
         loop {
-            while j < b.len() && is_ws(b[j]) {
+            while b.get(j).is_some_and(|&c| CLASS[c as usize] == C_WS) {
                 j += 1;
             }
             match b.get(j) {
@@ -618,12 +648,10 @@ impl Builder<'_> {
             if b[j] == b'=' {
                 j += 1;
             }
-            while j < b.len() && !is_ws(b[j]) && !matches!(b[j], b'/' | b'>' | b'=') {
-                // `"`, `'`, `<` are part of the name (as the tokenizer).
-                if b[j] == b'\0' {
-                    return unsupported("NUL in an attribute name");
-                }
-                j += 1;
+            // `"`, `'`, `<` are part of the name (as the tokenizer).
+            j = scan_until(b, j, C_WS | C_SLASH | C_GT | C_EQ | C_NUL);
+            if b.get(j) == Some(&0) {
+                return unsupported("NUL in an attribute name");
             }
             let aname = &src[n0..j];
             while j < b.len() && is_ws(b[j]) {
@@ -651,13 +679,11 @@ impl Builder<'_> {
                     Some(b'>') => "",
                     Some(_) => {
                         let v0 = j;
-                        while j < b.len() && !is_ws(b[j]) && b[j] != b'>' {
-                            // `"`, `'`, `<`, `=`, `` ` `` are parse errors
-                            // the tokenizer keeps in the value.
-                            if b[j] == b'\0' {
-                                return unsupported("NUL in an unquoted value");
-                            }
-                            j += 1;
+                        // `"`, `'`, `<`, `=`, `` ` `` are parse errors the
+                        // tokenizer keeps in the value.
+                        j = scan_until(b, j, C_WS | C_GT | C_NUL);
+                        if b.get(j) == Some(&0) {
+                            return unsupported("NUL in an unquoted value");
                         }
                         &src[v0..j]
                     }
@@ -2458,11 +2484,36 @@ fn decode(s: &str, attr: bool, out: &mut String) -> R {
 
 type Decoded = (char, Option<char>);
 
+/// Longest entity name with no trailing `;` in html5ever's table (`frac34`,
+/// `middot`, ...); a test checks it.
+const LEGACY_MAX: usize = 6;
+
 /// The character reference at `s[amp]` (`&`): `Some((chars, end))` when it
 /// decodes, `None` when the `&` is literal text.
 fn char_ref(s: &str, amp: usize, attr: bool) -> R<Option<(Decoded, usize)>> {
     let b = s.as_bytes();
     let start = amp + 1;
+    // The common references as fixed byte strings, before any scan or
+    // lookup: JSON in attributes can hold tens of thousands of `&quot;`.
+    let rest = &b[start..];
+    let quick = if rest.starts_with(b"quot;") {
+        Some(('"', 5))
+    } else if rest.starts_with(b"amp;") {
+        Some(('&', 4))
+    } else if rest.starts_with(b"lt;") {
+        Some(('<', 3))
+    } else if rest.starts_with(b"gt;") {
+        Some(('>', 3))
+    } else if rest.starts_with(b"nbsp;") {
+        Some(('\u{a0}', 5))
+    } else if rest.starts_with(b"apos;") {
+        Some(('\'', 5))
+    } else {
+        None
+    };
+    if let Some((c, n)) = quick {
+        return Ok(Some(((c, None), start + n)));
+    }
     match b.get(start) {
         Some(b'#') => {
             let mut j = start + 1;
@@ -2505,21 +2556,6 @@ fn char_ref(s: &str, amp: usize, attr: bool) -> R<Option<(Decoded, usize)>> {
                 j += 1;
             }
             let entities = &html5ever::data::NAMED_ENTITIES;
-            // The common ones without the table's SipHash lookup.
-            if b.get(j) == Some(&b';') {
-                let c = match &b[start..j] {
-                    b"amp" => Some('&'),
-                    b"quot" => Some('"'),
-                    b"lt" => Some('<'),
-                    b"gt" => Some('>'),
-                    b"nbsp" => Some('\u{a0}'),
-                    b"apos" => Some('\''),
-                    _ => None,
-                };
-                if let Some(c) = c {
-                    return Ok(Some(((c, None), j + 1)));
-                }
-            }
             if b.get(j) == Some(&b';')
                 && let Some(&(c1, c2)) = entities.get(&s[start..=j])
                 && c1 != 0
@@ -2530,7 +2566,9 @@ fn char_ref(s: &str, amp: usize, attr: bool) -> R<Option<(Decoded, usize)>> {
             }
             // A legacy name without `;` that prefixes the run decodes in text
             // (and in attributes unless followed by alphanumeric or `=`).
-            for end in (start + 1..=j).rev() {
+            // Only names up to LEGACY_MAX bytes have a `;`-less form, so
+            // longer prefixes (URLs like `&utm_source=`) skip the lookups.
+            for end in (start + 1..=j.min(start + LEGACY_MAX)).rev() {
                 if let Some(&(c1, c2)) = entities.get(&s[start..end])
                     && c1 != 0
                 {
@@ -2555,6 +2593,16 @@ fn char_ref(s: &str, amp: usize, attr: bool) -> R<Option<(Decoded, usize)>> {
 mod tests {
     use super::*;
     use crate::html::dom::Edge;
+
+    #[test]
+    fn legacy_entity_names_fit_the_prefix_bound() {
+        let longest = html5ever::data::NAMED_ENTITIES
+            .entries()
+            .filter(|(k, v)| !k.ends_with(';') && v.0 != 0)
+            .map(|(k, _)| k.len())
+            .max();
+        assert_eq!(longest, Some(LEGACY_MAX));
+    }
 
     /// Canonical dump of a tree: elements with attributes, text, other nodes.
     pub(crate) fn dump(html: &Html) -> String {
