@@ -15,8 +15,6 @@
 //!   text measurement is linear. Link density is computed only for the top
 //!   [`MAX_FINALISTS`] candidates. No recursion, so DOM depth cannot overflow the stack.
 
-use std::collections::HashMap;
-
 use super::dom::{Edge, ElementRef, Node, NodeId};
 use super::select::Selector;
 
@@ -38,7 +36,7 @@ pub(crate) fn main_content<'a>(
     body: ElementRef<'a>,
     exclude: &[Selector],
 ) -> Option<Vec<ContentRoot<'a>>> {
-    let mut scores: HashMap<NodeId, f64> = HashMap::new();
+    let mut scores: super::dom::IdMap<f64> = Default::default();
     let mut order: Vec<NodeId> = Vec::new();
 
     let mut skip: Option<NodeId> = None;
@@ -58,7 +56,7 @@ pub(crate) fn main_content<'a>(
         let Some(el) = ElementRef::wrap(node) else {
             continue;
         };
-        if el.id() != body.id() && (is_unlikely(el) || exclude.iter().any(|s| s.matches(&el))) {
+        if el.id() != body.id() && (is_unlikely(el) || Selector::any_matches(exclude, &el)) {
             skip = Some(el.id());
             continue;
         }
@@ -124,7 +122,7 @@ pub(crate) fn main_content<'a>(
             });
             continue;
         }
-        if is_unlikely(sib) || exclude.iter().any(|s| s.matches(&sib)) {
+        if is_unlikely(sib) || Selector::any_matches(exclude, &sib) {
             continue;
         }
         let keep = scores

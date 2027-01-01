@@ -31,7 +31,7 @@ const MAX_NESTING: usize = 16;
 
 /// A parsed selector list.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Selector(Vec<Complex>);
+pub(crate) struct Selector(Vec<Complex>, Option<html5ever::LocalName>, bool);
 
 /// Compounds right-to-left; `combinators[i]` joins `compounds[i]` (right) to
 /// `compounds[i + 1]` (left).
@@ -118,7 +118,56 @@ impl Selector {
         Ok(list)
     }
 
+    fn new(list: Vec<Complex>) -> Self {
+        let mut s = Selector(list, None, false);
+        s.1 = s.subject_tag().map(html5ever::LocalName::from);
+        // A bare type selector (`nav`): a tag match is the whole match.
+        s.2 = s.1.is_some()
+            && matches!(&s.0[..], [c] if c.combinators.is_empty()
+                && matches!(&c.compounds[..], [k] if k.simple.is_empty()));
+        s
+    }
+
+    /// The lower-case type every selector in the list requires of its
+    /// subject, if they all name the same one.
+    pub(crate) fn subject_tag(&self) -> Option<&str> {
+        let mut tags = self.0.iter().map(|c| c.compounds.first()?.tag.as_deref());
+        let first = tags.next()??;
+        tags.all(|t| t == Some(first)).then_some(first)
+    }
+
+    #[cfg_attr(debug_assertions, inline)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(crate) fn matches(&self, el: &ElementRef<'_>) -> bool {
+        // Quick reject by atom: HTML element names are lower case, so an
+        // atom mismatch is a name mismatch (foreign elements take the full
+        // case-insensitive path).
+        if let Some(tag) = &self.1
+            && el.value().is_html()
+            && el.value().local() != tag
+        {
+            return false;
+        }
+        self.matches_slow(el)
+    }
+
+    /// Whether any of `sels` matches `el`; the element's name is read once
+    /// and bare type selectors are decided by the atom alone.
+    pub(crate) fn any_matches(sels: &[Selector], el: &ElementRef<'_>) -> bool {
+        let e = el.value();
+        if !e.is_html() {
+            return sels.iter().any(|s| s.matches(el));
+        }
+        let local = e.local();
+        sels.iter().any(|s| match &s.1 {
+            Some(tag) if tag != local => false,
+            Some(_) if s.2 => true,
+            _ => s.matches_slow(el),
+        })
+    }
+
+    #[inline(never)]
+    fn matches_slow(&self, el: &ElementRef<'_>) -> bool {
         self.0
             .iter()
             .any(|c| match_complex(c, 0, *el) == Match::Yes)
@@ -171,7 +220,7 @@ impl Parser<'_> {
         loop {
             self.ws();
             if !self.eat(b',') {
-                return Ok(Selector(out));
+                return Ok(Selector::new(out));
             }
             out.push(self.complex(depth)?);
         }
@@ -306,14 +355,14 @@ impl Parser<'_> {
             "last-child" => nth(0, 1, true, false),
             "first-of-type" => nth(0, 1, false, true),
             "last-of-type" => nth(0, 1, true, true),
-            "only-child" => Simple::Is(Selector(vec![Complex {
+            "only-child" => Simple::Is(Selector::new(vec![Complex {
                 compounds: vec![Compound {
                     tag: None,
                     simple: vec![nth(0, 1, false, false), nth(0, 1, true, false)],
                 }],
                 combinators: vec![],
             }])),
-            "only-of-type" => Simple::Is(Selector(vec![Complex {
+            "only-of-type" => Simple::Is(Selector::new(vec![Complex {
                 compounds: vec![Compound {
                     tag: None,
                     simple: vec![nth(0, 1, false, true), nth(0, 1, true, true)],
@@ -642,6 +691,33 @@ fn nth_matches(a: i64, b: i64, index: i64) -> bool {
 mod tests {
     use super::super::dom::Html;
     use super::*;
+
+    #[test]
+    fn any_matches_agrees_with_matches() {
+        let dom = Html::parse_document(
+            "<nav id=a><p class=x>t</p></nav><footer><svg><nav/><foreignObject><nav></nav></foreignObject></svg></footer>\
+             <aside hidden><header><math><mi>x</mi></math></header></aside><div><span>s</span></div>",
+        );
+        let lists: [&[&str]; 5] = [
+            &["nav", "footer", "header", "aside", "script", "style"],
+            &["p.x", "nav"],
+            &["*", "div > span"],
+            &["NAV", "svg nav", ":not(div)"],
+            &[],
+        ];
+        let all = Selector::parse("*").unwrap();
+        for list in lists {
+            let sels: Vec<Selector> = list.iter().map(|s| Selector::parse(s).unwrap()).collect();
+            for el in dom.select(&all) {
+                assert_eq!(
+                    Selector::any_matches(&sels, &el),
+                    sels.iter().any(|s| s.matches(&el)),
+                    "{list:?} on {}",
+                    el.value().name()
+                );
+            }
+        }
+    }
 
     fn ids(html: &str, sel: &str) -> Vec<String> {
         let dom = Html::parse_document(html);

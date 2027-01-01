@@ -537,9 +537,54 @@ pub(crate) fn resolve(base: Option<&Url>, raw: &str) -> String {
     if trimmed.is_empty() || trimmed.starts_with('#') || has_scheme(trimmed) {
         return raw.to_string();
     }
+    if let Some(s) = base.fast_join(trimmed) {
+        return s;
+    }
     base.join(trimmed)
         .map(String::from)
         .unwrap_or_else(|| raw.to_string())
+}
+
+impl Url {
+    /// [`Url::join`] for the common reference on an `http(s)` page: a path
+    /// (absolute or relative) with an optional query and fragment, made of
+    /// characters no step changes, with no dot segments. The result is then
+    /// the base's scheme, authority and directory followed by the reference.
+    fn fast_join(&self, r: &str) -> Option<String> {
+        let scheme = self.scheme();
+        if scheme != "http" && scheme != "https" {
+            return None;
+        }
+        let authority = self.authority.as_deref().filter(|a| !a.is_empty())?;
+        if !r
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || b"-._~!$&()*+,;=@/?#".contains(&c))
+        {
+            return None;
+        }
+        let path = &r[..r.find(['?', '#']).unwrap_or(r.len())];
+        if path.is_empty()
+            || path.starts_with("//")
+            || path.split('/').any(|seg| seg == "." || seg == "..")
+        {
+            return None;
+        }
+        let dir = if path.starts_with('/') {
+            ""
+        } else if self.path.is_empty() {
+            "/"
+        } else {
+            self.path.rfind('/').map_or("", |i| &self.path[..=i])
+        };
+        let mut out =
+            String::with_capacity(scheme.len() + 3 + authority.len() + dir.len() + r.len());
+        out.push_str(scheme);
+        out.push_str("://");
+        out.push_str(authority);
+        out.push_str(dir);
+        out.push_str(r);
+        Some(out)
+    }
 }
 
 #[cfg(test)]
@@ -548,6 +593,112 @@ mod tests {
 
     fn base(s: &str) -> Option<Url> {
         parse_base(Some(s))
+    }
+
+    #[test]
+    fn fast_join_matches_join() {
+        let bases = [
+            "https://ex.com/a/b/page.html?q=1",
+            "https://ex.com",
+            "http://ex.com/",
+            "https://u:p@EX.com:443/a/",
+            "http://ex.com/a/./b/../c",
+            "https://ex.com/%7Ex/y",
+            "ftp://ex.com/a/",
+            "file:///a/b",
+            "mailto:a@b",
+        ];
+        let refs = [
+            "/x",
+            "/x/y.html",
+            "x",
+            "x/y",
+            "/x?q=1",
+            "x?q=1#f",
+            "/x#f#g",
+            "/x?a#b?c",
+            "/",
+            "/a//b",
+            "a//b",
+            "/x;p=1",
+            "/x/",
+            "./x",
+            "../x",
+            "/a/./b",
+            "/a/../b",
+            "/..",
+            "x/..",
+            ".",
+            "..",
+            "/x:y",
+            "x:y",
+            "//host/x",
+            "?q",
+            "#f",
+            "/x%2e",
+            "/%2e%2e/x",
+            "/x'y",
+            "/x y",
+            "/é",
+            "/x\\y",
+            "/x{y}",
+            "/x`y",
+            "/x\"y",
+            "a@b",
+            "/~u/x",
+            "-x",
+            "x?",
+            "x#",
+            "/x?#",
+            "a=b&c",
+            "/(a)*+,;$!",
+        ];
+        let mut fired = 0;
+        for b in bases {
+            let Some(base) = parse_base(Some(b)) else {
+                continue;
+            };
+            for r in refs {
+                let slow = base.join(r).map(String::from);
+                if let Some(fast) = base.fast_join(r) {
+                    assert_eq!(Some(fast), slow, "{b} + {r}");
+                    fired += 1;
+                }
+            }
+        }
+        assert!(fired > 60, "{fired}");
+    }
+
+    /// Random references from characters that matter to resolution.
+    #[test]
+    fn fast_join_matches_join_random() {
+        const ALPHA: &[u8] = b"ab./?#%2e:@'\\ ~-";
+        let bases: Vec<Url> = [
+            "https://ex.com/a/b/c.html",
+            "http://ex.com",
+            "https://ex.com/a/",
+        ]
+        .iter()
+        .filter_map(|b| parse_base(Some(b)))
+        .collect();
+        let mut x: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = |n: usize| {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            (x % n as u64) as usize
+        };
+        for _ in 0..50_000 {
+            let len = next(12);
+            let r: String = (0..len)
+                .map(|_| char::from(ALPHA[next(ALPHA.len())]))
+                .collect();
+            for base in &bases {
+                if let Some(fast) = base.fast_join(&r) {
+                    assert_eq!(Some(fast), base.join(&r).map(String::from), "{r:?}");
+                }
+            }
+        }
     }
 
     #[test]

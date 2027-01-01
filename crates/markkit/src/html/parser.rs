@@ -33,6 +33,8 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
+use html5ever::local_name;
+
 use super::dom::{Edge, ElementRef, Html, Node as HtmlNode, NodeId, NodeRef};
 use super::select::Selector;
 
@@ -58,7 +60,7 @@ const NESTING_SLACK: usize = 8;
 /// skipped unless `include_hidden_content(true)`. Only signals on the element
 /// itself count (`hidden`, `aria-hidden="true"`, inline `style`); stylesheet and
 /// class-based hiding (`.sr-only`, off-screen positioning) is not detected.
-fn is_hidden(el: &super::dom::Element) -> bool {
+fn is_hidden(el: super::dom::Element<'_>) -> bool {
     el.hidden_by_attrs()
 }
 
@@ -155,7 +157,7 @@ pub struct HtmlParser<'a> {
     /// Base for relative URLs (caller base, then the document `<base href>`).
     base: Option<Url>,
     /// Cached 1-based index of an element among same-name element siblings.
-    sibling_index: RefCell<HashMap<NodeId, usize>>,
+    sibling_index: RefCell<super::dom::IdMap<usize>>,
     /// Main-content mode: also drop "unlikely" subtrees (sidebars, share bars, ...).
     drop_unlikely: Cell<bool>,
     /// Compiled element rules, in priority order.
@@ -192,9 +194,9 @@ impl<'a> HtmlParser<'a> {
             config,
             budget: BudgetRef::Owned(Budget::new(&config.limits)),
             max_depth: config.limits.nesting_depth(),
-            footnote_labels: RefCell::new(HashMap::new()),
+            footnote_labels: RefCell::new(Default::default()),
             base: urls::parse_base(config.base_url.as_deref()),
-            sibling_index: RefCell::new(HashMap::new()),
+            sibling_index: RefCell::new(Default::default()),
             drop_unlikely: Cell::new(false),
             rules,
             rule_error,
@@ -209,9 +211,9 @@ impl<'a> HtmlParser<'a> {
             config,
             budget: BudgetRef::Borrowed(budget),
             max_depth: config.limits.nesting_depth(),
-            footnote_labels: RefCell::new(HashMap::new()),
+            footnote_labels: RefCell::new(Default::default()),
             base: urls::parse_base(config.base_url.as_deref()),
-            sibling_index: RefCell::new(HashMap::new()),
+            sibling_index: RefCell::new(Default::default()),
             drop_unlikely: Cell::new(false),
             rules,
             rule_error,
@@ -332,8 +334,8 @@ impl<'a> HtmlParser<'a> {
             config: self.config,
             budget: BudgetRef::Borrowed(self.budget()),
             max_depth: self.max_depth,
-            footnote_labels: RefCell::new(HashMap::new()),
-            sibling_index: RefCell::new(HashMap::new()),
+            footnote_labels: RefCell::new(Default::default()),
+            sibling_index: RefCell::new(Default::default()),
             base: urls::document_base(dom, self.base.clone()),
             drop_unlikely: Cell::new(false),
             rules: self.rules.clone(),
@@ -457,7 +459,7 @@ impl<'a> HtmlParser<'a> {
     }
 
     fn is_excluded(&self, el: &ElementRef<'_>, exclude: &[Selector]) -> bool {
-        exclude.iter().any(|sel| sel.matches(el))
+        Selector::any_matches(exclude, el)
             || (self.drop_unlikely.get() && readability::is_unlikely(*el))
             || (!self.config.include_hidden_content && is_hidden(el.value()))
     }
@@ -468,6 +470,20 @@ impl<'a> HtmlParser<'a> {
         exclude: &[Selector],
         out: &mut Vec<Node>,
         depth: usize,
+    ) {
+        self.convert_into(parent, exclude, out, depth, 0);
+    }
+
+    /// [`Self::convert_children`] appending to `out`, whose nodes before
+    /// `base` belong to an enclosing run: a whitespace-only text child becomes
+    /// a separator only after a node of this run.
+    fn convert_into(
+        &self,
+        parent: ElementRef<'_>,
+        exclude: &[Selector],
+        out: &mut Vec<Node>,
+        depth: usize,
+        base: usize,
     ) {
         if self.budget().expired() {
             return;
@@ -489,7 +505,7 @@ impl<'a> HtmlParser<'a> {
                     let collapsed = collapse_whitespace(t);
                     if !collapsed.is_empty() {
                         out.push(Node::Text(collapsed));
-                    } else if t.contains(char::is_whitespace) && !out.is_empty() {
+                    } else if t.contains(char::is_whitespace) && out.len() > base {
                         out.push(Node::Text(" ".into()));
                     }
                 }
@@ -501,7 +517,7 @@ impl<'a> HtmlParser<'a> {
                         match self.apply_rule(el, exclude, depth + 1) {
                             Some(RuleHit::Skip) => continue,
                             Some(RuleHit::Unwrap) => {
-                                self.convert_children(el, exclude, out, depth + 1);
+                                self.convert_into(el, exclude, out, depth + 1, base);
                                 continue;
                             }
                             Some(RuleHit::Node(node)) => {
@@ -536,21 +552,21 @@ impl<'a> HtmlParser<'a> {
                         }
                         if name == "noscript" {
                             if self.noscript_is_content(el) {
-                                self.convert_children(el, exclude, out, depth + 1);
+                                self.convert_into(el, exclude, out, depth + 1, base);
                             }
                             continue;
                         }
                         // Transparent containers: recurse directly into their children
                         if is_transparent_container(name) {
                             if is_inline_wrapper(name) {
-                                self.convert_children(el, exclude, out, depth + 1);
+                                self.convert_into(el, exclude, out, depth + 1, base);
                             } else {
                                 // A block wrapper ends the inline run before it and
                                 // starts its own: `<div>a</div><div>b</div>` is two
                                 // paragraphs, not "ab".
-                                let mut inner = Vec::new();
-                                self.convert_children(el, exclude, &mut inner, depth + 1);
-                                out.extend(normalize_blocks_always(inner));
+                                let start = out.len();
+                                self.convert_into(el, exclude, out, depth + 1, start);
+                                normalize_tail_always(out, start);
                             }
                         } else if let Some(mut node) = self.convert_element(el, exclude, depth + 1)
                         {
@@ -887,6 +903,13 @@ impl<'a> HtmlParser<'a> {
         let (display, math) = match v.name() {
             "math" => (v.attr("display") == Some("block"), el),
             "mjx-container" => (v.attr("display") == Some("true"), find_math(el)?),
+            // Runs for most elements: one substring probe before the splits.
+            _ if !v
+                .attr_local(&local_name!("class"))
+                .is_some_and(|c| has_substr(c, "katex")) =>
+            {
+                return None;
+            }
             _ if has_class(&el, "katex-display") => (true, find_math(el)?),
             _ if has_class(&el, "katex") => (false, find_math(el)?),
             _ => return None,
@@ -1118,13 +1141,31 @@ impl<'a> HtmlParser<'a> {
         // Each child yields at most one node: size once (most cells and
         // paragraphs hold one or two) instead of the default growth to four.
         let mut nodes = Vec::with_capacity(el.children().count().max(1));
+        self.collect_inline_into(el, exclude, depth, &mut nodes);
+        nodes
+    }
+
+    /// [`Self::collect_inline`] appended to `nodes`; the nodes already there
+    /// belong to the caller's run, so separators and the trailing-space trim
+    /// only look at what this call adds.
+    fn collect_inline_into(
+        &self,
+        el: ElementRef<'_>,
+        exclude: &[Selector],
+        depth: usize,
+        nodes: &mut Vec<Node>,
+    ) {
+        if self.budget().expired() {
+            return;
+        }
+        let base = nodes.len();
         if depth >= self.max_depth {
             let text = flat_text(el, !self.config.include_hidden_content);
             let trimmed = text.trim();
             if !trimmed.is_empty() {
                 nodes.push(Node::Text(trimmed.to_string()));
             }
-            return nodes;
+            return;
         }
 
         for child in el.children() {
@@ -1134,8 +1175,8 @@ impl<'a> HtmlParser<'a> {
                     let collapsed = collapse_whitespace(t);
                     if !collapsed.is_empty() {
                         nodes.push(Node::Text(collapsed));
-                    } else if t.contains(char::is_whitespace) && !nodes.is_empty() {
-                        push_separator(&mut nodes);
+                    } else if t.contains(char::is_whitespace) && nodes.len() > base {
+                        push_separator(nodes, base);
                     }
                 }
                 HtmlNode::Element(_) => {
@@ -1146,7 +1187,7 @@ impl<'a> HtmlParser<'a> {
                         match self.apply_rule(child_el, exclude, depth + 1) {
                             Some(RuleHit::Skip) => {}
                             Some(RuleHit::Unwrap) => {
-                                nodes.extend(self.collect_inline(child_el, exclude, depth + 1));
+                                self.collect_inline_into(child_el, exclude, depth + 1, nodes);
                             }
                             Some(RuleHit::Node(node)) => nodes.extend(node),
                             None if is_transparent_container(child_el.value().name()) => {
@@ -1154,11 +1195,11 @@ impl<'a> HtmlParser<'a> {
                                 // inside its `<a>`) is flattened, never dropped.
                                 let block = !is_inline_wrapper(child_el.value().name());
                                 if block {
-                                    push_separator(&mut nodes);
+                                    push_separator(nodes, base);
                                 }
-                                nodes.extend(self.collect_inline(child_el, exclude, depth + 1));
+                                self.collect_inline_into(child_el, exclude, depth + 1, nodes);
                                 if block {
-                                    push_separator(&mut nodes);
+                                    push_separator(nodes, base);
                                 }
                             }
                             None => {
@@ -1167,11 +1208,11 @@ impl<'a> HtmlParser<'a> {
                                 {
                                     let block = node.is_block();
                                     if block {
-                                        push_separator(&mut nodes);
+                                        push_separator(nodes, base);
                                     }
                                     nodes.push(node);
                                     if block {
-                                        push_separator(&mut nodes);
+                                        push_separator(nodes, base);
                                     }
                                 }
                             }
@@ -1181,10 +1222,9 @@ impl<'a> HtmlParser<'a> {
                 _ => {}
             }
         }
-        if matches!(nodes.last(), Some(Node::Text(t)) if t == " ") {
+        if nodes.len() > base && matches!(nodes.last(), Some(Node::Text(t)) if t == " ") {
             nodes.pop();
         }
-        nodes
     }
 
     fn collect_list_items(
@@ -1458,21 +1498,40 @@ fn find_math(el: ElementRef<'_>) -> Option<ElementRef<'_>> {
 
 fn has_class(el: &ElementRef<'_>, class: &str) -> bool {
     el.value()
-        .attr("class")
-        .is_some_and(|c| c.split_whitespace().any(|x| x == class))
+        .attr_local(&local_name!("class"))
+        // A token equal to `class` is a substring of the attribute: most
+        // class lists fail the plain search without splitting.
+        .is_some_and(|c| has_substr(c, class) && c.split_whitespace().any(|x| x == class))
+}
+
+/// `hay.contains(needle)` for the short class lists of [`has_class`]:
+/// memchr for the first byte, then a prefix compare (no searcher setup).
+fn has_substr(hay: &str, needle: &str) -> bool {
+    let (h, n) = (hay.as_bytes(), needle.as_bytes());
+    let Some(&first) = n.first() else {
+        return true;
+    };
+    let mut i = 0;
+    while let Some(p) = memchr::memchr(first, &h[i..]) {
+        if h[i + p..].starts_with(n) {
+            return true;
+        }
+        i += p + 1;
+    }
+    false
 }
 
 fn is_footnote_ref(el: &ElementRef<'_>) -> bool {
     let v = el.value();
     v.attr("data-footnote-ref").is_some()
-        || v.attr("role") == Some("doc-noteref")
+        || v.attr_local(&local_name!("role")) == Some("doc-noteref")
         || has_class(el, "footnote-ref")
 }
 
 fn is_footnote_backref(el: &ElementRef<'_>) -> bool {
     let v = el.value();
     v.attr("data-footnote-backref").is_some()
-        || v.attr("role") == Some("doc-backlink")
+        || v.attr_local(&local_name!("role")) == Some("doc-backlink")
         || has_class(el, "footnote-back")
         || has_class(el, "footnote-backref")
 }
@@ -1501,38 +1560,66 @@ fn extract_language_from_class(class: &str) -> Option<String> {
 /// Collapse runs of whitespace into single spaces.
 /// Preserves a leading/trailing space if the original had one (important for inline context).
 fn collapse_whitespace(s: &str) -> String {
+    if s.is_ascii() {
+        return collapse_ascii_whitespace(s.as_bytes());
+    }
     // Whitespace-only text nodes are common between tags: no allocation.
     if s.trim().is_empty() {
         return String::new();
     }
-    let has_leading_space = s.starts_with(char::is_whitespace);
-    let has_trailing_space = s.ends_with(char::is_whitespace);
-
     let mut result = String::with_capacity(s.len());
-    let mut prev_space = true; // suppress leading space initially
-    for ch in s.chars() {
-        if ch.is_whitespace() {
-            if !prev_space {
-                result.push(' ');
-            }
-            prev_space = true;
-        } else {
-            prev_space = false;
-            result.push(ch);
-        }
-    }
-    if result.ends_with(' ') {
-        result.pop();
-    }
-
-    if has_leading_space && !result.is_empty() {
-        result.insert(0, ' ');
-    }
-    if has_trailing_space && !result.is_empty() {
+    if s.starts_with(char::is_whitespace) {
         result.push(' ');
     }
-
+    // Words joined by one space (`split_whitespace` uses the same
+    // `char::is_whitespace`).
+    for (i, word) in s.split_whitespace().enumerate() {
+        if i > 0 {
+            result.push(' ');
+        }
+        result.push_str(word);
+    }
+    if s.ends_with(char::is_whitespace) {
+        result.push(' ');
+    }
     result
+}
+
+/// [`collapse_whitespace`] for ASCII input, in one pass: ASCII
+/// `char::is_whitespace` is TAB, LF, VT, FF, CR and space.
+fn collapse_ascii_whitespace(b: &[u8]) -> String {
+    let ws = |c: u8| matches!(c, b'\t' | b'\n' | 0x0B | 0x0C | b'\r' | b' ');
+    let mut i = 0;
+    while i < b.len() && ws(b[i]) {
+        i += 1;
+    }
+    if i == b.len() {
+        return String::new();
+    }
+    let mut out = Vec::with_capacity(b.len() - i + 2);
+    if i > 0 {
+        out.push(b' ');
+    }
+    loop {
+        let start = i;
+        while i < b.len() && !ws(b[i]) {
+            i += 1;
+        }
+        out.extend_from_slice(&b[start..i]);
+        if i == b.len() {
+            break;
+        }
+        while i < b.len() && ws(b[i]) {
+            i += 1;
+        }
+        // One space between words, and one for trailing whitespace.
+        out.push(b' ');
+        if i == b.len() {
+            break;
+        }
+    }
+    // Only ASCII bytes of a `str` were copied.
+    String::from_utf8(out).unwrap_or_default()
 }
 
 /// Normalize a block-context node list.
@@ -1543,18 +1630,6 @@ fn collapse_whitespace(s: &str) -> String {
 /// leaks a leading space into the next line, so: when the list holds any block,
 /// drop whitespace-only inline runs and wrap the remaining inline runs in a
 /// `Paragraph` (edge whitespace trimmed). Pure-inline lists are returned as is.
-/// [`normalize_blocks`], also when every node is inline: the run becomes its own
-/// paragraph instead of joining the caller's run.
-fn normalize_blocks_always(nodes: Vec<Node>) -> Vec<Node> {
-    if nodes.iter().all(Node::is_inline) {
-        let mut run = nodes;
-        let mut out = Vec::with_capacity(1);
-        flush_inline_run(&mut run, &mut out);
-        return out;
-    }
-    normalize_blocks(nodes)
-}
-
 fn normalize_blocks(nodes: Vec<Node>) -> Vec<Node> {
     if nodes.iter().all(Node::is_inline) {
         return nodes;
@@ -1573,6 +1648,31 @@ fn normalize_blocks(nodes: Vec<Node>) -> Vec<Node> {
     out
 }
 
+/// [`normalize_blocks`] on `out[start..]`, in place, also when every node is
+/// inline: the run becomes its own paragraph instead of joining the caller's
+/// run.
+fn normalize_tail_always(out: &mut Vec<Node>, start: usize) {
+    if start == out.len() {
+        return;
+    }
+    let tail = out.split_off(start);
+    if tail.iter().all(Node::is_inline) {
+        let mut run = tail;
+        flush_inline_run(&mut run, out);
+        return;
+    }
+    let mut run: Vec<Node> = Vec::new();
+    for node in tail {
+        if node.is_inline() {
+            run.push(node);
+        } else {
+            flush_inline_run(&mut run, out);
+            out.push(node);
+        }
+    }
+    flush_inline_run(&mut run, out);
+}
+
 fn flush_inline_run(run: &mut Vec<Node>, out: &mut Vec<Node>) {
     let mut children = std::mem::take(run);
     trim_edge_text(&mut children);
@@ -1586,21 +1686,25 @@ fn flush_inline_run(run: &mut Vec<Node>, out: &mut Vec<Node>) {
 
 /// Trim whitespace at the outer edges of an inline run, dropping emptied text nodes.
 fn trim_edge_text(children: &mut Vec<Node>) {
-    while let Some(Node::Text(t)) = children.first_mut() {
-        let trimmed = t.trim_start();
-        if trimmed.is_empty() {
-            children.remove(0);
+    // Trim in place: no copy when the edge text has no whitespace to drop.
+    let mut empty = 0;
+    for child in children.iter_mut() {
+        let Node::Text(t) = child else { break };
+        let cut = t.len() - t.trim_start().len();
+        if cut == t.len() {
+            empty += 1;
         } else {
-            *t = trimmed.to_string();
+            t.drain(..cut);
             break;
         }
     }
+    children.drain(..empty);
     while let Some(Node::Text(t)) = children.last_mut() {
-        let trimmed = t.trim_end();
-        if trimmed.is_empty() {
+        let keep = t.trim_end().len();
+        if keep == 0 {
             children.pop();
         } else {
-            *t = trimmed.to_string();
+            t.truncate(keep);
             break;
         }
     }
@@ -1632,8 +1736,8 @@ fn is_transparent_container(tag: &str) -> bool {
 
 /// Space between flattened blocks in inline content, so `<div>a</div><div>b</div>`
 /// inside a link reads "a b", not "ab". Never doubled, never leading.
-fn push_separator(nodes: &mut Vec<Node>) {
-    let ends_with_space = match nodes.last() {
+fn push_separator(nodes: &mut Vec<Node>, base: usize) {
+    let ends_with_space = match nodes[base..].last() {
         None => true,
         Some(Node::Text(t)) => t.ends_with(char::is_whitespace),
         Some(_) => false,
@@ -1697,6 +1801,64 @@ fn text_outside_noscript(root: NodeRef<'_>) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn collapse_whitespace_ascii_and_unicode_agree() {
+        // The reference: words split on `char::is_whitespace`, one space
+        // between them, one space kept at each edge that had any.
+        fn reference(s: &str) -> String {
+            if s.trim().is_empty() {
+                return String::new();
+            }
+            let words = s.split_whitespace().collect::<Vec<_>>().join(" ");
+            let lead = if s.starts_with(char::is_whitespace) {
+                " "
+            } else {
+                ""
+            };
+            let trail = if s.ends_with(char::is_whitespace) {
+                " "
+            } else {
+                ""
+            };
+            format!("{lead}{words}{trail}")
+        }
+        for s in [
+            "",
+            "   ",
+            "a",
+            " a ",
+            "a  b\t\nc",
+            "\x0Ba\x0Bb\x0B",
+            "\x0C a \r\n b",
+            "a\u{a0}b",
+            "\u{2003}x\u{3000}",
+            "x\x1Fy",
+            "é  ü ",
+        ] {
+            assert_eq!(collapse_whitespace(s), reference(s), "{s:?}");
+        }
+    }
+
+    #[test]
+    fn trim_edge_text_drops_blank_edges_in_place() {
+        let text = |s: &str| Node::Text(s.to_string());
+        let mut v = vec![
+            text("  "),
+            text(" \n"),
+            text("  a "),
+            text(" b  "),
+            text(" "),
+        ];
+        trim_edge_text(&mut v);
+        assert_eq!(v, vec![text("a "), text(" b")]);
+        let mut v = vec![text(" \t")];
+        trim_edge_text(&mut v);
+        assert!(v.is_empty());
+        let mut v = vec![text("x"), Node::LineBreak, text("y")];
+        trim_edge_text(&mut v);
+        assert_eq!(v, vec![text("x"), Node::LineBreak, text("y")]);
+    }
 
     #[test]
     fn node_estimate_tracks_tags_and_text_but_is_clamped() {

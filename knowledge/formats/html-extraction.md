@@ -87,9 +87,70 @@ unwrapped, the attribute dropped).
 
 With the formatting list: 1,291 of 1,361 dev pages stream; with `caption`
 ("in caption" mode, a formatting marker): 1,312 (96%), 2.7x faster than
-`tree` in total, same Markdown on every page. Remaining fallbacks: `object`
-(8), unusual comments, script double-escape, `script`/`style` after
-`</head>`, a char reference right after `<textarea>`.
+`tree` in total, same Markdown on every page. Script data follows the
+spec's escaped and double-escaped states (`nesting::script_end`, shared with
+`cap_nesting`), so `<script><!--document.write("<script>…</script>")-->`
+streams too: 1,314 pages, and all 70 of the PR slice. Remaining fallbacks:
+`object` (8), unusual comments, `script`/`style` after `</head>`, a char
+reference right after `<textarea>`.
+
+Cost notes (2027-01-01; callgrind per pass over the 70 WCXB PR-slice pages,
+shipping release profile: 1,257M instructions before PR 170, 593M after it;
+fcb, the external comparison target, takes about 430M. Wall, `just bench
+html_renderer --fcb`: 1.47 → 0.59 ms per page geomean, fcb 0.36 ms):
+
+- Tree layout (`dom.rs`): nodes are slots with `u32` links, a local-name atom
+  and a namespace index (HTML, SVG, MathML, then any other). Attributes live
+  in one array per page, each element's as one run; a reopened formatting
+  element shares its original's run (runs are never edited in place: adding
+  attributes to `<html>`/`<body>` copies the run to the end first). Text and
+  attribute values are spans of one text store that starts with a copy of
+  the page; decoded values and html5ever's text are appended (headroom of a
+  quarter page keeps the first append from copying the page). Adjacent text
+  spans merge without copying; otherwise the earlier span moves to the
+  store's tail once.
+- Tag and attribute names up to 16 bytes go through a 512-slot direct-mapped
+  cache keyed by the name loaded as one `u128` and lower-cased eight bytes at
+  a time (names hold no NUL, so zero padding keeps lengths apart); names up to
+  64 bytes use a second 256-slot table keyed by their lower-cased text. The
+  cache also holds the builder's tag class, so a hit is an integer compare.
+- `decode` jumps between `&`/CR/NUL with `memchr3`; `amp`, `quot`, `lt`,
+  `gt`, `nbsp`, `apos` with `;` skip the named-entity table, and legacy
+  names without `;` are looked up only up to the longest one (6 bytes).
+- The builder's stack entries carry scope bits, so `in_scope` is one AND per
+  entry; element names compare as atoms. The formatting list keeps element
+  ids and names only (attributes are read from the tree when needed).
+- `Html::select` with a selector whose subjects all name `base`, `meta`,
+  `link`, `script` or `title` walks a per-page list of those elements (built
+  once, document order); metadata and the document base use only such
+  selectors. `Selector::matches` rejects on the subject's tag atom first,
+  inlined; foreign names keep the case-insensitive path.
+- Conversion: hot attribute lookups (`class`, `role`) compare atoms; class
+  probes look for the token with `memchr` before splitting; whitespace
+  collapse is one pass for ASCII. Render: edge text is trimmed in place and
+  `safe_destination` returns printable ASCII URLs with nothing to escape
+  unchanged (a `&` that starts no entity included); the scheme check reads
+  plain ASCII schemes in place. Block wrappers and inline wrappers convert
+  into the parent's node list and normalize that tail in place. Exclude
+  selectors read the element name once; a bare type selector is decided by
+  the atom. Nested list, quote and footnote bodies render into pooled
+  buffers. On `http(s)` pages a plain path reference (no dot segments, only
+  characters no resolution step changes) resolves by concatenation;
+  `fast_join_matches_join*` tests hold it to the general join.
+- Inlining matters: the DOM views (`NodeRef::value`, `ElementRef::value`,
+  `Tree::str`) are `#[inline(always)]` in optimized builds (in debug builds
+  forced inlining grew the recursive converters' frames to ~6.5 KB and a
+  nesting-capped test overflowed its 2 MB stack); measure with the workspace release
+  profile (thin LTO, one codegen unit), a default-profile build inlines
+  differently and misleads.
+- Tried and dropped (no gain): a scalar look-ahead before `memchr3` in
+  `decode`, a byte loop for short quoted attribute values, searching the page
+  for `katex` once to skip class probes (the search cost more than it saved),
+  parsing JSON-LD lazily (metadata always needs it), a name cache kept across
+  pages (2M). A one-pass Markdown writer without the IR cannot keep output
+  identical: the renderer chooses blank lines and list tightness by looking
+  at the next converted node, and renders a nested list to inspect its first
+  line.
 
 ## Parsed Pages (`parse_html_page`)
 

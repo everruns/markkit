@@ -33,10 +33,13 @@
 //! - No allocation per text run when it needs no decoding; text merges into
 //!   the previous text node like the html5ever sink does.
 
-use html5ever::tendril::StrTendril;
 use html5ever::{LocalName, QualName, local_name, ns};
 
-use super::dom::{Element, Html, Node, NodeId, Tree};
+use super::nesting::script_end;
+
+#[cfg(test)]
+use super::dom::Node;
+use super::dom::{Attr, Html, Kind as NodeKind, NodeId, Span, Tree};
 use super::nesting::{RAW_TEXT, UNCOUNTED, VOID, one_of};
 
 /// Why the streaming builder declined an input (`auto` then uses html5ever).
@@ -79,10 +82,11 @@ const MAX_FORMATTING: usize = 64;
 #[derive(Debug, Clone)]
 enum Fmt {
     Marker,
+    /// The element and its name; its attributes are the tree's (copies
+    /// made by reconstruction share the same attribute run).
     El {
         id: NodeId,
         name: LocalName,
-        attrs: Vec<(QualName, StrTendril)>,
     },
 }
 
@@ -178,6 +182,20 @@ struct Open {
     id: NodeId,
     name: LocalName,
     flags: u8,
+    /// [`Scope::bits`] of `name`, computed once on push.
+    bounds: u8,
+}
+
+impl Open {
+    fn new(id: NodeId, name: LocalName, flags: u8) -> Self {
+        let bounds = Scope::bits(&name);
+        Open {
+            id,
+            name,
+            flags,
+            bounds,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -189,16 +207,39 @@ enum Scope {
 }
 
 impl Scope {
+    /// One bit per scope that `name` bounds.
+    fn bits(name: &LocalName) -> u8 {
+        [Scope::Default, Scope::Button, Scope::ListItem, Scope::Table]
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.bounds(name))
+            .fold(0, |b, (i, _)| b | (1 << i))
+    }
+
+    fn bit(self) -> u8 {
+        1 << (self as u8)
+    }
+
     /// Scope boundaries (html5ever 0.40 `html_default_scope` and friends;
     /// applet, marquee, object and foreign elements never are on the stack
     /// here).
     fn bounds(self, name: &LocalName) -> bool {
+        // Atom compares: this runs for every open element on every scope check.
         match self {
-            Scope::Table => matches!(&**name, "html" | "table" | "template"),
+            Scope::Table => matches!(
+                *name,
+                local_name!("html") | local_name!("table") | local_name!("template")
+            ),
             _ => {
                 matches!(
-                    &**name,
-                    "html" | "table" | "td" | "th" | "caption" | "select" | "template"
+                    *name,
+                    local_name!("html")
+                        | local_name!("table")
+                        | local_name!("td")
+                        | local_name!("th")
+                        | local_name!("caption")
+                        | local_name!("select")
+                        | local_name!("template")
                 ) || match self {
                     Scope::Button => *name == local_name!("button"),
                     Scope::ListItem => *name == local_name!("ol") || *name == local_name!("ul"),
@@ -267,14 +308,137 @@ struct Builder<'a> {
     afl: Vec<Fmt>,
     /// Scratch for decoded text.
     buf: String,
+    /// Recently seen tag and attribute names.
+    names: NameCache,
+    /// Emptied attribute buffer reused by the next tag with attributes.
+    spare: Vec<Attr>,
+}
+
+/// Direct-mapped cache of name atoms by a cheap byte hash. `LocalName::from`
+/// hashes with SipHash for the static set and takes a global lock for
+/// names outside it; a page repeats a few dozen names thousands of times.
+/// Direct-mapped cache of tag and attribute names to atoms. Names up to 16
+/// bytes are packed, lower-cased, into one `u128` key while scanning, so a
+/// hit is one integer compare (no `lower` copy, no `memcmp`, no atom-table
+/// hash). Longer names (`data-*` attributes) go to a second table keyed by
+/// their lower-cased text.
+/// Packed name key, atom and tag class.
+type NameSlot = Option<(u128, LocalName, (Kind, u8))>;
+/// Lower-cased long name, atom and tag class.
+type LongSlot = Option<(Box<str>, LocalName, (Kind, u8))>;
+
+struct NameCache(Vec<NameSlot>, Vec<LongSlot>);
+
+impl NameCache {
+    const SLOTS: usize = 512;
+    const LONG_SLOTS: usize = 256;
+    /// Longest name the long table keeps.
+    const LONG_MAX: usize = 64;
+
+    fn new() -> Self {
+        NameCache(vec![None; Self::SLOTS], vec![None; Self::LONG_SLOTS])
+    }
+
+    /// [`NameCache::get_classified`] for names over 16 bytes.
+    fn get_long(&mut self, raw: &str) -> (LocalName, (Kind, u8)) {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for &c in raw.as_bytes() {
+            h = (h ^ u64::from(c.to_ascii_lowercase())).wrapping_mul(0x0100_0000_01b3);
+        }
+        let slot = &mut self.1[(h >> 56) as usize % Self::LONG_SLOTS];
+        if let Some((k, a, class)) = slot
+            && k.eq_ignore_ascii_case(raw)
+        {
+            return (a.clone(), *class);
+        }
+        let key = lower(raw);
+        let a = LocalName::from(&*key);
+        let class = classify(&a);
+        *slot = Some((key.into_owned().into_boxed_str(), a.clone(), class));
+        (a, class)
+    }
+
+    /// Atom for `raw` (ASCII upper case folded, as the tokenizer does).
+    #[cfg(test)]
+    fn get(&mut self, raw: &str) -> LocalName {
+        self.get_classified(raw, 0, raw.len()).0
+    }
+
+    /// Atom and [`classify`] result for the name `src[start..end]`, cached
+    /// together. The name holds no NUL (the tokenizer refuses it), so the
+    /// zero-padded bytes alone tell names of different lengths apart.
+    fn get_classified(&mut self, src: &str, start: usize, end: usize) -> (LocalName, (Kind, u8)) {
+        let raw = &src[start..end];
+        let n = raw.len();
+        let fresh = || {
+            let a = LocalName::from(&*lower(raw));
+            let class = classify(&a);
+            (a, class)
+        };
+        if n > 16 && n <= Self::LONG_MAX {
+            return self.get_long(raw);
+        }
+        if n == 0 || n > 16 {
+            return fresh();
+        }
+        let key = name_key(src.as_bytes(), start, n);
+        let h = ((key as u64) ^ ((key >> 64) as u64)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        let slot = &mut self.0[(h >> 55) as usize % Self::SLOTS];
+        if let Some((k, a, class)) = slot
+            && *k == key
+        {
+            return (a.clone(), *class);
+        }
+        let (a, class) = fresh();
+        *slot = Some((key, a.clone(), class));
+        (a, class)
+    }
+}
+
+/// The `n` (1..=16) bytes at `src[start..]`, ASCII lower-cased and
+/// zero-padded into one integer: one 16-byte load when the input allows.
+fn name_key(src: &[u8], start: usize, n: usize) -> u128 {
+    let word = match src.get(start..start + 16) {
+        Some(w) => u128::from_le_bytes(w.try_into().unwrap_or([0; 16])),
+        None => {
+            let mut buf = [0u8; 16];
+            buf[..n].copy_from_slice(&src[start..start + n]);
+            u128::from_le_bytes(buf)
+        }
+    };
+    let word = if n == 16 {
+        word
+    } else {
+        word & ((1u128 << (8 * n)) - 1)
+    };
+    u128::from(lower8(word as u64)) | (u128::from(lower8((word >> 64) as u64)) << 64)
+}
+
+/// ASCII lower case of eight bytes at once (other bytes unchanged).
+fn lower8(x: u64) -> u64 {
+    const HI: u64 = 0x8080_8080_8080_8080;
+    let a = x | HI;
+    // Per byte, the high bit survives `- 0x41` when the low seven bits are
+    // at least `A`, and `- 0x5B` when they are past `Z`.
+    let upper = (a - 0x4141_4141_4141_4141) & !(a - 0x5B5B_5B5B_5B5B_5B5B) & !x & HI;
+    x | (upper >> 2)
 }
 
 /// Build the tree html5ever would build for `cap_nesting(html, cap)`, or say
 /// why this input is outside the supported subset.
 pub(crate) fn build(html: &str, cap: usize, capacity: usize) -> R<Html> {
+    // Tendril offsets are u32; a larger input just copies each value.
     let mut b = Builder {
         src: html,
-        tree: Tree::with_capacity(capacity),
+        // The tree owns a copy of the source: text and attribute values
+        // that need no decoding are spans of it. Decoded values follow it in
+        // the same string; the headroom keeps their first push from copying
+        // the whole page.
+        tree: Tree::with_source(capacity, {
+            let mut text = String::with_capacity(html.len() + html.len() / 4 + 64);
+            text.push_str(html);
+            text
+        }),
         mode: Mode::Initial,
         stack: Vec::with_capacity(32),
         form: None,
@@ -287,6 +451,8 @@ pub(crate) fn build(html: &str, cap: usize, capacity: usize) -> R<Html> {
         raw: None,
         afl: Vec::new(),
         buf: String::new(),
+        names: NameCache::new(),
+        spare: Vec::new(),
     };
     b.run()?;
     Ok(Html::from_tree(b.tree))
@@ -294,6 +460,39 @@ pub(crate) fn build(html: &str, cap: usize, capacity: usize) -> R<Html> {
 
 fn is_ws(c: u8) -> bool {
     matches!(c, b'\t' | b'\n' | b'\x0C' | b'\r' | b' ')
+}
+
+// Byte classes for the tag scanner: one table load per byte instead of a
+// chain of compares.
+const C_WS: u8 = 1;
+const C_SLASH: u8 = 2;
+const C_GT: u8 = 4;
+const C_EQ: u8 = 8;
+const C_NUL: u8 = 16;
+static CLASS: [u8; 256] = {
+    let mut t = [0u8; 256];
+    t[b'\t' as usize] = C_WS;
+    t[b'\n' as usize] = C_WS;
+    t[0x0C] = C_WS;
+    t[b'\r' as usize] = C_WS;
+    t[b' ' as usize] = C_WS;
+    t[b'/' as usize] = C_SLASH;
+    t[b'>' as usize] = C_GT;
+    t[b'=' as usize] = C_EQ;
+    t[0] = C_NUL;
+    t
+};
+
+/// First index from `j` whose byte has a class in `stop`, or `b.len()`.
+#[inline]
+fn scan_until(b: &[u8], mut j: usize, stop: u8) -> usize {
+    while let Some(&c) = b.get(j) {
+        if CLASS[c as usize] & stop != 0 {
+            break;
+        }
+        j += 1;
+    }
+    j
 }
 
 fn find_byte(b: &[u8], from: usize, c: u8) -> Option<usize> {
@@ -314,6 +513,17 @@ pub(crate) fn node_estimate(html: &str, max: usize) -> usize {
 }
 
 impl Builder<'_> {
+    /// `s` as a span: of the source when `s` lies in it, else a copy in
+    /// the value store (decoded text from the scratch buffer).
+    fn share(&mut self, s: &str) -> Span {
+        let base = self.src.as_ptr() as usize;
+        let at = s.as_ptr() as usize;
+        if at >= base && at + s.len() <= base + self.src.len() {
+            return Tree::source_span(at - base, s);
+        }
+        self.tree.push_str(s)
+    }
+
     fn run(&mut self) -> R {
         let src = self.src;
         let b = src.as_bytes();
@@ -421,7 +631,7 @@ impl Builder<'_> {
                     // need html5ever's public-id tables.
                     let plain = text[7..].trim_ascii().eq_ignore_ascii_case(b"html");
                     self.quirks = if plain { Some(false) } else { None };
-                    let id = self.tree.orphan(Node::Doctype);
+                    let id = self.tree.orphan(NodeKind::Doctype);
                     self.tree.append(Tree::DOCUMENT, id);
                     self.mode = Mode::BeforeHtml;
                 }
@@ -444,7 +654,7 @@ impl Builder<'_> {
         // The first `</name` ends it (as for `cap_nesting`), and only if the
         // tokenizer agrees: followed by whitespace, `/` or `>`.
         let mut at = from;
-        let close = loop {
+        let mut close = loop {
             let p = memchr::memmem::find(&b[at..], b"</")
                 .map(|p| at + p)
                 .ok_or_else(|| Unsupported(format!("unterminated <{}>", &*name)))?;
@@ -453,6 +663,12 @@ impl Builder<'_> {
             }
             at = p + 2;
         };
+        // A script holding `<!--` before that may run past it (the
+        // tokenizer's escaped states); `cap_nesting` follows the same rule.
+        if kind == Raw::Script && memchr::memmem::find(&b[from..close], b"<!--").is_some() {
+            close =
+                script_end(b, from).ok_or_else(|| Unsupported("unterminated <script>".into()))?;
+        }
         if !matches!(
             b[close + 2 + n],
             b'\t' | b'\n' | b'\x0C' | b'\r' | b' ' | b'/' | b'>'
@@ -460,9 +676,6 @@ impl Builder<'_> {
             return unsupported(format!("unusual </{}", &*name));
         }
         let mut content = &src[from..close];
-        if kind == Raw::Script && script_double_escape(content.as_bytes()) {
-            return unsupported("`<!--` then `<script` inside <script>");
-        }
         if std::mem::take(&mut self.ignore_lf) {
             // `<textarea>`: drop one leading LF.
             if content.starts_with('&') {
@@ -480,12 +693,19 @@ impl Builder<'_> {
                 decode(content, false, &mut buf)
             } else if memchr::memchr(b'\0', content.as_bytes()).is_some() {
                 unsupported("NUL character")
+            } else if memchr::memchr(b'\r', content.as_bytes()).is_none() {
+                // Nothing to normalize: share the source.
+                let t = self.share(content);
+                self.tree.append_text(id, t);
+                self.buf = buf;
+                return Ok(self.tag(close + 2)?.end);
             } else {
                 normalize_newlines(content, &mut buf);
                 Ok(())
             };
             if r.is_ok() {
-                self.tree.append_text(id, &buf);
+                let t = self.share(&buf);
+                self.tree.append_text(id, t);
             }
             self.buf = buf;
             r?;
@@ -502,19 +722,16 @@ impl Builder<'_> {
     fn tag(&mut self, start: usize) -> R<Tag> {
         let src = self.src;
         let b = src.as_bytes();
-        let mut j = start;
-        while j < b.len() && !is_ws(b[j]) && b[j] != b'/' && b[j] != b'>' {
-            // `"`, `'`, `<`, `=` are part of the name (as the tokenizer).
-            if b[j] == b'\0' {
-                return unsupported("NUL in a tag name");
-            }
-            j += 1;
+        // `"`, `'`, `<`, `=` are part of the name (as the tokenizer).
+        let mut j = scan_until(b, start, C_WS | C_SLASH | C_GT | C_NUL);
+        if b.get(j) == Some(&0) {
+            return unsupported("NUL in a tag name");
         }
-        let name = lower(&src[start..j]);
-        let mut attrs: Vec<(QualName, StrTendril)> = Vec::new();
+        let (name, class) = self.names.get_classified(src, start, j);
+        let mut attrs: Vec<Attr> = std::mem::take(&mut self.spare);
         let mut self_closing = false;
         loop {
-            while j < b.len() && is_ws(b[j]) {
+            while b.get(j).is_some_and(|&c| CLASS[c as usize] == C_WS) {
                 j += 1;
             }
             match b.get(j) {
@@ -540,18 +757,16 @@ impl Builder<'_> {
             if b[j] == b'=' {
                 j += 1;
             }
-            while j < b.len() && !is_ws(b[j]) && !matches!(b[j], b'/' | b'>' | b'=') {
-                // `"`, `'`, `<` are part of the name (as the tokenizer).
-                if b[j] == b'\0' {
-                    return unsupported("NUL in an attribute name");
-                }
-                j += 1;
+            // `"`, `'`, `<` are part of the name (as the tokenizer).
+            j = scan_until(b, j, C_WS | C_SLASH | C_GT | C_EQ | C_NUL);
+            if b.get(j) == Some(&0) {
+                return unsupported("NUL in an attribute name");
             }
             let aname = &src[n0..j];
             while j < b.len() && is_ws(b[j]) {
                 j += 1;
             }
-            let mut value = StrTendril::new();
+            let mut value = Span::default();
             if b.get(j) == Some(&b'=') {
                 j += 1;
                 while j < b.len() && is_ws(b[j]) {
@@ -573,31 +788,46 @@ impl Builder<'_> {
                     Some(b'>') => "",
                     Some(_) => {
                         let v0 = j;
-                        while j < b.len() && !is_ws(b[j]) && b[j] != b'>' {
-                            // `"`, `'`, `<`, `=`, `` ` `` are parse errors
-                            // the tokenizer keeps in the value.
-                            if b[j] == b'\0' {
-                                return unsupported("NUL in an unquoted value");
-                            }
-                            j += 1;
+                        // `"`, `'`, `<`, `=`, `` ` `` are parse errors the
+                        // tokenizer keeps in the value.
+                        j = scan_until(b, j, C_WS | C_GT | C_NUL);
+                        if b.get(j) == Some(&0) {
+                            return unsupported("NUL in an unquoted value");
                         }
                         &src[v0..j]
                     }
                 };
-                value = decode_into_tendril(raw, true, &mut self.buf)?;
+                value = if needs_decode(raw) {
+                    let mut buf = std::mem::take(&mut self.buf);
+                    buf.clear();
+                    let r = decode(raw, true, &mut buf);
+                    let t = self.tree.push_str(&buf);
+                    self.buf = buf;
+                    r?;
+                    t
+                } else if raw.is_empty() {
+                    Span::default()
+                } else {
+                    Tree::source_span(raw.as_ptr() as usize - src.as_ptr() as usize, raw)
+                };
             }
-            let aname = lower(aname);
-            // Duplicate attributes: the first one wins.
-            if !attrs.iter().any(|(n, _)| &*n.local == aname.as_ref()) {
-                attrs.push((
-                    QualName::new(None, ns!(), LocalName::from(aname.as_ref())),
+            let aname = self.names.get_classified(src, n0, n0 + aname.len()).0;
+            // Duplicate attributes: the first one wins (atoms compare by id).
+            if !attrs.iter().any(|a| a.local == aname) {
+                attrs.push(Attr {
+                    local: aname,
+                    ns: 0,
                     value,
-                ));
+                });
             }
         }
         let before_gt = b[..j - 1].iter().rposition(|&c| !is_ws(c));
+        if attrs.is_empty() {
+            self.spare = std::mem::take(&mut attrs);
+        }
         Ok(Tag {
-            name: LocalName::from(name.as_ref()),
+            name,
+            class,
             attrs,
             self_closing,
             cap_self_closing: before_gt.is_some_and(|p| b[p] == b'/'),
@@ -636,7 +866,8 @@ impl Builder<'_> {
                     let ws = &s[..s.len() - rest.len()];
                     if !ws.is_empty() {
                         let parent = self.target();
-                        self.tree.append_text(parent, ws);
+                        let t = self.share(ws);
+                        self.tree.append_text(parent, t);
                     }
                     s = rest;
                 }
@@ -648,7 +879,8 @@ impl Builder<'_> {
                         return unsupported("text directly inside a table");
                     }
                     let parent = self.target();
-                    self.tree.append_text(parent, s);
+                    let t = self.share(s);
+                    self.tree.append_text(parent, t);
                     return Ok(());
                 }
                 Mode::AfterBody | Mode::AfterAfterBody => {
@@ -677,7 +909,8 @@ impl Builder<'_> {
         if !s.is_empty() {
             self.reconstruct_for_text()?;
             let parent = self.target();
-            self.tree.append_text(parent, s);
+            let t = self.share(s);
+            self.tree.append_text(parent, t);
         }
         Ok(())
     }
@@ -705,7 +938,7 @@ impl Builder<'_> {
     fn open_template(&mut self, tag: Tag, flags: u8) {
         self.afl.push(Fmt::Marker);
         let id = self.insert(tag, flags, true);
-        let contents = self.tree.orphan(Node::Fragment);
+        let contents = self.tree.orphan(NodeKind::Fragment);
         self.tree.append(id, contents);
         self.templates.push((Mode::InTemplate, contents));
         self.mode = Mode::InTemplate;
@@ -762,24 +995,20 @@ impl Builder<'_> {
         }
     }
 
-    fn open_html(&mut self, attrs: Vec<(QualName, StrTendril)>) {
+    fn open_html(&mut self, attrs: Vec<Attr>) {
         let id = self.element(local_name!("html"), attrs);
         self.tree.append(Tree::DOCUMENT, id);
-        self.stack.push(Open {
-            id,
-            name: local_name!("html"),
-            flags: SPECIAL,
-        });
+        self.stack.push(Open::new(id, local_name!("html"), SPECIAL));
         self.mode = Mode::BeforeHead;
     }
 
-    fn open_head(&mut self, attrs: Vec<(QualName, StrTendril)>) {
+    fn open_head(&mut self, attrs: Vec<Attr>) {
         let tag = Tag::new(local_name!("head"), attrs);
         self.insert(tag, SPECIAL, true);
         self.mode = Mode::InHead;
     }
 
-    fn open_body(&mut self, attrs: Vec<(QualName, StrTendril)>) {
+    fn open_body(&mut self, attrs: Vec<Attr>) {
         let tag = Tag::new(local_name!("body"), attrs);
         self.insert(tag, SPECIAL, true);
         self.mode = Mode::InBody;
@@ -791,24 +1020,27 @@ impl Builder<'_> {
             Mode::AfterBody => self.stack[0].id,
             _ => self.target(),
         };
-        let id = self.tree.orphan(Node::Comment);
+        let id = self.tree.orphan(NodeKind::Comment);
         self.tree.append(parent, id);
     }
 
-    fn element(&mut self, name: LocalName, attrs: Vec<(QualName, StrTendril)>) -> NodeId {
-        self.tree.orphan(Node::Element(Element {
-            name: QualName::new(None, ns!(html), name),
-            attrs,
-        }))
+    fn element(&mut self, name: LocalName, mut attrs: Vec<Attr>) -> NodeId {
+        self.tree.orphan_element_from(name, Tree::HTML, &mut attrs)
     }
 
-    fn insert(&mut self, tag: Tag, flags: u8, push: bool) -> NodeId {
+    fn insert(&mut self, mut tag: Tag, flags: u8, push: bool) -> NodeId {
         let parent = self.target();
         let name = tag.name.clone();
-        let id = self.element(tag.name, tag.attrs);
+        let id = self
+            .tree
+            .orphan_element_from(tag.name, Tree::HTML, &mut tag.attrs);
+        // Keep the (now empty) attribute buffer for the next tag.
+        if tag.attrs.capacity() != 0 {
+            self.spare = tag.attrs;
+        }
         self.tree.append(parent, id);
         if push {
-            self.stack.push(Open { id, name, flags });
+            self.stack.push(Open::new(id, name, flags));
         }
         id
     }
@@ -825,7 +1057,7 @@ impl Builder<'_> {
             if want(o) {
                 return true;
             }
-            if scope.bounds(&o.name) {
+            if o.bounds & scope.bit() != 0 {
                 return false;
             }
         }
@@ -874,7 +1106,7 @@ impl Builder<'_> {
     fn shadow_start(&mut self, tag: &Tag, flags: u8) -> R {
         let name = &tag.name;
         let raw = name.as_bytes();
-        let is_foreign_name = matches!(&**name, "svg" | "math");
+        let is_foreign_name = matches!(*name, local_name!("svg") | local_name!("math"));
         let uncounted = if self.shadow_foreign > 0 {
             // Raw-text names count inside svg/math; `/>` makes anything void.
             one_of(raw, VOID) || one_of(raw, UNCOUNTED) || tag.cap_self_closing
@@ -927,7 +1159,7 @@ impl Builder<'_> {
     /// Insert an SVG element (`svg` itself or a child of one) with
     /// html5ever's name and attribute adjustments.
     fn insert_svg(&mut self, tag: Tag) {
-        let name = if &*tag.name == "svg" {
+        let name = if tag.name == local_name!("svg") {
             tag.name.clone()
         } else {
             svg_tag_name(&tag.name).map_or_else(|| tag.name.clone(), LocalName::from)
@@ -935,18 +1167,25 @@ impl Builder<'_> {
         let attrs = tag
             .attrs
             .into_iter()
-            .map(|(n, v)| (adjust_svg_attr(n), v))
+            .map(|a| {
+                let q = adjust_svg_attr(QualName::new(None, ns!(), a.local));
+                Attr {
+                    ns: self.tree.attr_ns_index(q.prefix, q.ns),
+                    local: q.local,
+                    value: a.value,
+                }
+            })
             .collect();
         let integration = matches!(&*name, "title" | "desc" | "foreignObject");
         let parent = self.target();
-        let id = self.tree.orphan(Node::Element(Element {
-            name: QualName::new(None, ns!(svg), name.clone()),
-            attrs,
-        }));
+        let mut attrs = attrs;
+        let id = self
+            .tree
+            .orphan_element_from(name.clone(), Tree::SVG, &mut attrs);
         self.tree.append(parent, id);
         if !tag.self_closing {
             let flags = FOREIGN | if integration { INTEGRATION } else { 0 };
-            self.stack.push(Open { id, name, flags });
+            self.stack.push(Open::new(id, name, flags));
         }
     }
 
@@ -1003,11 +1242,11 @@ impl Builder<'_> {
                 | "u"
                 | "ul"
                 | "var"
-        ) || (&*tag.name == "font"
+        ) || (tag.name == local_name!("font")
             && tag
                 .attrs
                 .iter()
-                .any(|(n, _)| matches!(&*n.local, "color" | "face" | "size")));
+                .any(|a| matches!(&*a.local, "color" | "face" | "size")));
         if breakout {
             return unsupported(format!("<{}> inside <svg>", &*tag.name));
         }
@@ -1022,7 +1261,7 @@ impl Builder<'_> {
     /// models only when the SVG elements above carry no HTML meaning by name
     /// (its scope checks compare local names).
     fn svg_end_tag(&mut self, name: &LocalName) -> R<bool> {
-        if matches!(&**name, "p" | "br") {
+        if matches!(*name, local_name!("p") | local_name!("br")) {
             return unsupported(format!("</{}> inside <svg>", &**name));
         }
         for idx in (1..self.stack.len()).rev() {
@@ -1030,7 +1269,8 @@ impl Builder<'_> {
             if o.flags & FOREIGN == 0 {
                 let plain = self.stack[idx + 1..].iter().all(|o| {
                     o.flags & INTEGRATION == 0
-                        && (&*o.name == "svg" || classify(&o.name) == (Kind::Ordinary, 0))
+                        && (o.name == local_name!("svg")
+                            || classify(&o.name) == (Kind::Ordinary, 0))
                         && !matches!(&*o.name, "desc" | "html")
                 });
                 if !plain {
@@ -1060,7 +1300,7 @@ impl Builder<'_> {
         while !self
             .stack
             .last()
-            .is_some_and(|o| &*o.name == "html" || names.contains(&&*o.name))
+            .is_some_and(|o| o.name == local_name!("html") || names.contains(&&*o.name))
         {
             self.pop()?;
         }
@@ -1074,7 +1314,7 @@ impl Builder<'_> {
             return Ok(false);
         }
         self.generate_implied_end_tags(None);
-        self.pop_until(|o| &*o.name == "caption")?;
+        self.pop_until(|o| o.name == local_name!("caption"))?;
         self.clear_formatting_to_marker();
         self.mode = Mode::InTable;
         Ok(true)
@@ -1090,7 +1330,7 @@ impl Builder<'_> {
 
     fn close_table(&mut self) -> R {
         if self.named_in_scope(Scope::Table, &local_name!("table")) {
-            self.pop_until(|o| &*o.name == "table")?;
+            self.pop_until(|o| o.name == local_name!("table"))?;
             self.mode = self.reset_mode();
         }
         Ok(())
@@ -1123,7 +1363,7 @@ impl Builder<'_> {
     fn table_other_start(&mut self, tag: Tag, kind: Kind, flags: u8) -> R {
         match kind {
             Kind::Table => unsupported("<table> directly inside a table"),
-            Kind::RawText if &*tag.name == "style" => {
+            Kind::RawText if tag.name == local_name!("style") => {
                 self.insert_raw(tag, Raw::Text);
                 Ok(())
             }
@@ -1132,11 +1372,10 @@ impl Builder<'_> {
                 Ok(())
             }
             Kind::Void
-                if &*tag.name == "input"
-                    && tag
-                        .attrs
-                        .iter()
-                        .any(|(n, v)| &*n.local == "type" && v.eq_ignore_ascii_case("hidden")) =>
+                if tag.name == local_name!("input")
+                    && tag.attrs.iter().any(|a| {
+                        &*a.local == "type" && self.tree.str(a.value).eq_ignore_ascii_case("hidden")
+                    }) =>
             {
                 self.insert(tag, flags, false);
                 Ok(())
@@ -1159,7 +1398,7 @@ impl Builder<'_> {
         if self.in_svg() {
             return self.svg_start_tag(tag);
         }
-        let (kind, flags) = classify(&tag.name);
+        let (kind, flags) = tag.class;
         if kind == Kind::Unsupported {
             return unsupported(format!("<{}>", &*tag.name));
         }
@@ -1171,7 +1410,7 @@ impl Builder<'_> {
                     self.open_html(tag.attrs);
                     return Ok(());
                 }
-                Mode::BeforeHead if kind == Kind::Ignored && &*tag.name == "head" => {
+                Mode::BeforeHead if kind == Kind::Ignored && tag.name == local_name!("head") => {
                     self.open_head(tag.attrs);
                     return Ok(());
                 }
@@ -1185,7 +1424,7 @@ impl Builder<'_> {
                         self.insert_raw(tag, Raw::Text);
                         return Ok(());
                     }
-                    Kind::Rcdata if &*tag.name == "title" => {
+                    Kind::Rcdata if tag.name == local_name!("title") => {
                         self.insert_raw(tag, Raw::Rcdata);
                         return Ok(());
                     }
@@ -1194,12 +1433,12 @@ impl Builder<'_> {
                         return Ok(());
                     }
                     // Scripting is off: markup inside, head rules.
-                    Kind::Ordinary if &*tag.name == "noscript" => {
+                    Kind::Ordinary if tag.name == local_name!("noscript") => {
                         self.insert(tag, flags, true);
                         self.mode = Mode::InHeadNoscript;
                         return Ok(());
                     }
-                    Kind::Ignored if &*tag.name == "head" => return Ok(()),
+                    Kind::Ignored if tag.name == local_name!("head") => return Ok(()),
                     Kind::Template => {
                         self.open_template(tag, flags);
                         return Ok(());
@@ -1233,7 +1472,7 @@ impl Builder<'_> {
                     {
                         return unsupported(format!("<{}> after </head>", &*tag.name));
                     }
-                    Kind::Ignored if &*tag.name == "head" => return Ok(()),
+                    Kind::Ignored if tag.name == local_name!("head") => return Ok(()),
                     Kind::Html => break,
                     _ => self.advance(),
                 },
@@ -1301,11 +1540,15 @@ impl Builder<'_> {
                 Mode::InColumnGroup => match kind {
                     Kind::Html => break,
                     Kind::Template => return unsupported("<template> in a column group"),
-                    _ if &*tag.name == "col" => {
+                    _ if tag.name == local_name!("col") => {
                         self.insert(tag, flags, false);
                         return Ok(());
                     }
-                    _ if self.stack.last().is_some_and(|o| &*o.name == "colgroup") => {
+                    _ if self
+                        .stack
+                        .last()
+                        .is_some_and(|o| o.name == local_name!("colgroup")) =>
+                    {
                         self.stack.pop();
                         self.mode = Mode::InTable;
                     }
@@ -1488,7 +1731,8 @@ impl Builder<'_> {
             }
             Kind::Void | Kind::HeadVoid => {
                 let select = local_name!("select");
-                if &*tag.name == "input" && self.named_in_scope(Scope::Default, &select) {
+                if tag.name == local_name!("input") && self.named_in_scope(Scope::Default, &select)
+                {
                     self.pop_until(|o| o.name == select)?;
                 }
                 if kind == Kind::Void
@@ -1516,7 +1760,7 @@ impl Builder<'_> {
             Kind::Option => {
                 let select = local_name!("select");
                 if self.named_in_scope(Scope::Default, &select) {
-                    if &*tag.name == "option" {
+                    if tag.name == local_name!("option") {
                         self.generate_implied_end_tags(Some(&local_name!("optgroup")));
                     } else {
                         self.generate_implied_end_tags(None);
@@ -1553,14 +1797,14 @@ impl Builder<'_> {
                 self.mode = Mode::InTable;
             }
             Kind::RawText => {
-                if &*tag.name == "xmp" {
+                if tag.name == local_name!("xmp") {
                     self.close_p_in_button_scope()?;
                     self.reconstruct()?;
                 }
                 self.insert_raw(tag, Raw::Text);
             }
             Kind::Rcdata => {
-                if &*tag.name == "textarea" {
+                if tag.name == local_name!("textarea") {
                     self.ignore_lf = true;
                 }
                 self.insert_raw(tag, Raw::Rcdata);
@@ -1586,12 +1830,12 @@ impl Builder<'_> {
         if self.in_svg() && self.svg_end_tag(name)? {
             return Ok(());
         }
-        if self.in_svg() && matches!(&**name, "body" | "html") {
+        if self.in_svg() && matches!(*name, local_name!("body") | local_name!("html")) {
             // After it html5ever still routes tokens to the open SVG
             // element (foreign content wins over "after body").
             return unsupported(format!("</{}> inside <svg>", &**name));
         }
-        if &**name == "template" {
+        if *name == local_name!("template") {
             // In-head rules, reached from every mode this builder models.
             if !self.template_open() {
                 return unsupported("</template> without an open template");
@@ -1600,26 +1844,29 @@ impl Builder<'_> {
             return Ok(());
         }
         loop {
-            let boundary = matches!(&**name, "head" | "body" | "html" | "br");
+            let boundary = matches!(
+                *name,
+                local_name!("head") | local_name!("body") | local_name!("html") | local_name!("br")
+            );
             match self.mode {
                 Mode::Initial => self.advance(),
                 // After head, `</head>` is ignored like any other end tag.
-                Mode::AfterHead if &**name == "head" => return Ok(()),
+                Mode::AfterHead if *name == local_name!("head") => return Ok(()),
                 Mode::BeforeHtml | Mode::BeforeHead | Mode::AfterHead if boundary => self.advance(),
                 Mode::BeforeHtml | Mode::BeforeHead | Mode::AfterHead => return Ok(()),
-                Mode::InHead if &**name == "head" => {
+                Mode::InHead if *name == local_name!("head") => {
                     self.stack.pop();
                     self.mode = Mode::AfterHead;
                     return Ok(());
                 }
                 Mode::InHead if boundary => self.advance(),
                 Mode::InHead => return Ok(()),
-                Mode::InHeadNoscript if &**name == "noscript" => {
+                Mode::InHeadNoscript if *name == local_name!("noscript") => {
                     self.stack.pop();
                     self.mode = Mode::InHead;
                     return Ok(());
                 }
-                Mode::InHeadNoscript if &**name == "br" => self.advance(),
+                Mode::InHeadNoscript if *name == local_name!("br") => self.advance(),
                 Mode::InHeadNoscript => return Ok(()),
                 Mode::InBody => break,
                 // Other end tags before the template's first start tag.
@@ -1632,10 +1879,14 @@ impl Builder<'_> {
                 },
                 Mode::InColumnGroup => match &**name {
                     "col" => return Ok(()),
-                    _ if self.stack.last().is_some_and(|o| &*o.name == "colgroup") => {
+                    _ if self
+                        .stack
+                        .last()
+                        .is_some_and(|o| o.name == local_name!("colgroup")) =>
+                    {
                         self.stack.pop();
                         self.mode = Mode::InTable;
-                        if &**name == "colgroup" {
+                        if *name == local_name!("colgroup") {
                             return Ok(());
                         }
                     }
@@ -1667,8 +1918,10 @@ impl Builder<'_> {
                 },
                 Mode::InRow => match &**name {
                     "tr" | "table" | "tbody" | "tfoot" | "thead" => {
-                        if matches!(&**name, "tbody" | "tfoot" | "thead")
-                            && !self.named_in_scope(Scope::Table, name)
+                        if matches!(
+                            *name,
+                            local_name!("tbody") | local_name!("tfoot") | local_name!("thead")
+                        ) && !self.named_in_scope(Scope::Table, name)
                         {
                             return Ok(());
                         }
@@ -1678,7 +1931,7 @@ impl Builder<'_> {
                         self.clear_to(&["tr"])?;
                         self.pop()?;
                         self.mode = Mode::InTableBody;
-                        if &**name == "tr" {
+                        if *name == local_name!("tr") {
                             return Ok(());
                         }
                     }
@@ -1720,7 +1973,7 @@ impl Builder<'_> {
                     }
                     _ => break,
                 },
-                Mode::AfterBody if &**name == "html" => {
+                Mode::AfterBody if *name == local_name!("html") => {
                     self.mode = Mode::AfterAfterBody;
                     return Ok(());
                 }
@@ -1799,7 +2052,7 @@ impl Builder<'_> {
                 self.pop_until(|o| o.name == *name)
             }
             "li" | "dd" | "dt" => {
-                let scope = if &**name == "li" {
+                let scope = if *name == local_name!("li") {
                     Scope::ListItem
                 } else {
                     Scope::Default
@@ -1907,11 +2160,14 @@ impl Builder<'_> {
             return unsupported("formatting reconstruction past the nesting cap");
         }
         for k in i..self.afl.len() {
-            let Fmt::El { name, attrs, .. } = &self.afl[k] else {
+            let Fmt::El { id: old, name } = &self.afl[k] else {
                 unreachable!("markers stop the rewind");
             };
-            let tag = Tag::new(name.clone(), attrs.clone());
-            let id = self.insert(tag, FORMATTING, true);
+            let (old, name) = (*old, name.clone());
+            let parent = self.target();
+            let id = self.tree.clone_element(old);
+            self.tree.append(parent, id);
+            self.stack.push(Open::new(id, name, FORMATTING));
             if let Fmt::El { id: slot, .. } = &mut self.afl[k] {
                 *slot = id;
             }
@@ -1922,22 +2178,46 @@ impl Builder<'_> {
     /// Insert a formatting element and push it on the list (Noah's ark:
     /// at most three equal ones after the last marker).
     fn insert_formatting(&mut self, tag: Tag, flags: u8) -> R {
-        let mut sorted: Vec<(&str, &str)> =
-            tag.attrs.iter().map(|(n, v)| (&*n.local, &**v)).collect();
-        sorted.sort_unstable();
+        let tree = &self.tree;
+        // Sorted attributes, built only once a candidate has the same name
+        // and attribute count (most formatting tags have no twin).
+        let mut sorted: Option<Vec<(&str, &str)>> = None;
         let mut first = None;
         let mut matches = 0;
         for (i, e) in self.afl.iter().enumerate().rev() {
-            let Fmt::El { name, attrs, .. } = e else {
+            let Fmt::El { id, name } = e else {
                 break;
             };
-            if *name != tag.name || attrs.len() != sorted.len() {
+            let attrs = tree.attrs_of(*id);
+            if *name != tag.name || attrs.len() != tag.attrs.len() {
                 continue;
             }
-            let mut other: Vec<(&str, &str)> =
-                attrs.iter().map(|(n, v)| (&*n.local, &**v)).collect();
+            // Same attributes in the same order (the usual repeat) need no
+            // sorted copies; names are unique within a tag.
+            if attrs
+                .iter()
+                .zip(&tag.attrs)
+                .all(|(a, b)| a.local == b.local && tree.str(a.value) == tree.str(b.value))
+            {
+                first = Some(i);
+                matches += 1;
+                continue;
+            }
+            let sorted = sorted.get_or_insert_with(|| {
+                let mut v: Vec<(&str, &str)> = tag
+                    .attrs
+                    .iter()
+                    .map(|a| (&*a.local, tree.str(a.value)))
+                    .collect();
+                v.sort_unstable();
+                v
+            });
+            let mut other: Vec<(&str, &str)> = attrs
+                .iter()
+                .map(|a| (&*a.local, tree.str(a.value)))
+                .collect();
             other.sort_unstable();
-            if other == sorted {
+            if other == *sorted {
                 first = Some(i);
                 matches += 1;
             }
@@ -1949,9 +2229,8 @@ impl Builder<'_> {
             return unsupported("too many active formatting elements");
         }
         let name = tag.name.clone();
-        let attrs = tag.attrs.clone();
         let id = self.insert(tag, flags, true);
-        self.afl.push(Fmt::El { id, name, attrs });
+        self.afl.push(Fmt::El { id, name });
         Ok(())
     }
 
@@ -1991,12 +2270,10 @@ impl Builder<'_> {
                 .rev()
                 .find_map(|(i, e)| match e {
                     Fmt::Marker => Some(None),
-                    Fmt::El { id, name, attrs } if name == subject => {
-                        Some(Some((i, *id, name.clone(), attrs.clone())))
-                    }
+                    Fmt::El { id, name } if name == subject => Some(Some((i, *id, name.clone()))),
                     Fmt::El { .. } => None,
                 });
-            let Some((fmt_index, fmt_id, fmt_name, fmt_attrs)) = found.flatten() else {
+            let Some((fmt_index, fmt_id, fmt_name)) = found.flatten() else {
                 return self.any_other_end_tag(subject);
             };
             // 6.
@@ -2055,17 +2332,13 @@ impl Builder<'_> {
                     self.stack.remove(node_index);
                     continue;
                 };
-                let Fmt::El { name, attrs, .. } = &self.afl[pos] else {
+                let Fmt::El { name, .. } = &self.afl[pos] else {
                     unreachable!("position matched an element");
                 };
-                let (name, attrs) = (name.clone(), attrs.clone());
-                let new = self.element(name.clone(), attrs.clone());
+                let name = name.clone();
+                let new = self.tree.clone_element(node_id);
                 self.stack[node_index].id = new;
-                self.afl[pos] = Fmt::El {
-                    id: new,
-                    name,
-                    attrs,
-                };
+                self.afl[pos] = Fmt::El { id: new, name };
                 if last_node == furthest_id {
                     bookmark = Some(new);
                 }
@@ -2076,13 +2349,12 @@ impl Builder<'_> {
             let parent = self.place_in(common);
             self.tree.append(parent, last_node);
             // 15.-17.
-            let new = self.element(fmt_name.clone(), fmt_attrs.clone());
+            let new = self.tree.clone_element(fmt_id);
             self.tree.reparent_children(furthest_id, new);
             self.tree.append(furthest_id, new);
             let entry = Fmt::El {
                 id: new,
                 name: fmt_name.clone(),
-                attrs: fmt_attrs,
             };
             // 18.
             match bookmark {
@@ -2119,14 +2391,8 @@ impl Builder<'_> {
                 .iter()
                 .position(|o| o.id == furthest_id)
                 .expect("furthest block stays open");
-            self.stack.insert(
-                fb + 1,
-                Open {
-                    id: new,
-                    name: fmt_name,
-                    flags: FORMATTING,
-                },
-            );
+            self.stack
+                .insert(fb + 1, Open::new(new, fmt_name, FORMATTING));
         }
         Ok(())
     }
@@ -2275,18 +2541,6 @@ fn adjust_svg_attr(name: QualName) -> QualName {
     QualName::new(None, ns!(), LocalName::from(fixed))
 }
 
-/// `<!--` followed later by `<script`: the tokenizer's double-escaped state,
-/// where `</script` does not end the element.
-fn script_double_escape(b: &[u8]) -> bool {
-    let Some(open) = memchr::memmem::find(b, b"<!--") else {
-        return false;
-    };
-    memchr::memchr_iter(b'<', &b[open..]).any(|p| {
-        b.get(open + p + 1..open + p + 7)
-            .is_some_and(|w| w.eq_ignore_ascii_case(b"script"))
-    })
-}
-
 fn normalize_newlines(s: &str, out: &mut String) {
     let mut rest = s;
     while let Some(p) = rest.find('\r') {
@@ -2302,7 +2556,9 @@ fn normalize_newlines(s: &str, out: &mut String) {
 
 struct Tag {
     name: LocalName,
-    attrs: Vec<(QualName, StrTendril)>,
+    /// [`classify`] of `name`.
+    class: (Kind, u8),
+    attrs: Vec<Attr>,
     /// Honoured for SVG elements only (HTML void ones are void anyway).
     self_closing: bool,
     /// `cap_nesting`'s notion: the last non-space byte before `>` is `/`
@@ -2312,8 +2568,9 @@ struct Tag {
 }
 
 impl Tag {
-    fn new(name: LocalName, attrs: Vec<(QualName, StrTendril)>) -> Self {
+    fn new(name: LocalName, attrs: Vec<Attr>) -> Self {
         Tag {
+            class: classify(&name),
             name,
             attrs,
             self_closing: false,
@@ -2331,15 +2588,6 @@ fn lower(s: &str) -> std::borrow::Cow<'_, str> {
     }
 }
 
-fn decode_into_tendril(raw: &str, attr: bool, buf: &mut String) -> R<StrTendril> {
-    if !needs_decode(raw) {
-        return Ok(StrTendril::from_slice(raw));
-    }
-    buf.clear();
-    decode(raw, attr, buf)?;
-    Ok(StrTendril::from_slice(buf))
-}
-
 /// Decode character references and normalize newlines into `out`, the way
 /// the HTML tokenizer does for data (`attr = false`) and attribute values.
 fn decode(s: &str, attr: bool, out: &mut String) -> R {
@@ -2347,6 +2595,11 @@ fn decode(s: &str, attr: bool, out: &mut String) -> R {
     let mut copied = 0;
     let mut i = 0;
     while i < b.len() {
+        // Jump to the next byte that needs work.
+        match memchr::memchr3(b'&', b'\r', b'\0', &b[i..]) {
+            Some(p) => i += p,
+            None => break,
+        }
         match b[i] {
             b'\0' => return unsupported("NUL character"),
             b'\r' => {
@@ -2377,11 +2630,36 @@ fn decode(s: &str, attr: bool, out: &mut String) -> R {
 
 type Decoded = (char, Option<char>);
 
+/// Longest entity name with no trailing `;` in html5ever's table (`frac34`,
+/// `middot`, ...); a test checks it.
+const LEGACY_MAX: usize = 6;
+
 /// The character reference at `s[amp]` (`&`): `Some((chars, end))` when it
 /// decodes, `None` when the `&` is literal text.
 fn char_ref(s: &str, amp: usize, attr: bool) -> R<Option<(Decoded, usize)>> {
     let b = s.as_bytes();
     let start = amp + 1;
+    // The common references as fixed byte strings, before any scan or
+    // lookup: JSON in attributes can hold tens of thousands of `&quot;`.
+    let rest = &b[start..];
+    let quick = if rest.starts_with(b"quot;") {
+        Some(('"', 5))
+    } else if rest.starts_with(b"amp;") {
+        Some(('&', 4))
+    } else if rest.starts_with(b"lt;") {
+        Some(('<', 3))
+    } else if rest.starts_with(b"gt;") {
+        Some(('>', 3))
+    } else if rest.starts_with(b"nbsp;") {
+        Some(('\u{a0}', 5))
+    } else if rest.starts_with(b"apos;") {
+        Some(('\'', 5))
+    } else {
+        None
+    };
+    if let Some((c, n)) = quick {
+        return Ok(Some(((c, None), start + n)));
+    }
     match b.get(start) {
         Some(b'#') => {
             let mut j = start + 1;
@@ -2434,7 +2712,9 @@ fn char_ref(s: &str, amp: usize, attr: bool) -> R<Option<(Decoded, usize)>> {
             }
             // A legacy name without `;` that prefixes the run decodes in text
             // (and in attributes unless followed by alphanumeric or `=`).
-            for end in (start + 1..=j).rev() {
+            // Only names up to LEGACY_MAX bytes have a `;`-less form, so
+            // longer prefixes (URLs like `&utm_source=`) skip the lookups.
+            for end in (start + 1..=j.min(start + LEGACY_MAX)).rev() {
                 if let Some(&(c1, c2)) = entities.get(&s[start..end])
                     && c1 != 0
                 {
@@ -2460,6 +2740,16 @@ mod tests {
     use super::*;
     use crate::html::dom::Edge;
 
+    #[test]
+    fn legacy_entity_names_fit_the_prefix_bound() {
+        let longest = html5ever::data::NAMED_ENTITIES
+            .entries()
+            .filter(|(k, v)| !k.ends_with(';') && v.0 != 0)
+            .map(|(k, _)| k.len())
+            .max();
+        assert_eq!(longest, Some(LEGACY_MAX));
+    }
+
     /// Canonical dump of a tree: elements with attributes, text, other nodes.
     pub(crate) fn dump(html: &Html) -> String {
         let mut out = String::new();
@@ -2474,11 +2764,11 @@ mod tests {
                         Node::Doctype => out.push_str("#doctype"),
                         Node::Comment => out.push_str("#comment"),
                         Node::ProcessingInstruction => out.push_str("#pi"),
-                        Node::Text(t) => out.push_str(&format!("{:?}", &**t)),
+                        Node::Text(t) => out.push_str(&format!("{t:?}")),
                         Node::Element(el) => {
-                            out.push_str(&format!("<{:?}:{}", el.name.ns, el.name.local));
-                            for (k, v) in &el.attrs {
-                                out.push_str(&format!(" {:?}:{}={:?}", k.ns, k.local, &**v));
+                            out.push_str(&format!("<{:?}:{}", el.qual().ns, el.qual().local));
+                            for (k, v) in el.qual_attrs() {
+                                out.push_str(&format!(" {:?}:{}={v:?}", k.ns, k.local));
                             }
                             out.push('>');
                         }
@@ -2514,6 +2804,8 @@ mod tests {
     #[test]
     fn supported_inputs_match_html5ever() {
         let cases = [
+            // Double-escaped script data runs past the first `</script>`.
+            "<script><!--<script>x</script>y</script>",
             "<template>x</template>",
             "<html><head><template><meta charset=x><p>t</p></template><title>T</title></head><body>b",
             "<body><p>a<template><div>x<p>y</template>b</p>",
@@ -2679,7 +2971,6 @@ mod tests {
             "<template><tr><td>x</template>",
             "<p>open<template>never closed",
             "<template></template></template>",
-            "<script><!--<script>x</script>y</script>",
             "<style>x</stylex>",
             "<!-->",
             "<!--x--!>y-->",
@@ -2693,6 +2984,71 @@ mod tests {
             "<a b=c\0>",
         ] {
             assert!(build(src, CAP, 0).is_err(), "{src:?}");
+        }
+    }
+
+    #[test]
+    fn shared_source_values_and_decoding_match_html5ever() {
+        for src in [
+            // Values longer than a tendril's inline 8 bytes share the source.
+            "<a href=\"https://example.com/long/path\" title='a long title'>x</a>",
+            // Decoded values: common entities, legacy names, numeric ones.
+            "<a title=\"&quot;q&quot; &amp; &lt;&gt; &nbsp;&apos;\">x</a>",
+            "<a title=\"&amp=x &ampx &amp &notin; &notit; &#x41;&#66\">x</a>",
+            "<p>&quot;q&quot; &amp; &lt;&gt;&nbsp;&apos; &amp &notit; &#1234;</p>",
+            // CR normalization in values, text and raw text.
+            "<a title=\"a\r\nb\rc\">x\r\ny</a><script>a\r\nb</script>",
+            "<title>a\rb &amp; c</title><style>x{}\r</style><p>z",
+            // Names: upper case, repeats, duplicates, unknown and custom.
+            "<DIV CLASS=a Class=b data-x=1 data-x=2><x-y data-x=3>t</x-y></DIV>",
+            &"<span data-a=1 data-b=2 aria-label=\"l\">w</span>".repeat(300),
+            // Adjacent text runs merge into one node.
+            "<p>a<!--c-->b&amp;c<!---->d</p>",
+            "<table> <tr> <td>x</td> </tr> </table>",
+        ] {
+            assert!(check(src), "{src:?}");
+        }
+    }
+
+    #[test]
+    fn name_cache_keeps_colliding_names_apart() {
+        // Same length, first and last byte: one cache slot, three names.
+        let mut names = NameCache::new();
+        for _ in 0..3 {
+            assert_eq!(&*names.get("abc"), "abc");
+            assert_eq!(&*names.get("axc"), "axc");
+            assert_eq!(&*names.get("ayc"), "ayc");
+        }
+        assert_eq!(&*names.get(""), "");
+        assert_eq!(&*names.get("q"), "q");
+        assert_eq!(&*names.get("DIV"), "div");
+        assert_eq!(
+            &*names.get("Data-Long-Attribute-Name"),
+            "data-long-attribute-name"
+        );
+        assert_eq!(&*names.get("0123456789abcdef"), "0123456789abcdef");
+        assert_eq!(&*names.get("0123456789abcdeF"), "0123456789abcdef");
+    }
+
+    #[test]
+    fn name_key_lowers_ascii_only_and_pads() {
+        for c in 0..=255u8 {
+            let word = u64::from_le_bytes([c; 8]);
+            assert_eq!(
+                lower8(word),
+                u64::from_le_bytes([c.to_ascii_lowercase(); 8]),
+                "{c}"
+            );
+        }
+        let src = b"ABCdefGHIjklMNOpqrSTU";
+        for start in 0..src.len() {
+            for n in 1..=16.min(src.len() - start) {
+                let mut want = [0u8; 16];
+                for (w, c) in want.iter_mut().zip(&src[start..start + n]) {
+                    *w = c.to_ascii_lowercase();
+                }
+                assert_eq!(name_key(src, start, n), u128::from_le_bytes(want));
+            }
         }
     }
 
@@ -2805,6 +3161,55 @@ mod tests {
 
     /// Random tag soup over the supported vocabulary plus some unsupported
     /// tags: whatever the builder accepts must equal html5ever's tree.
+    #[test]
+    fn script_escape_states_match_html5ever() {
+        const PIECES: &[&str] = &[
+            "<!--",
+            "-->",
+            "--",
+            "-",
+            ">",
+            "<script>",
+            "<script ",
+            "</script>",
+            "</script ",
+            "<\\/script>",
+            "<scriptx>",
+            "</scriptx>",
+            "x",
+            "<",
+            "</",
+            "<!-->",
+            "<!--->",
+            "<SCRIPT>",
+            "</SCRIPT\n>",
+            "document.write('",
+            "')",
+            " ",
+        ];
+        let mut seed = 0x9E37_79B9_7F4A_7C15u64;
+        let mut next = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed % n as u64) as usize
+        };
+        let mut ok = 0;
+        for _ in 0..4000 {
+            let mut s = String::from("<p>a</p><script>");
+            for _ in 0..next(14) {
+                s.push_str(PIECES[next(PIECES.len())]);
+            }
+            s.push_str("</script><p>after</p><script>x</script>");
+            ok += usize::from(check(&s));
+        }
+        assert!(ok > 2000, "{ok} of 4000 streamed");
+        // The common shape: `document.write` of a script inside `<!--`.
+        assert!(check(
+            "<script><!--\ndocument.write('<script src=a></script>');\n// --></script><p>x"
+        ));
+    }
+
     #[test]
     fn random_tag_soup_matches_html5ever() {
         const TAGS: &[&str] = &[

@@ -11,6 +11,13 @@
 //!   `MARKKIT_WCXB_DIR` (default `target/public-benchmarks/wcxb`); without them
 //!   the eval has no samples. The `auto` target must produce byte-identical
 //!   Markdown to `tree` (scorer `same_markdown`).
+//! - `fcb` (Firecrawl Blood, AGPL-3.0) is an optional external target: set
+//!   `MARKKIT_FCB_BIN` (`just bench html_renderer --fcb PATH`) to a release
+//!   binary; it is never vendored or built here. It converts the whole page
+//!   (`fcb file PATH BASE --full-page`), like Markkit's default. Its per-call
+//!   time is the in-process rule applied to its own `--repeat N` loop: each
+//!   batch runs `--repeat N+1` and `--repeat 1` and keeps the difference / N,
+//!   so process start, file read and output write cancel out.
 //! - Cases run one at a time (`--max-concurrent 1`, set by `just bench`) because
 //!   allocation windows are process-global.
 
@@ -93,6 +100,21 @@ fn with_meta(mut t: Transcript, format: &str, category: &str) -> Transcript {
 
 pub const RENDERERS: [&str; 2] = ["tree", "auto"];
 
+/// Markkit renderers plus `fcb` when `MARKKIT_FCB_BIN` names a binary.
+pub fn html_targets() -> Vec<&'static str> {
+    let mut t = RENDERERS.to_vec();
+    if fcb_bin().is_some() {
+        t.push("fcb");
+    }
+    t
+}
+
+fn fcb_bin() -> Option<PathBuf> {
+    std::env::var_os("MARKKIT_FCB_BIN")
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
+}
+
 pub fn wcxb_dir() -> PathBuf {
     let dir = std::env::var_os("MARKKIT_WCXB_DIR").map_or_else(
         || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/public-benchmarks/wcxb"),
@@ -162,12 +184,18 @@ pub fn html_renderer_eval() -> Eval {
             let Ok(bytes) = std::fs::read(&path) else {
                 return Transcript::infra_error("cannot read WCXB page (run just bench-setup)");
             };
+            if cx.target.label == "fcb" {
+                return fcb_transcript(&path, bytes.len());
+            }
             html_renderer_transcript(&bytes, &cx.target.label)
         }))
         .scorer(mira::scorer::succeeded())
         .scorer(mira::scorer::scorer(
             "same_markdown",
             |_s: &Sample, t: &Transcript| match t.metrics.get("same_markdown") {
+                _ if t.metadata.get("engine").is_some_and(|e| e == "fcb") => {
+                    Score::na("same_markdown", "other engine")
+                }
                 Some(v) => Score {
                     scorer: "same_markdown".into(),
                     value: *v,
@@ -182,7 +210,7 @@ pub fn html_renderer_eval() -> Eval {
                 None => Score::na("same_markdown", "no output"),
             },
         ))
-        .targets(RENDERERS.map(Target::cli))
+        .targets(html_targets().into_iter().map(Target::cli))
         .meta("timing", "inproc")
         .meta("headline", "time_ms")
         .max_turns(1);
@@ -228,6 +256,66 @@ pub fn html_renderer_transcript(bytes: &[u8], target: &str) -> Transcript {
         f64::from(u8::from(expected.as_deref() == Some(markdown.as_str()))),
     );
     t.record_metric("fast_path", f64::from(u8::from(streamed)));
+    with_meta(t, "html", "html")
+}
+
+/// Time `fcb file` on one page: see the module decisions.
+pub fn fcb_transcript(path: &Path, input_bytes: usize) -> Transcript {
+    let Some(bin) = fcb_bin() else {
+        return Transcript::infra_error("MARKKIT_FCB_BIN is not a file");
+    };
+    let run = |repeat: u32| -> Result<(std::time::Duration, usize), String> {
+        let start = std::time::Instant::now();
+        let out = std::process::Command::new(&bin)
+            .arg("file")
+            .arg(path)
+            .arg("https://example.com/")
+            .arg("--full-page")
+            .arg("--repeat")
+            .arg(repeat.to_string())
+            .env("FIRECRAWL_CLOUD", "off")
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .output()
+            .map_err(|e| format!("cannot run fcb: {e}"))?;
+        let took = start.elapsed();
+        if !out.status.success() {
+            return Err(format!("fcb exited with {}", out.status));
+        }
+        Ok((took, out.stdout.len()))
+    };
+    let (one, output_bytes) = match run(1) {
+        Ok(v) => v,
+        Err(e) => return Transcript::failed(e),
+    };
+    // Calibrate N from a 21-call run so one batch holds ~BATCH_TARGET of conversions.
+    let calib = match run(21) {
+        Ok((t, _)) => t.saturating_sub(one) / 20,
+        Err(e) => return Transcript::failed(e),
+    };
+    let n = timing::batch_size(calib);
+    let mut per_call = Vec::with_capacity(timing::BATCHES);
+    for i in 0..timing::WARMUP + timing::BATCHES {
+        let (many, base) = match (run(n + 1), run(1)) {
+            (Ok((a, _)), Ok((b, _))) => (a, b),
+            (Err(e), _) | (_, Err(e)) => return Transcript::failed(e),
+        };
+        if i >= timing::WARMUP {
+            per_call.push(many.saturating_sub(base).as_secs_f64() * 1e3 / f64::from(n));
+        }
+    }
+    let timed = timing::Timing {
+        min_ms: per_call.iter().copied().fold(f64::INFINITY, f64::min),
+        max_ms: per_call.iter().copied().fold(0.0, f64::max),
+        median_ms: timing::median(per_call),
+        batches: timing::BATCHES,
+        batch_size: n,
+    };
+    let mut t = Transcript::response(String::new());
+    timed.record(&mut t);
+    t.record_metric("input_bytes", input_bytes as f64);
+    t.record_metric("output_bytes", output_bytes as f64);
+    t.metadata.insert("engine".into(), "fcb".into());
     with_meta(t, "html", "html")
 }
 

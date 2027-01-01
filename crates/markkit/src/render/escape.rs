@@ -229,6 +229,18 @@ fn entity_like(s: &[char]) -> bool {
     n >= 1 && n <= max && body.get(n) == Some(&';')
 }
 
+/// [`entity_like`] over bytes.
+fn entity_like_bytes(s: &[u8]) -> bool {
+    let rest = &s[1..];
+    let (body, max, digit): (&[u8], usize, fn(&u8) -> bool) = match rest {
+        [b'#', b'x' | b'X', tail @ ..] => (tail, 6, u8::is_ascii_hexdigit),
+        [b'#', tail @ ..] => (tail, 7, u8::is_ascii_digit),
+        tail => (tail, 32, u8::is_ascii_alphanumeric),
+    };
+    let n = body.iter().take_while(|c| digit(c)).count();
+    n >= 1 && n <= max && body.get(n) == Some(&b';')
+}
+
 fn longest_run(s: &str, ch: char) -> usize {
     let (mut best, mut cur) = (0, 0);
     for c in s.chars() {
@@ -243,7 +255,7 @@ fn longest_run(s: &str, ch: char) -> usize {
 }
 
 /// Kind of destination, which selects the scheme allowlist.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) enum UrlKind {
     Link,
     Image,
@@ -252,6 +264,24 @@ pub(crate) enum UrlKind {
 /// Return a Markdown-safe destination for `url`, or `None` when its scheme is not
 /// allowed and the link/image must be dropped.
 pub(crate) fn safe_destination(url: &str, kind: UrlKind) -> Option<String> {
+    // Fast path: printable ASCII with nothing to clean, trim or escape comes
+    // out unchanged, so skip the per-char copies below.
+    // A `&` stays as is unless it starts an entity (query strings).
+    let b = url.as_bytes();
+    if !url.is_empty()
+        && b.iter().enumerate().all(|(i, &c)| {
+            c.is_ascii_graphic()
+                && !matches!(c, b'(' | b')' | b'<' | b'>' | b'\\' | b'`')
+                && (c != b'&' || !entity_like_bytes(&b[i..]))
+        })
+    {
+        return scheme_allowed(url, kind).then(|| url.to_string());
+    }
+    safe_destination_chars(url, kind)
+}
+
+/// [`safe_destination`] without the fast path.
+fn safe_destination_chars(url: &str, kind: UrlKind) -> Option<String> {
     let cleaned: String = url.chars().filter(|c| !c.is_ascii_control()).collect();
     let cleaned = cleaned.trim_matches(|c: char| c.is_ascii_whitespace());
     if !scheme_allowed(cleaned, kind) {
@@ -286,6 +316,35 @@ pub(crate) fn safe_destination(url: &str, kind: UrlKind) -> Option<String> {
 }
 
 fn scheme_allowed(url: &str, kind: UrlKind) -> bool {
+    // Fast path: a plain ASCII scheme (or none) read in place. Whitespace,
+    // non-ASCII and `data:` images take the general path below.
+    let b = url.as_bytes();
+    match b.iter().position(|&c| {
+        matches!(c, b':' | b'/' | b'?' | b'#') || c.is_ascii_whitespace() || !c.is_ascii()
+    }) {
+        None => return true,
+        Some(i) if matches!(b[i], b'/' | b'?' | b'#') => return true,
+        Some(i) if b[i] == b':' => {
+            let scheme = &b[..i];
+            let is = |s: &str| scheme.eq_ignore_ascii_case(s.as_bytes());
+            match kind {
+                UrlKind::Link => {
+                    return ["http", "https", "mailto", "tel", "ftp"]
+                        .into_iter()
+                        .any(is);
+                }
+                UrlKind::Image if is("http") || is("https") => return true,
+                UrlKind::Image if !is("data") => return false,
+                UrlKind::Image => {}
+            }
+        }
+        Some(_) => {}
+    }
+    scheme_allowed_chars(url, kind)
+}
+
+/// [`scheme_allowed`] without the fast path.
+fn scheme_allowed_chars(url: &str, kind: UrlKind) -> bool {
     // Browsers ignore tabs/newlines anywhere in a URL; so does scheme detection.
     // The whole scheme is read (no length cap: a capped probe let long schemes
     // pass as relative URLs).
@@ -351,6 +410,96 @@ pub(crate) fn link_title(t: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn destination_fast_path_matches_char_path() {
+        let samples = [
+            "",
+            "https://example.com/a?b=c#d",
+            "/relative/path",
+            "javascript:alert(1)",
+            "JaVaScRiPt:x",
+            "data:image/png;base64,AAAA",
+            "data:text/html,<b>",
+            "a b",
+            "a(b)",
+            "a&amp;b",
+            "a&b",
+            "/s?a=1&b=2&c",
+            "a&#x1F;b",
+            "a&#12;",
+            "a&#;b",
+            "a&;b",
+            "a&#xZZ;",
+            "HTTPS://E.COM",
+            "Data:image/PNG;base64,AA",
+            "mailto:",
+            ":x",
+            "tel:+1",
+            "http\u{e9}:x",
+            "ht tp:x",
+            "https://e.com/a b",
+            "x\\y",
+            "x`y",
+            " https://e.com ",
+            "java\tscript:x",
+            "ftp://e.com/~x",
+            "mailto:a@b.c",
+            "https://e.com/é",
+            "vbscript:x",
+        ];
+        for url in samples {
+            for kind in [UrlKind::Link, UrlKind::Image] {
+                assert_eq!(
+                    safe_destination(url, kind),
+                    safe_destination_chars(url, kind),
+                    "{url:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn scheme_fast_path_matches_char_path() {
+        let samples = [
+            "",
+            "/a",
+            "?q",
+            "#f",
+            "a",
+            "http:x",
+            "HTTPS:x",
+            "Mailto:a",
+            "tel:1",
+            "ftp:x",
+            "javascript:x",
+            "JAVASCRIPT:x",
+            ":x",
+            "http",
+            "ht\ttp:x",
+            " http:x",
+            "h\u{e9}:x",
+            "data:image/png,x",
+            "DATA:Image/Webp;b,x",
+            "data:text/html,x",
+            "data:",
+            "file:x",
+            "https",
+            "https:",
+            "a/b:c",
+            "a?b:c",
+            "a#b:c",
+        ];
+        for url in samples {
+            for kind in [UrlKind::Link, UrlKind::Image] {
+                assert_eq!(
+                    scheme_allowed(url, kind),
+                    scheme_allowed_chars(url, kind),
+                    "{url:?} {kind:?}"
+                );
+            }
+        }
+    }
 
     fn esc(s: &str, pos: Position) -> String {
         let mut b = String::new();

@@ -111,7 +111,12 @@ pub(crate) fn cap_nesting(html: &str, cap: usize, skip_hidden: bool) -> Cow<'_, 
         if one_of(name, RAW_TEXT) && foreign == 0 {
             // Skip the content and the end tag itself: it must reach
             // html5ever even while dropping, or the raw text never ends.
-            i = find_end_tag(b, i, name).map_or(b.len(), |p| tag_end(b, p + 2 + name.len()).0);
+            let end = if name.eq_ignore_ascii_case(b"script") {
+                script_end(b, i)
+            } else {
+                find_end_tag(b, i, name)
+            };
+            i = end.map_or(b.len(), |p| tag_end(b, p + 2 + name.len()).0);
             continue;
         }
         if name.eq_ignore_ascii_case(b"plaintext") && foreign == 0 {
@@ -320,6 +325,70 @@ fn memchr(c: u8, b: &[u8]) -> Option<usize> {
     b.iter().position(|&x| x == c)
 }
 
+/// Where the tokenizer ends script data that starts at `from`: the `<` of
+/// the ending `</script` (followed by whitespace, `/` or `>`), following the
+/// HTML spec's script data, escaped and double-escaped states.
+pub(super) fn script_end(b: &[u8], from: usize) -> Option<usize> {
+    #[derive(PartialEq)]
+    enum S {
+        Data,
+        Escaped,
+        Double,
+    }
+    let tag_at = |i: usize, close: bool| -> bool {
+        let name = i + 1 + usize::from(close);
+        b.get(name..name + 6)
+            .is_some_and(|w| w.eq_ignore_ascii_case(b"script"))
+            && b.get(name + 6).is_some_and(|&c| {
+                matches!(c, b'\t' | b'\n' | b'\x0C' | b'\r' | b' ') || c == b'/' || c == b'>'
+            })
+    };
+    let mut state = S::Data;
+    // Dashes seen in a row in an escaped state (`--` then `>` leaves it).
+    let mut dashes = 0usize;
+    let mut i = from;
+    while i < b.len() {
+        let c = b[i];
+        match state {
+            S::Data => {
+                if c == b'<' {
+                    if b[i + 1..].starts_with(b"!--") {
+                        state = S::Escaped;
+                        // `<!--` leaves the tokenizer after two dashes.
+                        dashes = 2;
+                        i += 4;
+                        continue;
+                    }
+                    if b.get(i + 1) == Some(&b'/') && tag_at(i, true) {
+                        return Some(i);
+                    }
+                }
+            }
+            S::Escaped | S::Double => {
+                match c {
+                    b'-' => {
+                        dashes += 1;
+                        i += 1;
+                        continue;
+                    }
+                    b'>' if dashes >= 2 => state = S::Data,
+                    b'<' if b.get(i + 1) == Some(&b'/') && tag_at(i, true) => {
+                        if state == S::Escaped {
+                            return Some(i);
+                        }
+                        state = S::Escaped;
+                    }
+                    b'<' if state == S::Escaped && tag_at(i, false) => state = S::Double,
+                    _ => {}
+                }
+                dashes = 0;
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -334,6 +403,21 @@ mod tests {
             stack.extend(n.children().map(|c| (c, d + 1)));
         }
         max
+    }
+
+    #[test]
+    fn double_escaped_script_data_is_skipped_whole() {
+        // `<!--` then `<script>`: the first `</script>` stays script data,
+        // so the divs inside never count toward the cap.
+        let inner = "<div>".repeat(50);
+        let html = format!("<script><!--<script>{inner}</script>{inner}--></script><p>x");
+        assert!(matches!(cap_nesting(&html, 10, true), Cow::Borrowed(_)));
+        assert_eq!(
+            script_end(html.as_bytes(), 8),
+            Some(html.find("--></script>").unwrap() + 3)
+        );
+        assert_eq!(script_end(b"<!--->x</script>", 0), Some(7));
+        assert_eq!(script_end(b"a</scriptx></script>", 0), Some(11));
     }
 
     #[test]

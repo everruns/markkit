@@ -23,7 +23,6 @@
 //!   URLs removed, so the output is safe to re-parse or display.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
 use std::sync::OnceLock;
 
 use super::dom::{Edge, ElementRef, Html, Node as HtmlNode, NodeId, NodeRef};
@@ -244,7 +243,7 @@ impl RenderOptions {
 pub(crate) struct FilterHook<'a> {
     page: &'a HtmlPage,
     filter: RefCell<&'a mut dyn HtmlFilter>,
-    memo: RefCell<HashMap<NodeId, Action>>,
+    memo: RefCell<super::dom::IdMap<Action>>,
 }
 
 /// Object-safe view of [`FilterHook`] for the parser.
@@ -507,7 +506,7 @@ impl HtmlPage {
         FilterHook {
             page: self,
             filter: RefCell::new(filter),
-            memo: RefCell::new(HashMap::new()),
+            memo: RefCell::new(Default::default()),
         }
     }
 
@@ -531,7 +530,7 @@ impl HtmlPage {
     fn self_hidden(&self, el: ElementRef<'_>) -> bool {
         let e = el.value();
         e.is_non_content()
-            || e.name.local == local_name!("head")
+            || *e.local() == local_name!("head")
             || (!self.config.include_hidden_content && e.hidden_by_attrs())
     }
 
