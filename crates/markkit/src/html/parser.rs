@@ -1505,52 +1505,66 @@ fn extract_language_from_class(class: &str) -> Option<String> {
 /// Collapse runs of whitespace into single spaces.
 /// Preserves a leading/trailing space if the original had one (important for inline context).
 fn collapse_whitespace(s: &str) -> String {
+    if s.is_ascii() {
+        return collapse_ascii_whitespace(s.as_bytes());
+    }
     // Whitespace-only text nodes are common between tags: no allocation.
     if s.trim().is_empty() {
         return String::new();
     }
-    let has_leading_space = s.starts_with(char::is_whitespace);
-    let has_trailing_space = s.ends_with(char::is_whitespace);
-
-    // Words joined by one space (`split_whitespace` uses the same
-    // `char::is_whitespace`), copied a run at a time.
     let mut result = String::with_capacity(s.len());
-    if has_leading_space {
+    if s.starts_with(char::is_whitespace) {
         result.push(' ');
     }
-    if s.is_ascii() {
-        // ASCII `char::is_whitespace`: TAB, LF, VT, FF, CR, space.
-        let ws = |c: u8| matches!(c, b'\t' | b'\n' | 0x0B | 0x0C | b'\r' | b' ');
-        let b = s.as_bytes();
-        let mut i = 0;
-        while i < b.len() {
-            while i < b.len() && ws(b[i]) {
-                i += 1;
-            }
-            let start = i;
-            while i < b.len() && !ws(b[i]) {
-                i += 1;
-            }
-            if start < i {
-                if result.len() > usize::from(has_leading_space) {
-                    result.push(' ');
-                }
-                result.push_str(&s[start..i]);
-            }
+    // Words joined by one space (`split_whitespace` uses the same
+    // `char::is_whitespace`).
+    for (i, word) in s.split_whitespace().enumerate() {
+        if i > 0 {
+            result.push(' ');
         }
-    } else {
-        for (i, word) in s.split_whitespace().enumerate() {
-            if i > 0 {
-                result.push(' ');
-            }
-            result.push_str(word);
-        }
+        result.push_str(word);
     }
-    if has_trailing_space {
+    if s.ends_with(char::is_whitespace) {
         result.push(' ');
     }
-
     result
+}
+
+/// [`collapse_whitespace`] for ASCII input, in one pass: ASCII
+/// `char::is_whitespace` is TAB, LF, VT, FF, CR and space.
+fn collapse_ascii_whitespace(b: &[u8]) -> String {
+    let ws = |c: u8| matches!(c, b'\t' | b'\n' | 0x0B | 0x0C | b'\r' | b' ');
+    let mut i = 0;
+    while i < b.len() && ws(b[i]) {
+        i += 1;
+    }
+    if i == b.len() {
+        return String::new();
+    }
+    let mut out = Vec::with_capacity(b.len() - i + 2);
+    if i > 0 {
+        out.push(b' ');
+    }
+    loop {
+        let start = i;
+        while i < b.len() && !ws(b[i]) {
+            i += 1;
+        }
+        out.extend_from_slice(&b[start..i]);
+        if i == b.len() {
+            break;
+        }
+        while i < b.len() && ws(b[i]) {
+            i += 1;
+        }
+        // One space between words, and one for trailing whitespace.
+        out.push(b' ');
+        if i == b.len() {
+            break;
+        }
+    }
+    // Only ASCII bytes of a `str` were copied.
+    String::from_utf8(out).unwrap_or_default()
 }
 
 /// Normalize a block-context node list.
