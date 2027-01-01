@@ -33,6 +33,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `scripts/compare_blood_anydoc.mjs`). Suite names equal eval names (`html_renderer`,
   `wasm_speed`, `pdf_rtl`, `ocr_engines`); the Rust evals are `extract`, `pdf`, `qa` (were
   `markkit_*`).
+- **Breaking (dev tooling):** the OCR and RTL benchmarks are mira evals too: `ocr` (gate:
+  `benchmarks/study/ocr.py`, was `scripts/ocr_verify.py`; CI installs the pinned Mira host),
+  `ocr_engines` (was `scripts/compare_pdf_ocr.py`; Tesseract and ocrs are targets, scored like
+  `agentdocbench`) and `pdf_rtl` (was `scripts/rtl_corpus.py`). Process timing reports
+  `peak_rss_bytes` from the kernel instead of sampling every 10 ms.
 
 ## [0.5.0] - 2026-12-31
 

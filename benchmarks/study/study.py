@@ -10,6 +10,11 @@ Evals (names are the `just bench` suite names):
   (wasm_timer.mjs): Markkit Oz and O3, plus Blood AnyDoc and anydoc's Wasm when
   enabled. Samples: Blood's test fixtures (BLOOD_DIR/tests/<format>/) and a
   generated 10,000-row CSV.
+- `ocr` (ocr.py): OCR engines × the pinned synthetic OCR corpus; CER, WER and
+  reading order. ocr.py's `main` is its gate (baseline, candidates).
+- `ocr_engines` (ocr_engines.py): Tesseract vs ocrs inside Markkit on the
+  AgentDocBench scans, scored like `agentdocbench`, plus geometry validity.
+- `pdf_rtl` (rtl.py): known-answer right-to-left PDFs, exact lines.
 
 Decisions:
 - Engines are mira targets, documents are samples, quality is scorers, time is
@@ -32,6 +37,9 @@ import threading
 
 from common import CACHE, REPO, ROOT, read_manifest, safe_path
 import engines as engine_registry
+import ocr as ocr_eval_module
+import ocr_engines
+import rtl
 from scoring import ADB_METRICS, WCXB_METRICS, values
 import timing
 
@@ -123,11 +131,16 @@ def wasm_speed_eval(env=os.environ):
 
 
 def build_study(manifest_path, provenance, env=os.environ):
+    """Register every eval whose inputs are present; evals needing a build or corpus are opt-in by env."""
     study = mira.Study("markkit-benchmarks", version="2")
     if engine_registry.wasm_engines(env):
         study.add(wasm_speed_eval(env))
+    if env.get("MARKKIT_OCR_ENGINES") or json.loads(env.get("MARKKIT_OCR_COMMANDS", "{}")):
+        study.add(ocr_eval_module.ocr_eval(mira, env))
+    if env.get("MARKKIT_RTL_DIR") and env.get("MARKKIT_BIN"):
+        study.add(rtl.rtl_eval(mira, env))
     if not manifest_path.exists():
-        return study  # public corpora not prepared: only wasm_speed (if enabled)
+        return study  # public corpora not prepared: only the opt-in evals above
     manifest = read_manifest(manifest_path)
     cache = manifest_path.parent
     enabled = engine_registry.engines(env)
@@ -204,7 +217,45 @@ def build_study(manifest_path, provenance, env=os.environ):
                         targets=[mira.target(name) for name in enabled],
                         scorers=[converted()] + [scorer(n) for n in ADB_METRICS],
                         metadata={"timing": "process", "headline": "document_score"}))
+    if ocr_engines.enabled(env):
+        study.add(ocr_engines_eval(manifest, cache, scorer, converted, provenance, env))
     return study
+
+
+def ocr_engines_eval(manifest, cache, scorer, converted, provenance, env):
+    backends = ocr_engines.engines(env)
+
+    def subject(sample, cx):
+        row = sample.metadata["document"]
+        meta = {**provenance, "engine": cx.target, "format": "pdf", "category": row["category"], "corpus": "native"}
+        argv, process_env = backends[cx.target]
+        path = safe_path(cache, row["file"])
+        result = timing.run_process(argv(path), int(env.get("MARKKIT_OCR_TIMEOUT", "300")) + 30, env=process_env)
+        if "error" in result:
+            return mira.transcript(error=result["error"], error_kind="subject", metadata=meta)
+        try:
+            markdown, geometry = ocr_engines.parse(result["output"])
+        except (ValueError, KeyError, AssertionError) as error:
+            return mira.transcript(error=f"invalid OCR output: {type(error).__name__}: {error}"[:300],
+                                   error_kind="subject", metadata=meta)
+        metrics = {**result["metrics"], "ocr_words": float(geometry["words"]), "ocr_pages": float(geometry["pages"])}
+        return mira.transcript(markdown, timing=mira.Timing(duration_ms=int(metrics["time_ms"])), metrics=metrics,
+                               metadata=meta)
+
+    def geometry_valid(_sample, transcript):
+        ok = transcript.error is None
+        return mira.make_score("geometry_valid", 1.0 if ok else 0.0, ok,
+                               "OCR word boxes finite, non-empty, on page" if ok else str(transcript.error)[:200])
+
+    rows = [r for r in manifest["samples"] if r["suite"] == "agentdocbench" and r["format"] == "pdf" and r["ocr"]]
+    return mira.Eval(name="ocr_engines", subject=subject,
+                     samples=[mira.Sample(r["id"], tags=["ocr", r["category"]],
+                                          metadata={"document": r, "category": r["category"], "format": "pdf"})
+                              for r in rows],
+                     targets=[mira.target(b) for b in backends],
+                     scorers=[converted(), mira.scorer("geometry_valid", geometry_valid)]
+                     + [scorer(n) for n in ADB_METRICS],
+                     metadata={"timing": "process", "headline": "document_score"})
 
 
 if __name__ == "__main__":

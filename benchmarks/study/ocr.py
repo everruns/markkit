@@ -1,7 +1,16 @@
 #!/usr/bin/env python3
-"""OCR verification pipeline: pinned corpus, ground truth, CER/WER gates.
+"""OCR verification: the `ocr` mira eval plus its gates (pinned corpus, ground truth, CER/WER).
+
+    python3 benchmarks/study/ocr.py --engines tesseract          # CI: baseline gate
+    python3 benchmarks/study/ocr.py --engines tesseract,ocrs     # + candidate verdicts
+    python3 benchmarks/study/ocr.py --command-engine 'x=my-ocr {image} {language}'
 
 Decisions:
+- The eval (`ocr_eval`, registered in study.py) is a mira eval like every
+  other suite: OCR engines are targets, corpus pages are samples, CER / WER /
+  reading order are scorers, time is the shared process timing (timing.py).
+  This file's `main` is the gate: it runs `mira run --evals ocr`, then applies
+  the gates below to the report, as run.py does for the public corpora.
 - Tesseract is the reference engine. Every other engine is a candidate and is
   adopted only when it matches the reference on every slice within tolerance
   (knowledge/operations/eval.md, "OCR verification pipeline").
@@ -17,6 +26,9 @@ Decisions:
   plain-text stdout, for out-of-tree candidates before they are integrated.
 - An engine that cannot handle a case (unsupported language, error, timeout,
   invalid geometry) scores CER/WER 1 for it: a candidate must cover every slice.
+- Engines are selected by environment for the study: MARKKIT_OCR_BIN (CLI built
+  with pdf-ocr or pdf-ocr-ocrs), MARKKIT_OCR_ENGINES (comma list of built-in
+  engines), MARKKIT_OCR_COMMANDS (JSON {name: template}), MARKKIT_OCR_MODELS.
 - Stdlib only: the PDF wrapper embeds the PNG IDAT stream with a PNG predictor
   (the common scanner encoding), so no imaging library is needed.
 """
@@ -26,16 +38,18 @@ import os
 from pathlib import Path
 import platform
 import shlex
+import shutil
 import statistics
 import struct
 import subprocess
 import sys
-import tempfile
-import time
 import unicodedata
 import zlib
 
-ROOT = Path(__file__).resolve().parent.parent
+import timing
+
+ROOT = Path(__file__).resolve().parents[2]
+STUDY = Path(__file__).resolve().parent
 CORPUS = ROOT / 'crates/markkit-eval/data/ocr'
 TOLERANCE = dict(cer=0.01, wer=0.02, order=0.02)
 BASELINE_TOLERANCE = dict(cer=0.02, wer=0.03, order=0.05)
@@ -230,32 +244,8 @@ def _round(value):
 
 
 FAILED_SCORE = dict(cer=1.0, wer=1.0, reading_order=0.0)
-
-
-def execute(command, env, timeout):
-    """Run one fresh process; return stdout bytes, seconds and peak tree RSS."""
-    from compare_pdf_ocr import tree_rss
-    with tempfile.TemporaryFile() as output, tempfile.TemporaryFile() as errors:
-        start, peak = time.perf_counter(), None
-        process = subprocess.Popen(command, stdout=output, stderr=errors, env=env)
-        try:
-            while process.poll() is None:
-                rss = tree_rss(process.pid)
-                if rss is not None:
-                    peak = max(peak or 0, rss)
-                if time.perf_counter() - start > timeout:
-                    raise TimeoutError(f'exceeded {timeout}s')
-                time.sleep(0.01)
-            seconds = time.perf_counter() - start
-            output.seek(0)
-            errors.seek(0)
-            if process.returncode:
-                raise RuntimeError(errors.read().decode(errors='replace').strip()[-500:] or f'exit {process.returncode}')
-            return output.read(), dict(seconds=round(seconds, 4), peak_process_tree_rss_bytes=peak)
-        finally:
-            if process.poll() is None:
-                process.kill()
-            process.wait()
+THREAD_ENV = dict(OMP_THREAD_LIMIT='1', RTEN_NUM_THREADS='1', RAYON_NUM_THREADS='1')
+WORK = ROOT / 'target/ocr-verify/pages'
 
 
 class MarkkitEngine:
@@ -281,7 +271,7 @@ class MarkkitEngine:
         return dict(base, PATH='') if self.name != 'tesseract' else base
 
     def parse(self, stdout):
-        from compare_pdf_ocr import geometry
+        from ocr_engines import geometry
         document = json.loads(stdout)
         return document['markdown'], geometry(document)
 
@@ -304,29 +294,104 @@ class CommandEngine:
         return base
 
     def parse(self, stdout):
-        return stdout.decode('utf-8', errors='replace'), None
+        return stdout, None
 
 
-def run_case(engine, case, files, runs, env):
-    if not engine.supports(case):
-        return dict(status='unsupported', scores=dict(FAILED_SCORE), error=f"{engine.name} does not support {case['language']}")
-    command = engine.command(files, case)
-    try:
-        stdout, first = execute(command, engine.env(env), engine.timeout + 30)
-        text, geometry = engine.parse(stdout)
-        measurements = []
-        for _ in range(runs):
-            again, timing = execute(command, engine.env(env), engine.timeout + 30)
-            if again != stdout:
-                raise RuntimeError('output changed across repeated fresh processes')
-            measurements.append(timing)
-    except Exception as error:  # noqa: BLE001 - every failure is a scored outcome
-        return dict(status='error', scores=dict(FAILED_SCORE), error=f'{type(error).__name__}: {error}'[:600])
-    peaks = [m['peak_process_tree_rss_bytes'] for m in measurements if m['peak_process_tree_rss_bytes'] is not None]
-    return dict(status='ok', scores=score(case['truth_text'], text, case['language']), geometry=geometry,
-                median_seconds=statistics.median(m['seconds'] for m in measurements),
-                median_peak_process_tree_rss_bytes=statistics.median(peaks) if peaks else None,
-                measurements=measurements, output=text)
+def engines_from_env(env=os.environ):
+    timeout = int(env.get('MARKKIT_OCR_TIMEOUT', '120'))
+    models = Path(env.get('MARKKIT_OCR_MODELS', ROOT / 'target/ocr-models'))
+    engines = {}
+    for name in filter(None, env.get('MARKKIT_OCR_ENGINES', '').split(',')):
+        engines[name] = MarkkitEngine(name, env['MARKKIT_OCR_BIN'], models, timeout)
+    for name, template in json.loads(env.get('MARKKIT_OCR_COMMANDS', '{}')).items():
+        engines[name] = CommandEngine(name, template, timeout)
+    return engines
+
+
+def case_files(case):
+    WORK.mkdir(parents=True, exist_ok=True)
+    files = dict(png=WORK / f"{case['id']}.png", pdf=WORK / f"{case['id']}.pdf")
+    files['png'].write_bytes(case['png'])
+    files['pdf'].write_bytes(png_to_pdf(case['png'], case['dpi'], case['rotate']))
+    return files
+
+
+def ocr_eval(mira, env=os.environ):
+    """The `ocr` mira eval: OCR engines × pinned pages; CER, WER and reading order scorers."""
+    engines = engines_from_env(env)
+    corpus = Path(env.get('MARKKIT_OCR_CORPUS', CORPUS))
+    cases = {case['id']: case for case in load_manifest(corpus)}
+    thread_env = dict(os.environ, **THREAD_ENV)
+    runs = timing.runs_from_env(env)
+
+    def subject(sample, cx):
+        case, engine = cases[sample.id], engines[cx.target]
+        meta = dict(engine=cx.target, slice=case['slice'], category=case['slice'], format='pdf',
+                    language=case['language'])
+        if not engine.supports(case):
+            return mira.transcript(error=f"{engine.name} does not support {case['language']}",
+                                   error_kind='subject', metadata=dict(meta, unsupported=True))
+        result = timing.run_process(engine.command(case_files(case), case), engine.timeout + 30, runs=runs,
+                                    env=engine.env(thread_env))
+        if 'error' in result:
+            return mira.transcript(error=result['error'], error_kind='subject', metadata=meta)
+        try:
+            text, geometry = engine.parse(result['output'])
+        except (ValueError, KeyError, AssertionError) as error:
+            return mira.transcript(error=f'invalid output: {type(error).__name__}: {error}'[:300],
+                                   error_kind='subject', metadata=meta)
+        metrics = dict(result['metrics'], **{f'ocr_{k}': v for k, v in score(case['truth_text'], text, case['language']).items()
+                                             if v is not None})
+        if geometry:
+            metrics['geometry_words'] = float(geometry['words'])
+        return mira.transcript(text, timing=mira.Timing(duration_ms=int(metrics['time_ms'])), metrics=metrics,
+                               metadata=meta)
+
+    def scorer(name, lower_is_better):
+        def grade(_sample, transcript):
+            value = (transcript.metrics or {}).get(f'ocr_{name}')
+            if transcript.error:
+                # Any failure, unsupported language included, costs the engine the whole case.
+                value = FAILED_SCORE[name]
+                return mira.make_score(name, value, True, f'scored {value}: {transcript.error}'[:200])
+            if value is None:
+                return mira.make_score(name, 0, False, 'not applicable', na=True)
+            return mira.make_score(name, value, True, 'continuous; ocr.py gates baseline and candidates')
+        return mira.scorer(name, grade)
+
+    def succeeded(_sample, transcript):
+        ok = transcript.error is None
+        return mira.make_score('succeeded', 1.0 if ok else 0.0, True, 'converted' if ok else str(transcript.error)[:200])
+
+    return mira.Eval(name='ocr', subject=subject,
+                     samples=[mira.Sample(c['id'], tags=[c['slice'], c['language']],
+                                          metadata=dict(slice=c['slice'], language=c['language']))
+                              for c in cases.values()],
+                     targets=[mira.target(name) for name in engines],
+                     scorers=[mira.scorer('succeeded', succeeded), scorer('cer', True), scorer('wer', True),
+                              scorer('reading_order', False)],
+                     metadata=dict(timing='process', headline='cer'))
+
+
+def report_results(report, cases):
+    """Mira report -> the per-case rows the gates read: {id, slice, language, engines: {name: outcome}}."""
+    rows = {c['id']: dict(id=c['id'], slice=c['slice'], language=c['language'], image_sha256=c['image_sha256'],
+                          engines={}) for c in cases}
+    for case in report.get('cases', []):
+        if case.get('eval') != 'ocr' or case.get('sample') not in rows:
+            continue
+        transcript = case.get('transcript') or {}
+        metrics = transcript.get('metrics') or {}
+        if transcript.get('error'):
+            status = 'unsupported' if (transcript.get('metadata') or {}).get('unsupported') else 'error'
+            outcome = dict(status=status, scores=dict(FAILED_SCORE), error=transcript['error'])
+        else:
+            outcome = dict(status='ok', scores=dict(cer=metrics.get('ocr_cer'), wer=metrics.get('ocr_wer'),
+                                                     reading_order=metrics.get('ocr_reading_order')),
+                           median_seconds=round(metrics.get('time_ms', 0) / 1e3, 4),
+                           peak_rss_bytes=metrics.get('peak_rss_bytes'))
+        rows[case['sample']]['engines'][case['target']] = outcome
+    return list(rows.values())
 
 
 def slice_means(results, engine):
@@ -359,7 +424,7 @@ def compare(candidate, reference, tolerance):
 
 def baseline_failures(results, engine, baseline, tolerance):
     failures, expected = [], baseline['cases']
-    actual = {case['id']: case['engines'][engine] for case in results}
+    actual = {case['id']: case['engines'][engine] for case in results if engine in case['engines']}
     if set(actual) != set(expected):
         failures.append(f'baseline covers {sorted(expected)}, run covers {sorted(actual)}')
     for case_id, base in sorted(expected.items()):
@@ -400,6 +465,7 @@ def parse_args(argv=None):
     parser.add_argument('--cases', help='comma list of case ids (default: all)')
     parser.add_argument('--runs', type=int, default=1, help='timed fresh-process runs per case after one warm-up')
     parser.add_argument('--timeout', type=int, default=120)
+    parser.add_argument('--mira', default=str(ROOT / 'target/public-benchmarks/bin/mira'))
     parser.add_argument('--out', type=Path, default=ROOT / 'target/ocr-verify')
     args = parser.parse_args(argv)
     if args.runs < 1 or args.timeout < 1:
@@ -408,13 +474,15 @@ def parse_args(argv=None):
     for name in args.engine_names:
         if name not in ('tesseract', 'ocrs'):
             parser.error(f'unknown built-in engine {name}')
-    args.commands = []
+    args.commands = {}
     for item in args.command_engine:
         name, sep, template = item.partition('=')
         if not sep or not name or not template:
             parser.error('--command-engine needs NAME=CMD')
-        args.commands.append((name, template))
-    names = args.engine_names + [name for name, _ in args.commands]
+        if name in args.commands:
+            parser.error('engine names must be unique')
+        args.commands[name] = template
+    names = args.engine_names + list(args.commands)
     if len(set(names)) != len(names):
         parser.error('engine names must be unique')
     if args.reference not in names:
@@ -422,10 +490,37 @@ def parse_args(argv=None):
     return args
 
 
+def study_env(args, binary):
+    env = dict(os.environ, MARKKIT_OCR_ENGINES=','.join(args.engine_names), MARKKIT_OCR_MODELS=str(args.models),
+               MARKKIT_OCR_COMMANDS=json.dumps(args.commands), MARKKIT_OCR_TIMEOUT=str(args.timeout),
+               MARKKIT_BENCH_RUNS=str(args.runs), MARKKIT_OCR_CORPUS=str(args.corpus))
+    if binary:
+        env['MARKKIT_OCR_BIN'] = binary
+    # Only the OCR eval: no public corpora, no Wasm engines.
+    for key in ('BLOOD_DIR', 'ANYDOC_BIN', 'MARKKIT_WASM_OZ', 'MARKKIT_WASM_O3', 'MARKKIT_RTL_DIR'):
+        env.pop(key, None)
+    env['MARKKIT_PUBLIC_MANIFEST'] = str(args.out / 'no-public-corpus.json')
+    return env
+
+
+def run_eval(args, cases, env):
+    """Run `mira run --evals ocr` over the study; returns the JSON report."""
+    mira_bin = args.mira if Path(args.mira).exists() else (shutil.which('mira') or args.mira)
+    command = [mira_bin, 'run', '--study-python', 'benchmarks/study/study.py', '--evals', 'ocr',
+               '--max-concurrent', '1', '--max-retries', '0', '--timeout', str(args.timeout + 60),
+               '--group-by', 'category', '--format', 'json', '--out', str(args.out / 'mira.json')]
+    if args.cases:
+        command += ['--samples', ','.join(c['id'] for c in cases)]
+    print('$', ' '.join(command), flush=True)
+    (args.out / 'mira.json').unlink(missing_ok=True)
+    subprocess.run(command, cwd=ROOT, env=env)
+    if not (args.out / 'mira.json').exists():
+        raise SystemExit('mira wrote no report')
+    return json.loads((args.out / 'mira.json').read_text())
+
+
 def main(argv=None):
     args = parse_args(argv)
-    sys.path.insert(0, str(ROOT / 'scripts'))
-    sys.path.insert(0, str(ROOT / 'benchmarks/study'))
     cases = load_manifest(args.corpus)
     if args.cases:
         wanted = set(args.cases.split(','))
@@ -433,49 +528,39 @@ def main(argv=None):
         if unknown:
             raise SystemExit(f'unknown cases: {sorted(unknown)}')
         cases = [case for case in cases if case['id'] in wanted]
+    if args.write_baseline and args.cases:
+        raise SystemExit('--write-baseline needs the full corpus')
     args.out.mkdir(parents=True, exist_ok=True)
     (args.out / 'summary.json').unlink(missing_ok=True)
-    engines = []
+    binary = None
     if args.engine_names:
-        features = 'pdf-ocr-ocrs' if 'ocrs' in args.engine_names else 'pdf-ocr'
-        binary = args.binary or build_cli(features)
-        engines += [MarkkitEngine(name, binary, args.models, args.timeout) for name in args.engine_names]
-    engines += [CommandEngine(name, template, args.timeout) for name, template in args.commands]
-    env = dict(os.environ, OMP_THREAD_LIMIT='1', RTEN_NUM_THREADS='1', RAYON_NUM_THREADS='1')
-    results = []
-    work = args.out / 'pages'
-    work.mkdir(exist_ok=True)
-    for case in cases:
-        files = dict(png=work / f"{case['id']}.png", pdf=work / f"{case['id']}.pdf")
-        files['png'].write_bytes(case['png'])
-        files['pdf'].write_bytes(png_to_pdf(case['png'], case['dpi'], case['rotate']))
-        row = dict(id=case['id'], slice=case['slice'], language=case['language'], image_sha256=case['image_sha256'], engines={})
-        for engine in engines:
-            outcome = run_case(engine, case, files, args.runs, env)
-            output = outcome.pop('output', None)
-            if output is not None:
-                (args.out / f"{case['id']}-{engine.name}.md").write_text(output, encoding='utf-8')
-            row['engines'][engine.name] = outcome
-            print(f"{case['id']:<14} {engine.name:<10} {outcome['status']:<11} "
-                  f"CER {outcome['scores']['cer']:.4f} WER {outcome['scores']['wer'] if outcome['scores']['wer'] is not None else '  n/a'} "
-                  f"order {outcome['scores']['reading_order']}", flush=True)
-        results.append(row)
-    slices = {engine.name: slice_means(results, engine.name) for engine in engines}
+        binary = args.binary or build_cli('pdf-ocr-ocrs' if 'ocrs' in args.engine_names else 'pdf-ocr')
+    report = run_eval(args, cases, study_env(args, binary))
+    results = report_results(report, cases)
+    engine_names = names = args.engine_names + list(args.commands)  # noqa: F841
+    missing = [(row['id'], name) for row in results for name in names if name not in row['engines']]
+    if missing:
+        raise SystemExit(f'mira report lacks cases: {missing[:5]}')
+    for row in results:
+        for name in engine_names:
+            outcome = row['engines'][name]
+            s = outcome['scores']
+            print(f"{row['id']:<14} {name:<10} {outcome['status']:<11} CER {s['cer']:.4f} "
+                  f"WER {s['wer'] if s['wer'] is not None else '  n/a'} order {s['reading_order']}", flush=True)
+    slices = {name: slice_means(results, name) for name in engine_names}
     verdicts = {}
-    for engine in engines:
-        if engine.name != args.reference:
-            failures = compare(slices[engine.name], slices[args.reference], TOLERANCE)
-            verdicts[engine.name] = dict(passed=not failures, failures=failures)
+    for name in engine_names:
+        if name != args.reference:
+            failures = compare(slices[name], slices[args.reference], TOLERANCE)
+            verdicts[name] = dict(passed=not failures, failures=failures)
     baseline_result = None
     if args.write_baseline:
-        if args.cases:
-            raise SystemExit('--write-baseline needs the full corpus')
         bad = [row['id'] for row in results if row['engines'][args.reference]['status'] != 'ok']
         if bad:
             raise SystemExit(f'reference failed on {bad}; not writing baseline')
-        baseline = dict(reference=args.reference, tolerance=BASELINE_TOLERANCE,
-                        tesseract=_tesseract_version(),
-                        cases={row['id']: {k: row['engines'][args.reference]['scores'][k] for k in ('cer', 'wer', 'reading_order')} for row in results})
+        baseline = dict(reference=args.reference, tolerance=BASELINE_TOLERANCE, tesseract=_tesseract_version(),
+                        cases={row['id']: {k: row['engines'][args.reference]['scores'][k]
+                                           for k in ('cer', 'wer', 'reading_order')} for row in results})
         args.baseline.write_text(json.dumps(baseline, indent=2) + '\n')
     elif args.baseline.exists():
         baseline = json.loads(args.baseline.read_text())
@@ -488,13 +573,13 @@ def main(argv=None):
         scope='Synthetic pinned OCR corpus with authored ground truth; reference engine vs candidates.',
         source_revision=_git('rev-parse', 'HEAD'), source_dirty=bool(_git('status', '--porcelain')),
         platform=platform.platform(), tesseract=_tesseract_version(), reference=args.reference,
-        method=dict(runs=args.runs, warmups=1, timeout_seconds=args.timeout, candidate_tolerance=TOLERANCE,
-                    baseline_tolerance=BASELINE_TOLERANCE,
+        method=dict(eval='mira eval `ocr` (benchmarks/study/study.py)', runs=args.runs, warmups=timing.WARMUP,
+                    timeout_seconds=args.timeout, candidate_tolerance=TOLERANCE, baseline_tolerance=BASELINE_TOLERANCE,
                     metrics='CER/WER: edit distance over NFKC, whitespace-collapsed text (CJK: whitespace removed, WER n/a); '
                             'reading order: longest increasing subsequence of located truth lines.',
-                    timing='Fresh process end-to-end including model loading and rendering; scoring outside.',
-                    thread_environment={k: env[k] for k in ('OMP_THREAD_LIMIT', 'RTEN_NUM_THREADS', 'RAYON_NUM_THREADS')}),
-        engines={engine.name: engine.describe() for engine in engines},
+                    timing='timing.py: fresh process end-to-end including model loading and rendering; scoring outside.',
+                    thread_environment=THREAD_ENV),
+        engines={name: engine.describe() for name, engine in engines_from_env(study_env(args, binary)).items()},
         baseline_gate=baseline_result, candidate_verdicts=verdicts, slices=slices, cases=results)
     (args.out / 'summary.json').write_text(json.dumps(summary, indent=2, ensure_ascii=False) + '\n')
     print(json.dumps(dict(slices=slices, baseline_gate=baseline_result, candidate_verdicts=verdicts), indent=2))

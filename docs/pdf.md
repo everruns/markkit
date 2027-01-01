@@ -69,7 +69,7 @@ Layout spans and words (`pdf_layout`) always keep the decoded strings, and
 OCR text is already logical. This is not a full Unicode Bidi engine: it can't
 undo arbitrary visual permutations, vertical writing or broken character maps,
 and table columns stay in page order (left to right). On the known-answer set
-(`python3 scripts/rtl_corpus.py`, 28 PDFs, 188 lines) Markkit returns 184
+(`just bench pdf_rtl`, 28 PDFs, 188 lines) Markkit returns 184
 lines exactly; the 4 misses are single unshaped words whose order no rule can
 tell, and all four are flagged.
 

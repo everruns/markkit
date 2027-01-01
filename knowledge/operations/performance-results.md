@@ -76,8 +76,9 @@ Markdown come from one code path.
 | `public` | quality+speed | `benchmarks/study/run.py`: CI regression gate over `wcxb` + `agentdocbench`, Markkit only (see [Evaluation Harness](eval.md)) |
 | `wcxb`, `agentdocbench` | quality+speed | Python: markkit (+ anydoc, Blood AnyDoc) × public corpora |
 | `extract`, `pdf`, `qa` | quality | Rust: authored pages, PDF scenes, LLM questions |
-| `pdf_rtl` | quality | `scripts/rtl_corpus.py` known-answer set |
-| `ocr`, `ocr_engines` | quality+speed | `scripts/ocr_verify.py` (adoption gate), `scripts/compare_pdf_ocr.py` |
+| `pdf_rtl` | quality | Python `pdf_rtl` (`rtl.py`): markkit × generated RTL PDFs; `exact_lines` |
+| `ocr` | quality+speed | Python `ocr` (`ocr.py`): OCR engines × pinned OCR corpus; CER/WER/order; `ocr.py` is the CI gate around it |
+| `ocr_engines` | quality+speed | Python `ocr_engines`: `tesseract`, `ocrs` × AgentDocBench scans; `document_score`, `geometry_valid` |
 
 ## `native` metrics (per case)
 

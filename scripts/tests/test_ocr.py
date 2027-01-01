@@ -1,4 +1,4 @@
-"""OCR verification pipeline: corpus pins, PDF wrapping, metrics and gates."""
+"""`ocr` eval and gate: corpus pins, PDF wrapping, metrics, report mapping and gates."""
 import hashlib
 import json
 from pathlib import Path
@@ -7,10 +7,11 @@ import struct
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import zlib
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import ocr_verify as v  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "benchmarks/study"))
+import ocr as v  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -179,7 +180,35 @@ class Gates(unittest.TestCase):
                 v.parse_args(argv)
 
 
+def in_process(_args, _cases, env):
+    """Run the `ocr` eval in this process (no mira host): the report shape the gate reads."""
+    sys.path.insert(0, str(ROOT / 'benchmarks/study/vendor'))
+    import mira
+    ev = v.ocr_eval(mira, env)
+    cases = []
+    for sample in ev.samples:
+        for target in ev.targets:
+            t = ev.subject(sample, mira.RunCx(target=target.label))
+            cases.append(dict(eval='ocr', sample=sample.id, target=target.label,
+                              transcript=dict(error=t.error, metrics=t.metrics, metadata=t.metadata)))
+    return dict(cases=cases)
+
+
 class EndToEnd(unittest.TestCase):
+    def test_report_maps_unsupported_and_errors_to_failed_scores(self):
+        cases = [dict(id='a', slice='clean', language='eng', image_sha256='x')]
+        report = dict(cases=[
+            dict(eval='ocr', sample='a', target='t', transcript=dict(metrics=dict(ocr_cer=0.1, ocr_wer=0.2, ocr_reading_order=1.0, time_ms=1500.0))),
+            dict(eval='ocr', sample='a', target='o', transcript=dict(error='no', metadata=dict(unsupported=True))),
+            dict(eval='wcxb', sample='a', target='x', transcript={})])
+        rows = v.report_results(report, cases)
+        self.assertEqual(rows[0]['engines']['t']['scores'], dict(cer=0.1, wer=0.2, reading_order=1.0))
+        self.assertEqual(rows[0]['engines']['t']['median_seconds'], 1.5)
+        self.assertEqual(rows[0]['engines']['o']['status'], 'unsupported')
+        self.assertEqual(rows[0]['engines']['o']['scores'], v.FAILED_SCORE)
+        self.assertNotIn('x', rows[0]['engines'])
+
+    @unittest.mock.patch.object(v, 'run_eval', in_process)
     def test_command_engines_are_scored_and_gated(self):
         with tempfile.TemporaryDirectory() as tmp:
             directory = Path(tmp)

@@ -87,21 +87,19 @@ SUITES = (
           "extraction PRs", (), (), mira="rust:extract", headline="markkit_expectations", group_by="category"),
     Suite("pdf", "quality", "Markkit only", "20 authored PDF scenes", "PDF PRs", (), (), mira="rust:pdf",
           headline="text_fidelity", group_by="category"),
-    Suite("pdf_rtl", "quality", "Markkit only", "generated Arabic/Hebrew/Persian/Urdu PDFs", "RTL PRs",
-          (["cargo", "build", "--release", "-p", "markkit-cli"],
-           ["python3", "scripts/rtl_corpus.py", "generate", "{out}/corpus"],
-           ["python3", "scripts/rtl_corpus.py", "score", "{out}/corpus", "target/release/mk"]),
-          (("report.md", "md"),), stdout="report.md", needs="ReportLab, libfribidi, fonts-noto-core"),
+    Suite("pdf_rtl", "quality", "Markkit only", "generated Arabic/Hebrew/Persian/Urdu PDFs (rtl.py)", "RTL PRs",
+          (), (), mira="python:pdf_rtl", headline="exact_lines", group_by="category",
+          needs="ReportLab, libfribidi, fonts-noto-core"),
     Suite("qa", "quality", "Markkit Markdown vs raw HTML as LLM context", "23 questions", "on request (paid)",
           (), (), mira="rust:qa", headline="answer_correct", group_by="category",
           needs="ANTHROPIC_API_KEY / OPENROUTER_API_KEY (doppler run --)"),
     Suite("ocr", "quality+speed", "Tesseract reference vs candidate OCR engines (adoption gate)",
           "pinned OCR corpus (eng, ukr, chi_sim)", "OCR PRs; CI runs tesseract only",
-          (["python3", "scripts/ocr_verify.py", "--out", "{out}"],), (("summary.json", "json"),)),
-    Suite("ocr_engines", "quality+speed", "Tesseract vs ocrs inside Markkit", "public scanned PDFs",
-          "OCR PRs",
-          ([VENV_PY, "scripts/compare_pdf_ocr.py", "--out", "{out}"],), (("summary.json", "json"),),
-          needs="bench-setup, just ocr-models"),
+          (["python3", "benchmarks/study/ocr.py", "--out", "{out}"],), (("summary.json", "json"),),
+          needs="bench-setup (mira), tesseract; gate over the mira eval `ocr`"),
+    Suite("ocr_engines", "quality+speed", "Tesseract vs ocrs inside Markkit", "AgentDocBench scanned PDFs",
+          "OCR PRs", (), (), mira="python:ocr_engines", headline="document_score", group_by="category",
+          needs="bench-setup, just ocr-models (--models DIR)"),
     Suite("wcxb", "quality+speed", "Markkit default vs main_content", "WCXB pages (public corpus, PR slice)",
           "extraction PRs", (), (), mira="python:wcxb", headline="f1", group_by="category", needs="bench-setup"),
     Suite("agentdocbench", "quality+speed",
@@ -247,6 +245,8 @@ def engine_options(args: list[str]) -> tuple[list[str], dict, list[str]]:
         elif a == "--legacy":
             env["MARKKIT_LEGACY_MANIFEST"] = "build"
             label.append("legacy")
+        elif a == "--models":
+            env["MARKKIT_OCR_MODELS"] = str(Path(next(it, "")).expanduser().resolve())
         else:
             rest.append(a)
     return rest, env, label
@@ -267,6 +267,15 @@ def mira_command(suite: Suite, out: Path, args: list[str]) -> tuple[list[str], d
                 env["ANYDOC_WASM_DIR"] = str(engines.install_anydoc_wasm())
         elif extra.pop("ANYDOC_BIN", None):
             env["ANYDOC_BIN"] = str(engines.build_anydoc())
+        if eval_name == "ocr_engines":
+            import ocr_engines  # noqa: PLC0415
+            models = extra.pop("MARKKIT_OCR_MODELS", str(ROOT / "target" / "ocr-models"))
+            env.update(MARKKIT_OCR_COMPARE="1", MARKKIT_OCR_MODELS=models,
+                       MARKKIT_OCR_BIN=str(ocr_engines.build(models)))
+        if eval_name == "pdf_rtl":
+            corpus = SCRATCH / "pdf_rtl-corpus"
+            subprocess.run([sys.executable, str(STUDY_DIR / "rtl.py"), "generate", str(corpus)], cwd=ROOT, check=True)
+            env["MARKKIT_RTL_DIR"] = str(corpus)
         if extra.pop("MARKKIT_LEGACY_MANIFEST", None):
             import prepare  # noqa: PLC0415
             env["MARKKIT_LEGACY_MANIFEST"] = str(prepare.prepare_legacy(
@@ -512,6 +521,13 @@ def mira_markdown(suite: Suite, data: dict) -> str:
                 scores.append(f"{r['score']:.3f}" + (f" ({r['failed']} failed)" if r["failed"] else ""))
             times.append(f"{r['time_ms']:.1f}" if r and r["time_ms"] is not None else "-")
         lines.append(f"| {g} | " + " | ".join(scores + times) + " |")
+    counted = [r for r in mira_rows(data) if "lines_total" in r["metrics"]]
+    if counted:  # pdf_rtl: line totals, as the known-answer set is usually quoted
+        hits = sum(r["metrics"]["lines_exact"] for r in counted)
+        total = sum(r["metrics"]["lines_total"] for r in counted)
+        flagged = sum(1 for r in counted if r["metrics"].get("rtl_flagged"))
+        lines += ["", f"Exact lines: **{hits:.0f}/{total:.0f}**; {flagged} of {len(counted)} files carry "
+                  "`pdf_rtl_uncertain`."]
     failures = [r for r in mira_rows(data) if r["error"]]
     if failures:
         lines += ["", "Failures (scored 0):", ""]

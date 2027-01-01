@@ -7,9 +7,13 @@ evals of the Mira study `study.py` (`wcxb`, `agentdocbench`), run locally and in
 
 | File | Role |
 |------|------|
-| `study.py` | Mira study: evals, samples, targets (engines), scorers |
-| `engines.py` | Engines as targets: Markkit, anydoc (`--anydoc`), Blood AnyDoc (`--blood DIR`) |
-| `timing.py` | The shared process-timing method and metric names |
+| `study.py` | Mira study: registers every Python-hosted eval (`wcxb`, `agentdocbench`, `wasm_speed`, `ocr`, `ocr_engines`, `pdf_rtl`) |
+| `engines.py` | Engines as targets: Markkit, anydoc (`--anydoc`), Blood AnyDoc (`--blood DIR`), Markkit Wasm builds |
+| `timing.py` | The shared process-timing method and metric names (+ `peak_rss_bytes`) |
+| `wasm_timer.mjs` | In-process Wasm timer for `wasm_speed` (same batch method as `markkit-eval/src/timing.rs`) |
+| `ocr.py` | `ocr` eval (pinned OCR corpus, CER/WER/order) and its gate (`just bench ocr`, CI) |
+| `ocr_engines.py` | `ocr_engines` eval helpers: OCR backends as targets, geometry check, model pins |
+| `rtl.py` | `pdf_rtl` eval: generated RTL PDFs, exact lines |
 | `scoring.py` | Upstream scorers; part of the corpus/scorer contract |
 | `prepare.py`, `common.py`, `pins.json`, `*-corpus.json` | Pinned, verified inputs (`--legacy`: LibreOffice re-saves) |
 | `run.py` | CI regression gate (`just bench public`): Markkit only, fixed baseline |

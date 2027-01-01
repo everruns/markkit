@@ -1,9 +1,15 @@
 #!/usr/bin/env python3
-"""Known-answer right-to-left PDF text-layer eval (Arabic, Hebrew, Persian, Urdu).
+"""The `pdf_rtl` mira eval: known-answer right-to-left PDF text (Arabic, Hebrew, Persian, Urdu).
 
-    python3 scripts/rtl_corpus.py generate DIR    # write PDFs + truth.json
-    python3 scripts/rtl_corpus.py score DIR MK    # MK = path to the mk binary
-    python3 scripts/rtl_corpus.py fixture OUT.pdf # small visual-Hebrew fixture
+    just bench pdf_rtl                                 # generate, then run the eval
+    python3 benchmarks/study/rtl.py generate DIR       # write PDFs + truth.json
+    python3 benchmarks/study/rtl.py fixture OUT.pdf    # small visual-Hebrew fixture
+
+The eval (registered in study.py when MARKKIT_RTL_DIR names a generated set):
+one sample per PDF, target markkit (release `mk extract --json`, shared process
+timing), scorer `exact_lines` = share of truth lines extracted exactly; metrics
+`lines_exact`, `lines_total` and `rtl_flagged` (the `pdf_rtl_uncertain`
+warning). Category = source kind (logical, visual-rtl, unshaped, ...).
 
 Test-only dependencies: ReportLab, libfribidi (log2vis builds the visual
 strings), DejaVu Sans and Noto Naskh Arabic (fonts-noto-core). The case design
@@ -13,8 +19,8 @@ visual pages. No reference library takes part in extraction.
 """
 import ctypes as c
 import json
+import os
 import pathlib
-import subprocess
 import sys
 
 FONTS = [('Sans', '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'),
@@ -105,35 +111,50 @@ def generate(root):
     print(f'{len(cases)} files in {root}')
 
 
-def score(root, mk):
-    cases = json.loads((root / 'truth.json').read_text())
-    total = ok = flagged = 0
-    by = {}
-    misses = []
-    for c in cases:
-        out = subprocess.run([mk, 'extract', '--file', str(root / c['file']), '--json'],
-                             capture_output=True, text=True, check=True)
-        j = json.loads(out.stdout)
-        got = [l.strip() for l in j['markdown'].split('\n') if l.strip()]
-        warn = any(w['code'] == 'pdf_rtl_uncertain' for w in j.get('warnings', []))
-        flagged += warn
-        kind = c['file'].split('-', 1)[1].removesuffix('.pdf')
-        for i, e in enumerate(c['lines']):
-            g = got[i] if i < len(got) else ''
-            total += 1
-            hit = g == e
-            ok += hit
-            b = by.setdefault(kind, [0, 0])
-            b[0] += hit
-            b[1] += 1
-            if not hit:
-                misses.append((c['file'], e, g, warn))
-    print('| Source | Exact lines |\n| --- | ---: |')
-    for k, (h, n) in sorted(by.items()):
-        print(f'| {k} | {h}/{n} |')
-    print(f'| **Total** | **{ok}/{total}** |\n\n{flagged} of {len(cases)} files carry `pdf_rtl_uncertain`.')
-    for f, e, g, w in misses:
-        print(f'- miss {f}: expected `{e}`, got `{g}`' + (' (flagged)' if w else ''))
+def kind(file_name):
+    return file_name.split('-', 1)[1].removesuffix('.pdf')
+
+
+def grade(expected, markdown):
+    """(exact lines, total lines) of `expected` at the same position in `markdown`."""
+    got = [line.strip() for line in markdown.split('\n') if line.strip()]
+    hits = sum(1 for i, line in enumerate(expected) if i < len(got) and got[i] == line)
+    return hits, len(expected)
+
+
+def rtl_eval(mira, env=os.environ):
+    import timing
+    root = pathlib.Path(env['MARKKIT_RTL_DIR'])
+    mk = env['MARKKIT_BIN']
+    cases = {c['file']: c for c in json.loads((root / 'truth.json').read_text())}
+
+    def subject(sample, _cx):
+        case = cases[sample.id]
+        meta = dict(engine='markkit', format='pdf', category=kind(case['file']), order=case['order'])
+        result = timing.run_process([mk, 'extract', '--file', str(root / case['file']), '--json'])
+        if 'error' in result:
+            return mira.transcript(error=result['error'], error_kind='subject', metadata=meta)
+        document = json.loads(result['output'])
+        hits, total = grade(case['lines'], document['markdown'])
+        flagged = any(w['code'] == 'pdf_rtl_uncertain' for w in document.get('warnings', []))
+        metrics = dict(result['metrics'], lines_exact=float(hits), lines_total=float(total), rtl_flagged=float(flagged))
+        return mira.transcript(document['markdown'], timing=mira.Timing(duration_ms=int(metrics['time_ms'])),
+                               metrics=metrics, metadata=meta)
+
+    def exact(_sample, transcript):
+        if transcript.error:
+            return mira.make_score('exact_lines', 0.0, False, str(transcript.error)[:200])
+        m = transcript.metrics
+        flag = ' (flagged pdf_rtl_uncertain)' if m.get('rtl_flagged') else ''
+        return mira.make_score('exact_lines', m['lines_exact'] / m['lines_total'], True,
+                               f"{m['lines_exact']:.0f}/{m['lines_total']:.0f} lines exact{flag}")
+
+    return mira.Eval(name='pdf_rtl', subject=subject,
+                     samples=[mira.Sample(f, tags=[kind(f), f.split('-', 1)[0]],
+                                          metadata=dict(category=kind(f), language=f.split('-', 1)[0]))
+                              for f in cases],
+                     targets=[mira.target('markkit')], scorers=[mira.scorer('exact_lines', exact)],
+                     metadata=dict(timing='process', headline='exact_lines'))
 
 
 def fixture(out):
@@ -144,8 +165,6 @@ if __name__ == '__main__':
     cmd = sys.argv[1]
     if cmd == 'generate':
         generate(pathlib.Path(sys.argv[2]))
-    elif cmd == 'score':
-        score(pathlib.Path(sys.argv[2]), sys.argv[3])
     elif cmd == 'fixture':
         fixture(sys.argv[2])
     else:

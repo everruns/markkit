@@ -55,20 +55,19 @@ recorded in [Native Dependencies](../security/native-dependencies.md).
 ## OCR backend comparison
 
 `just ocr-models` prepares size/SHA256-pinned official example models with
-CC-BY-SA 4.0 attribution; `just bench ocr_engines` runs `scripts/compare_pdf_ocr.py` in the
-public scorer venv. It builds the release CLI with pdf-ocr-ocrs, verifies models
-and the unchanged public manifest, then evaluates all three existing scanned PDFs
-with both engines. Rendering, layout heuristics and scorer contracts are shared.
+CC-BY-SA 4.0 attribution; `just bench ocr_engines` runs the mira eval
+`ocr_engines` (`benchmarks/study/ocr_engines.py`): it builds the release CLI with
+pdf-ocr-ocrs, verifies the model pins, and runs the AgentDocBench scanned PDFs
+with `tesseract` and `ocrs` as targets, scored by the `agentdocbench` scorers.
+Rendering, layout heuristics and scorer contracts are shared.
 
-Each engine has one untimed warm-up per document followed by three fresh-process
-runs (order alternates). RTEN_NUM_THREADS, RAYON_NUM_THREADS and OMP_THREAD_LIMIT
-are one; ocrs runs with an empty PATH. Timing includes startup/model loading and
-rendering; scoring is outside the measured interval. Linux peak process-tree RSS
-is sampled every 10ms (shared pages can be counted twice). JSON retains raw
-measurements, source/binary/model/input provenance, document/order/table scores,
-word counts and geometry checks. Valid geometry requires finite positive in-page
-boxes and consistent IDs. Exact-word matched bounding-box IoU measures engine
-agreement, not localization accuracy: public scans lack ground-truth word boxes.
+Timing is the shared process method (one warm-up, median of three fresh
+processes). RTEN_NUM_THREADS, RAYON_NUM_THREADS and OMP_THREAD_LIMIT are one;
+ocrs runs with an empty PATH. Peak memory is `peak_rss_bytes` (wait4 rusage:
+largest resident set of the process or a waited descendant; before 2027-01-01
+a 10 ms sampled process-tree sum). Valid geometry (`geometry_valid`) requires
+finite positive in-page boxes and consistent IDs. The cross-engine bounding-box
+IoU of the old script is not computed: it measured agreement, not accuracy.
 The authored model-backed integration test checks independent known text bounds.
 
 Recorded comparison: [ocrs results, 2026-10-28](../../benchmarks/results/ocr_engines/2026-10-28-ocrs.json).
@@ -86,7 +85,9 @@ removed from comparisons if execution/geometry/repeatability fails.
 
 ## OCR verification pipeline
 
-Adoption gate for any OCR engine (`just bench ocr`, `scripts/ocr_verify.py`).
+Adoption gate for any OCR engine (`just bench ocr`, `benchmarks/study/ocr.py`): the
+mira eval `ocr` (engines = targets, pages = samples, CER/WER/order = scorers) plus
+the gates below, applied to its report.
 Upstream accuracy claims do not count: an engine is adopted only after it passes
 here. Tesseract is the reference.
 
@@ -110,8 +111,8 @@ here. Tesseract is the reference.
 - **Metrics**: CER and WER are edit distance over NFKC, whitespace-collapsed
   text with Markdown syntax (headings, table pipes, escapes) removed; CJK drops
   whitespace and has no WER. Reading order is the longest increasing subsequence
-  of located truth lines over all truth lines. Time and peak process-tree RSS
-  are medians of fresh-process runs after a warm-up.
+  of located truth lines over all truth lines. Time (median) and peak RSS come
+  from the shared process timing (`timing.py`, `--runs`, default 1 in the gate).
 - **Gates**: (1) baseline: Tesseract per-case scores in
   `crates/markkit-eval/data/ocr/baseline.json` (tolerance CER +0.02, WER +0.03,
   order −0.05; coverage must match) fail CI on regression. `--write-baseline`
@@ -469,7 +470,7 @@ image-only PDFs, but keeps the text pages of mixed ones.
 
 ## Right-to-left PDF text
 
-`just bench pdf_rtl` generates a known-answer set (`scripts/rtl_corpus.py`: ReportLab +
+`just bench pdf_rtl` generates a known-answer set and runs the mira eval `pdf_rtl` (`benchmarks/study/rtl.py`: ReportLab +
 FriBidi, Arabic/Hebrew/Persian/Urdu, logical / visual RTL / visual LTR / unshaped /
 isolated words, after Blood AnyDoc's RTL cases) and scores exact logical lines from
 `mk extract`. Recorded run: [pdf-rtl-2026-12-31](../../benchmarks/results/pdf_rtl/2026-12-31.md),
