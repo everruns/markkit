@@ -17,6 +17,9 @@
 //!   `<template>` contents go to a detached fragment child (the walker never
 //!   renders templates). Doctype, comments and processing instructions are
 //!   kept as nodes so sibling-based logic sees the same tree as before.
+//! - Hot views (`view`, `value`, `wrap`) are `inline(always)` in optimized
+//!   builds only: forced inlining made the recursive converters' debug frames
+//!   ~6 KB, and a nesting-capped page overflowed a 2 MB test thread stack.
 
 use std::borrow::Cow;
 use std::cell::{Ref, RefCell};
@@ -342,7 +345,8 @@ impl Tree {
         &mut self.nodes[id.0 as usize]
     }
 
-    #[inline(always)]
+    #[cfg_attr(debug_assertions, inline)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(super) fn str(&self, span: Span) -> &str {
         &self.text[span.start..span.start + span.len]
     }
@@ -365,7 +369,8 @@ impl Tree {
         }
     }
 
-    #[inline(always)]
+    #[cfg_attr(debug_assertions, inline)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     fn view<'a>(&'a self, slot: &'a Slot) -> Node<'a> {
         match &slot.kind {
             Kind::Document => Node::Document,
@@ -700,7 +705,8 @@ impl<'a> NodeRef<'a> {
         self.tree
     }
 
-    #[inline(always)]
+    #[cfg_attr(debug_assertions, inline)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(crate) fn value(&self) -> Node<'a> {
         self.tree.view(self.tree.slot(self.id))
     }
@@ -786,12 +792,14 @@ impl<'a> Iterator for Traverse<'a> {
 pub(crate) struct ElementRef<'a>(NodeRef<'a>);
 
 impl<'a> ElementRef<'a> {
-    #[inline(always)]
+    #[cfg_attr(debug_assertions, inline)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(crate) fn wrap(node: NodeRef<'a>) -> Option<Self> {
         node.value().is_element().then_some(ElementRef(node))
     }
 
-    #[inline(always)]
+    #[cfg_attr(debug_assertions, inline)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(crate) fn value(&self) -> Element<'a> {
         match self.0.value() {
             Node::Element(e) => e,

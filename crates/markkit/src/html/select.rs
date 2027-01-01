@@ -136,7 +136,8 @@ impl Selector {
         tags.all(|t| t == Some(first)).then_some(first)
     }
 
-    #[inline(always)]
+    #[cfg_attr(debug_assertions, inline)]
+    #[cfg_attr(not(debug_assertions), inline(always))]
     pub(crate) fn matches(&self, el: &ElementRef<'_>) -> bool {
         // Quick reject by atom: HTML element names are lower case, so an
         // atom mismatch is a name mismatch (foreign elements take the full
