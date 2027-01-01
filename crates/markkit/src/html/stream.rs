@@ -38,7 +38,9 @@ use html5ever::{LocalName, QualName, local_name, ns};
 
 use super::nesting::script_end;
 
-use super::dom::{Element, Html, Node, NodeId, Tree};
+use super::dom::{Attr, Html, Kind as NodeKind, NewElement, NodeId, Span, Tree};
+#[cfg(test)]
+use super::dom::Node;
 use super::nesting::{RAW_TEXT, UNCOUNTED, VOID, one_of};
 
 /// Why the streaming builder declined an input (`auto` then uses html5ever).
@@ -84,7 +86,7 @@ enum Fmt {
     El {
         id: NodeId,
         name: LocalName,
-        attrs: Vec<(QualName, StrTendril)>,
+        attrs: Vec<Attr>,
     },
 }
 
@@ -322,13 +324,17 @@ impl NameCache {
 /// Build the tree html5ever would build for `cap_nesting(html, cap)`, or say
 /// why this input is outside the supported subset.
 pub(crate) fn build(html: &str, cap: usize, capacity: usize) -> R<Html> {
+    // Tendril offsets are u32; a larger input just copies each value.
+    let whole = u32::try_from(html.len())
+        .ok()
+        .map(|_| StrTendril::from_slice(html));
     let mut b = Builder {
         src: html,
-        // Tendril offsets are u32; a larger input just copies each value.
-        whole: u32::try_from(html.len())
-            .ok()
-            .map(|_| StrTendril::from_slice(html)),
-        tree: Tree::with_capacity(capacity),
+        tree: whole.as_ref().map_or_else(
+            || Tree::with_capacity(capacity),
+            |w| Tree::with_source(capacity, w.clone()),
+        ),
+        whole,
         mode: Mode::Initial,
         stack: Vec::with_capacity(32),
         form: None,
@@ -527,7 +533,7 @@ impl Builder<'_> {
                     // need html5ever's public-id tables.
                     let plain = text[7..].trim_ascii().eq_ignore_ascii_case(b"html");
                     self.quirks = if plain { Some(false) } else { None };
-                    let id = self.tree.orphan(Node::Doctype);
+                    let id = self.tree.orphan(NodeKind::Doctype);
                     self.tree.append(Tree::DOCUMENT, id);
                     self.mode = Mode::BeforeHtml;
                 }
@@ -624,7 +630,7 @@ impl Builder<'_> {
             return unsupported("NUL in a tag name");
         }
         let name = self.names.get(&lower(&src[start..j]));
-        let mut attrs: Vec<(QualName, StrTendril)> = Vec::new();
+        let mut attrs: Vec<Attr> = Vec::new();
         let mut self_closing = false;
         loop {
             while b.get(j).is_some_and(|&c| CLASS[c as usize] == C_WS) {
@@ -662,7 +668,7 @@ impl Builder<'_> {
             while j < b.len() && is_ws(b[j]) {
                 j += 1;
             }
-            let mut value = StrTendril::new();
+            let mut value = Span::default();
             if b.get(j) == Some(&b'=') {
                 j += 1;
                 while j < b.len() && is_ws(b[j]) {
@@ -697,18 +703,26 @@ impl Builder<'_> {
                     let mut buf = std::mem::take(&mut self.buf);
                     buf.clear();
                     let r = decode(raw, true, &mut buf);
-                    let t = StrTendril::from_slice(&buf);
+                    let t = self.tree.push_str(&buf);
                     self.buf = buf;
                     r?;
                     t
+                } else if raw.is_empty() {
+                    Span::default()
+                } else if self.whole.is_none() {
+                    self.tree.push_str(raw)
                 } else {
-                    self.share(raw)
+                    // The tree's value store starts with the source.
+                    Tree::source_span(raw.as_ptr() as usize - src.as_ptr() as usize, raw)
                 };
             }
             let aname = self.names.get(&lower(aname));
             // Duplicate attributes: the first one wins (atoms compare by id).
-            if !attrs.iter().any(|(n, _)| n.local == aname) {
-                attrs.push((QualName::new(None, ns!(), aname), value));
+            if !attrs.iter().any(|a| a.name.local == aname) {
+                attrs.push(Attr {
+                    name: QualName::new(None, ns!(), aname),
+                    value,
+                });
             }
         }
         let before_gt = b[..j - 1].iter().rposition(|&c| !is_ws(c));
@@ -821,7 +835,7 @@ impl Builder<'_> {
     fn open_template(&mut self, tag: Tag, flags: u8) {
         self.afl.push(Fmt::Marker);
         let id = self.insert(tag, flags, true);
-        let contents = self.tree.orphan(Node::Fragment);
+        let contents = self.tree.orphan(NodeKind::Fragment);
         self.tree.append(id, contents);
         self.templates.push((Mode::InTemplate, contents));
         self.mode = Mode::InTemplate;
@@ -878,7 +892,7 @@ impl Builder<'_> {
         }
     }
 
-    fn open_html(&mut self, attrs: Vec<(QualName, StrTendril)>) {
+    fn open_html(&mut self, attrs: Vec<Attr>) {
         let id = self.element(local_name!("html"), attrs);
         self.tree.append(Tree::DOCUMENT, id);
         self.stack.push(Open {
@@ -889,13 +903,13 @@ impl Builder<'_> {
         self.mode = Mode::BeforeHead;
     }
 
-    fn open_head(&mut self, attrs: Vec<(QualName, StrTendril)>) {
+    fn open_head(&mut self, attrs: Vec<Attr>) {
         let tag = Tag::new(local_name!("head"), attrs);
         self.insert(tag, SPECIAL, true);
         self.mode = Mode::InHead;
     }
 
-    fn open_body(&mut self, attrs: Vec<(QualName, StrTendril)>) {
+    fn open_body(&mut self, attrs: Vec<Attr>) {
         let tag = Tag::new(local_name!("body"), attrs);
         self.insert(tag, SPECIAL, true);
         self.mode = Mode::InBody;
@@ -907,15 +921,15 @@ impl Builder<'_> {
             Mode::AfterBody => self.stack[0].id,
             _ => self.target(),
         };
-        let id = self.tree.orphan(Node::Comment);
+        let id = self.tree.orphan(NodeKind::Comment);
         self.tree.append(parent, id);
     }
 
-    fn element(&mut self, name: LocalName, attrs: Vec<(QualName, StrTendril)>) -> NodeId {
-        self.tree.orphan(Node::Element(Element {
+    fn element(&mut self, name: LocalName, attrs: Vec<Attr>) -> NodeId {
+        self.tree.orphan_element(NewElement {
             name: QualName::new(None, ns!(html), name),
             attrs,
-        }))
+        })
     }
 
     fn insert(&mut self, tag: Tag, flags: u8, push: bool) -> NodeId {
@@ -1051,14 +1065,17 @@ impl Builder<'_> {
         let attrs = tag
             .attrs
             .into_iter()
-            .map(|(n, v)| (adjust_svg_attr(n), v))
+            .map(|a| Attr {
+                name: adjust_svg_attr(a.name),
+                value: a.value,
+            })
             .collect();
         let integration = matches!(&*name, "title" | "desc" | "foreignObject");
         let parent = self.target();
-        let id = self.tree.orphan(Node::Element(Element {
+        let id = self.tree.orphan_element(NewElement {
             name: QualName::new(None, ns!(svg), name.clone()),
             attrs,
-        }));
+        });
         self.tree.append(parent, id);
         if !tag.self_closing {
             let flags = FOREIGN | if integration { INTEGRATION } else { 0 };
@@ -1123,7 +1140,7 @@ impl Builder<'_> {
             && tag
                 .attrs
                 .iter()
-                .any(|(n, _)| matches!(&*n.local, "color" | "face" | "size")));
+                .any(|a| matches!(&*a.name.local, "color" | "face" | "size")));
         if breakout {
             return unsupported(format!("<{}> inside <svg>", &*tag.name));
         }
@@ -1252,7 +1269,10 @@ impl Builder<'_> {
                     && tag
                         .attrs
                         .iter()
-                        .any(|(n, v)| &*n.local == "type" && v.eq_ignore_ascii_case("hidden")) =>
+                        .any(|a| {
+                            &*a.name.local == "type"
+                                && self.tree.str(a.value).eq_ignore_ascii_case("hidden")
+                        }) =>
             {
                 self.insert(tag, flags, false);
                 Ok(())
@@ -2038,8 +2058,12 @@ impl Builder<'_> {
     /// Insert a formatting element and push it on the list (Noah's ark:
     /// at most three equal ones after the last marker).
     fn insert_formatting(&mut self, tag: Tag, flags: u8) -> R {
-        let mut sorted: Vec<(&str, &str)> =
-            tag.attrs.iter().map(|(n, v)| (&*n.local, &**v)).collect();
+        let tree = &self.tree;
+        let mut sorted: Vec<(&str, &str)> = tag
+            .attrs
+            .iter()
+            .map(|a| (&*a.name.local, tree.str(a.value)))
+            .collect();
         sorted.sort_unstable();
         let mut first = None;
         let mut matches = 0;
@@ -2050,8 +2074,10 @@ impl Builder<'_> {
             if *name != tag.name || attrs.len() != sorted.len() {
                 continue;
             }
-            let mut other: Vec<(&str, &str)> =
-                attrs.iter().map(|(n, v)| (&*n.local, &**v)).collect();
+            let mut other: Vec<(&str, &str)> = attrs
+                .iter()
+                .map(|a| (&*a.name.local, tree.str(a.value)))
+                .collect();
             other.sort_unstable();
             if other == sorted {
                 first = Some(i);
@@ -2406,7 +2432,7 @@ fn normalize_newlines(s: &str, out: &mut String) {
 
 struct Tag {
     name: LocalName,
-    attrs: Vec<(QualName, StrTendril)>,
+    attrs: Vec<Attr>,
     /// Honoured for SVG elements only (HTML void ones are void anyway).
     self_closing: bool,
     /// `cap_nesting`'s notion: the last non-space byte before `>` is `/`
@@ -2416,7 +2442,7 @@ struct Tag {
 }
 
 impl Tag {
-    fn new(name: LocalName, attrs: Vec<(QualName, StrTendril)>) -> Self {
+    fn new(name: LocalName, attrs: Vec<Attr>) -> Self {
         Tag {
             name,
             attrs,
@@ -2611,11 +2637,11 @@ mod tests {
                         Node::Doctype => out.push_str("#doctype"),
                         Node::Comment => out.push_str("#comment"),
                         Node::ProcessingInstruction => out.push_str("#pi"),
-                        Node::Text(t) => out.push_str(&format!("{:?}", &**t)),
+                        Node::Text(t) => out.push_str(&format!("{t:?}")),
                         Node::Element(el) => {
-                            out.push_str(&format!("<{:?}:{}", el.name.ns, el.name.local));
-                            for (k, v) in &el.attrs {
-                                out.push_str(&format!(" {:?}:{}={:?}", k.ns, k.local, &**v));
+                            out.push_str(&format!("<{:?}:{}", el.qual().ns, el.qual().local));
+                            for (k, v) in el.qual_attrs() {
+                                out.push_str(&format!(" {:?}:{}={v:?}", k.ns, k.local));
                             }
                             out.push('>');
                         }

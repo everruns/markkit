@@ -530,7 +530,7 @@ impl HtmlPage {
     fn self_hidden(&self, el: ElementRef<'_>) -> bool {
         let e = el.value();
         e.is_non_content()
-            || e.name.local == local_name!("head")
+            || *e.local() == local_name!("head")
             || (!self.config.include_hidden_content && e.hidden_by_attrs())
     }
 

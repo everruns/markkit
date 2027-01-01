@@ -70,17 +70,45 @@ impl Deref for Text {
     }
 }
 
-/// An element: qualified name and attributes in source order.
-#[derive(Debug, Clone)]
-pub(crate) struct Element {
-    pub(super) name: QualName,
-    pub(super) attrs: Vec<(QualName, StrTendril)>,
+/// A byte range of the tree's source ([`Tree::with_source`]) or, with
+/// [`Span::DATA`] set in `start`, of its value store.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) struct Span {
+    start: usize,
+    len: usize,
 }
 
-impl Element {
+impl Span {
+    const DATA: usize = 1 << (usize::BITS - 1);
+}
+
+/// One attribute in [`Tree::attrs`]: its name and a span of its value.
+#[derive(Debug, Clone)]
+pub(super) struct Attr {
+    pub(super) name: QualName,
+    pub(super) value: Span,
+}
+
+/// An element: qualified name and attributes in source order (a view into
+/// its [`Tree`]; attributes live in one array per page, values in one
+/// string).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Element<'a> {
+    tree: &'a Tree,
+    name: &'a QualName,
+    attrs: &'a [Attr],
+}
+
+impl<'a> Element<'a> {
     /// Local name (lower-case for HTML elements).
-    pub(crate) fn name(&self) -> &str {
+    pub(crate) fn name(&self) -> &'a str {
         &self.name.local
+    }
+
+    /// Qualified name.
+    #[cfg(test)]
+    pub(crate) fn qual(&self) -> &'a QualName {
+        self.name
     }
 
     /// In the HTML namespace (names lower case).
@@ -89,24 +117,36 @@ impl Element {
     }
 
     /// Local name as an atom.
-    pub(crate) fn local(&self) -> &html5ever::LocalName {
+    pub(crate) fn local(&self) -> &'a html5ever::LocalName {
         &self.name.local
     }
 
+    fn value_of(&self, a: &Attr) -> &'a str {
+        self.tree.str(a.value)
+    }
+
     /// Value of a no-namespace attribute.
-    pub(crate) fn attr(&self, name: &str) -> Option<&str> {
+    pub(crate) fn attr(&self, name: &str) -> Option<&'a str> {
         self.attrs
             .iter()
-            .find(|(n, _)| n.ns == ns!() && &*n.local == name)
-            .map(|(_, v)| &**v)
+            .find(|a| a.name.ns == ns!() && &*a.name.local == name)
+            .map(|a| self.value_of(a))
     }
 
     /// No-namespace attributes as `(name, value)`.
-    pub(crate) fn attrs(&self) -> impl Iterator<Item = (&str, &str)> {
+    pub(crate) fn attrs(&self) -> impl Iterator<Item = (&'a str, &'a str)> + use<'a> {
+        let me = *self;
         self.attrs
             .iter()
-            .filter(|(n, _)| n.ns == ns!())
-            .map(|(n, v)| (&*n.local, &**v))
+            .filter(|a| a.name.ns == ns!())
+            .map(move |a| (&*a.name.local, me.value_of(a)))
+    }
+
+    /// Every attribute with its qualified name (tests, dumps).
+    #[cfg(test)]
+    pub(crate) fn qual_attrs(&self) -> impl Iterator<Item = (&'a QualName, &'a str)> + use<'a> {
+        let me = *self;
+        self.attrs.iter().map(move |a| (&a.name, me.value_of(a)))
     }
 
     /// Hidden by its own `hidden`, `aria-hidden` or inline `style`
@@ -114,18 +154,18 @@ impl Element {
     /// compares: it runs for every element of every page.
     pub(crate) fn hidden_by_attrs(&self) -> bool {
         let (mut hidden, mut aria, mut style) = (None, None, None);
-        for (n, v) in &self.attrs {
-            if n.ns != ns!() {
+        for a in self.attrs {
+            if a.name.ns != ns!() {
                 continue;
             }
-            let slot = match n.local {
+            let slot = match a.name.local {
                 local_name!("hidden") => &mut hidden,
                 local_name!("aria-hidden") => &mut aria,
                 local_name!("style") => &mut style,
                 _ => continue,
             };
             // First occurrence wins, as `attr`.
-            slot.get_or_insert(&**v);
+            slot.get_or_insert(self.value_of(a));
         }
         if hidden.is_none() && aria.is_none() && style.is_none() {
             return false;
@@ -171,22 +211,23 @@ impl Element {
     }
 }
 
-#[derive(Debug, Clone)]
-pub(crate) enum Node {
+/// What a node is (a view into its [`Tree`]).
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Node<'a> {
     Document,
     /// Template contents.
     Fragment,
     Doctype,
     Comment,
-    Text(Text),
-    Element(Element),
+    Text(&'a str),
+    Element(Element<'a>),
     ProcessingInstruction,
 }
 
-impl Node {
-    pub(crate) fn as_element(&self) -> Option<&Element> {
+impl<'a> Node<'a> {
+    pub(crate) fn as_element(&self) -> Option<Element<'a>> {
         match self {
-            Node::Element(e) => Some(e),
+            Node::Element(e) => Some(*e),
             _ => None,
         }
     }
@@ -196,27 +237,74 @@ impl Node {
     }
 }
 
+/// Stored node kinds; elements keep their name in [`Slot::name`] and their
+/// attributes as a range of [`Tree::attrs`].
+#[derive(Debug, Clone)]
+pub(super) enum Kind {
+    Document,
+    Fragment,
+    Doctype,
+    Comment,
+    Text(Text),
+    Element { attrs: (u32, u32) },
+    ProcessingInstruction,
+}
+
+/// An element to create: name and attributes.
+pub(super) struct NewElement {
+    pub(super) name: QualName,
+    pub(super) attrs: Vec<Attr>,
+}
+
+const NONE: u32 = u32::MAX;
+
 #[derive(Debug, Clone)]
 struct Slot {
-    parent: Option<NodeId>,
-    prev: Option<NodeId>,
-    next: Option<NodeId>,
-    first: Option<NodeId>,
-    last: Option<NodeId>,
-    value: Node,
+    parent: u32,
+    prev: u32,
+    next: u32,
+    first: u32,
+    last: u32,
+    kind: Kind,
+    /// Element name (an empty static name for other nodes).
+    name: QualName,
+}
+
+fn link(id: u32) -> Option<NodeId> {
+    (id != NONE).then_some(NodeId(id))
 }
 
 /// The node arena. Node 0 is the document.
 #[derive(Debug, Clone)]
 pub(crate) struct Tree {
     nodes: Vec<Slot>,
+    /// Attributes of every element, each element's in one run.
+    attrs: Vec<Attr>,
+    /// The page source when the streaming builder shares it: undecoded
+    /// attribute values are spans of it, not copies.
+    source: StrTendril,
+    /// Other attribute values (decoded, or from html5ever).
+    data: String,
 }
 
 impl Tree {
     pub(super) fn with_capacity(cap: usize) -> Self {
         let mut nodes = Vec::with_capacity(cap.max(1));
-        nodes.push(Slot::new(Node::Document));
-        Tree { nodes }
+        nodes.push(Slot::new(Kind::Document));
+        Tree {
+            nodes,
+            attrs: Vec::with_capacity(cap / 2),
+            source: StrTendril::new(),
+            data: String::new(),
+        }
+    }
+
+    /// A tree whose attribute values may be spans of `source`
+    /// ([`Tree::source_span`]).
+    pub(super) fn with_source(cap: usize, source: StrTendril) -> Self {
+        let mut t = Tree::with_capacity(cap);
+        t.source = source;
+        t
     }
 
     /// Number of nodes, detached ones included.
@@ -248,29 +336,84 @@ impl Tree {
         &mut self.nodes[id.0 as usize]
     }
 
-    pub(super) fn orphan(&mut self, value: Node) -> NodeId {
+    pub(super) fn str(&self, span: Span) -> &str {
+        let start = span.start & !Span::DATA;
+        let store: &str = if span.start & Span::DATA != 0 {
+            &self.data
+        } else {
+            &self.source
+        };
+        &store[start..start + span.len]
+    }
+
+    /// Copy `s` into the value store.
+    pub(super) fn push_str(&mut self, s: &str) -> Span {
+        let start = self.data.len() | Span::DATA;
+        self.data.push_str(s);
+        Span { start, len: s.len() }
+    }
+
+    /// `s` at byte `start` of the source given to [`Tree::with_source`].
+    pub(super) fn source_span(start: usize, s: &str) -> Span {
+        Span { start, len: s.len() }
+    }
+
+    fn view<'a>(&'a self, slot: &'a Slot) -> Node<'a> {
+        match &slot.kind {
+            Kind::Document => Node::Document,
+            Kind::Fragment => Node::Fragment,
+            Kind::Doctype => Node::Doctype,
+            Kind::Comment => Node::Comment,
+            Kind::ProcessingInstruction => Node::ProcessingInstruction,
+            Kind::Text(t) => Node::Text(t),
+            Kind::Element { attrs: (a, b) } => Node::Element(Element {
+                tree: self,
+                name: &slot.name,
+                attrs: &self.attrs[*a as usize..*b as usize],
+            }),
+        }
+    }
+
+    pub(super) fn orphan(&mut self, kind: Kind) -> NodeId {
         let id = NodeId(u32::try_from(self.nodes.len()).expect("fewer than 2^32 nodes"));
-        self.nodes.push(Slot::new(value));
+        self.nodes.push(Slot::new(kind));
         id
     }
 
+    pub(super) fn orphan_element(&mut self, el: NewElement) -> NodeId {
+        let a = u32::try_from(self.attrs.len()).expect("fewer than 2^32 attributes");
+        self.attrs.extend(el.attrs);
+        let b = self.attrs.len() as u32;
+        let id = self.orphan(Kind::Element { attrs: (a, b) });
+        self.slot_mut(id).name = el.name;
+        id
+    }
+
+    /// Element name, for the tree builders.
+    pub(super) fn name(&self, id: NodeId) -> &QualName {
+        &self.slot(id).name
+    }
+
     fn detach(&mut self, id: NodeId) {
-        let Slot {
-            parent, prev, next, ..
-        } = *self.slot(id);
-        let Some(parent) = parent else { return };
-        match prev {
-            Some(p) => self.slot_mut(p).next = next,
-            None => self.slot_mut(parent).first = next,
+        let (parent, prev, next) = {
+            let s = self.slot(id);
+            (s.parent, s.prev, s.next)
+        };
+        if parent == NONE {
+            return;
         }
-        match next {
+        match link(prev) {
+            Some(p) => self.slot_mut(p).next = next,
+            None => self.nodes[parent as usize].first = next,
+        }
+        match link(next) {
             Some(n) => self.slot_mut(n).prev = prev,
-            None => self.slot_mut(parent).last = prev,
+            None => self.nodes[parent as usize].last = prev,
         }
         let s = self.slot_mut(id);
-        s.parent = None;
-        s.prev = None;
-        s.next = None;
+        s.parent = NONE;
+        s.prev = NONE;
+        s.next = NONE;
     }
 
     pub(super) fn append(&mut self, parent: NodeId, child: NodeId) {
@@ -278,72 +421,85 @@ impl Tree {
         let last = self.slot(parent).last;
         {
             let c = self.slot_mut(child);
-            c.parent = Some(parent);
+            c.parent = parent.0;
             c.prev = last;
         }
-        match last {
-            Some(l) => self.slot_mut(l).next = Some(child),
-            None => self.slot_mut(parent).first = Some(child),
+        match link(last) {
+            Some(l) => self.slot_mut(l).next = child.0,
+            None => self.slot_mut(parent).first = child.0,
         }
-        self.slot_mut(parent).last = Some(child);
+        self.slot_mut(parent).last = child.0;
     }
 
     /// Move every child of `node` to the end of `new_parent`.
     pub(super) fn reparent_children(&mut self, node: NodeId, new_parent: NodeId) {
-        while let Some(child) = self.slot(node).first {
+        while let Some(child) = link(self.slot(node).first) {
             self.append(new_parent, child);
         }
     }
 
     fn insert_before(&mut self, sibling: NodeId, new: NodeId) {
         self.detach(new);
-        let Slot { parent, prev, .. } = *self.slot(sibling);
-        let Some(parent) = parent else { return };
+        let (parent, prev) = {
+            let s = self.slot(sibling);
+            (s.parent, s.prev)
+        };
+        if parent == NONE {
+            return;
+        }
         {
             let n = self.slot_mut(new);
-            n.parent = Some(parent);
+            n.parent = parent;
             n.prev = prev;
-            n.next = Some(sibling);
+            n.next = sibling.0;
         }
-        self.slot_mut(sibling).prev = Some(new);
-        match prev {
-            Some(p) => self.slot_mut(p).next = Some(new),
-            None => self.slot_mut(parent).first = Some(new),
+        self.slot_mut(sibling).prev = new.0;
+        match link(prev) {
+            Some(p) => self.slot_mut(p).next = new.0,
+            None => self.nodes[parent as usize].first = new.0,
         }
     }
 
     /// Add attributes an element lacks (a repeated `<html>` / `<body>` tag).
-    pub(super) fn add_attrs_if_missing(
-        &mut self,
-        target: NodeId,
-        attrs: impl IntoIterator<Item = (QualName, StrTendril)>,
-    ) {
-        if let Node::Element(e) = &mut self.slot_mut(target).value {
-            for (name, value) in attrs {
-                if !e.attrs.iter().any(|(n, _)| *n == name) {
-                    e.attrs.push((name, value));
-                }
-            }
+    /// The element's run moves to the end of the array when it grows.
+    pub(super) fn add_attrs_if_missing(&mut self, target: NodeId, attrs: Vec<Attr>) {
+        let Kind::Element { attrs: (a, b) } = self.slot(target).kind else {
+            return;
+        };
+        let (a, b) = (a as usize, b as usize);
+        let missing: Vec<Attr> = attrs
+            .into_iter()
+            .filter(|n| !self.attrs[a..b].iter().any(|o| o.name == n.name))
+            .collect();
+        if missing.is_empty() {
+            return;
         }
+        let start = self.attrs.len();
+        self.attrs.extend_from_within(a..b);
+        self.attrs.extend(missing);
+        let end = self.attrs.len() as u32;
+        self.slot_mut(target).kind = Kind::Element {
+            attrs: (start as u32, end),
+        };
     }
 
     /// Append `text` to `parent`, merged into its last child when that is
     /// text (as the tree builder does). Adjacent subtendrils of one shared
     /// buffer merge without copying.
     pub(super) fn append_tendril(&mut self, parent: NodeId, text: StrTendril) {
-        let last = self.slot(parent).last;
-        if let Some(Node::Text(t)) = last.map(|id| &mut self.slot_mut(id).value) {
+        let last = link(self.slot(parent).last);
+        if let Some(Kind::Text(t)) = last.map(|id| &mut self.slot_mut(id).kind) {
             t.0.push_tendril(&text);
             return;
         }
-        let id = self.orphan(Node::Text(Text(text)));
+        let id = self.orphan(Kind::Text(Text(text)));
         self.append(parent, id);
     }
 
     /// Append `text` to `id` if it is a text node.
     fn push_text(&mut self, id: Option<NodeId>, text: &StrTendril) -> bool {
-        match id.map(|id| &mut self.slot_mut(id).value) {
-            Some(Node::Text(t)) => {
+        match id.map(|id| &mut self.slot_mut(id).kind) {
+            Some(Kind::Text(t)) => {
                 t.0.push_tendril(text);
                 true
             }
@@ -353,14 +509,19 @@ impl Tree {
 }
 
 impl Slot {
-    const fn new(value: Node) -> Self {
+    fn new(kind: Kind) -> Self {
         Slot {
-            parent: None,
-            prev: None,
-            next: None,
-            first: None,
-            last: None,
-            value,
+            parent: NONE,
+            prev: NONE,
+            next: NONE,
+            first: NONE,
+            last: NONE,
+            kind,
+            name: QualName {
+                prefix: None,
+                ns: ns!(),
+                local: local_name!(""),
+            },
         }
     }
 }
@@ -389,12 +550,12 @@ impl<'a> NodeRef<'a> {
         self.tree
     }
 
-    pub(crate) fn value(&self) -> &'a Node {
-        &self.tree.slot(self.id).value
+    pub(crate) fn value(&self) -> Node<'a> {
+        self.tree.view(self.tree.slot(self.id))
     }
 
-    fn at(&self, id: Option<NodeId>) -> Option<NodeRef<'a>> {
-        id.map(|id| NodeRef {
+    fn at(&self, id: u32) -> Option<NodeRef<'a>> {
+        link(id).map(|id| NodeRef {
             tree: self.tree,
             id,
         })
@@ -478,7 +639,7 @@ impl<'a> ElementRef<'a> {
         node.value().is_element().then_some(ElementRef(node))
     }
 
-    pub(crate) fn value(&self) -> &'a Element {
+    pub(crate) fn value(&self) -> Element<'a> {
         match self.0.value() {
             Node::Element(e) => e,
             _ => unreachable!("ElementRef wraps elements only"),
@@ -488,7 +649,7 @@ impl<'a> ElementRef<'a> {
     /// Text of every descendant text node, in order.
     pub(crate) fn text(&self) -> impl Iterator<Item = &'a str> + use<'a> {
         self.0.descendants().filter_map(|n| match n.value() {
-            Node::Text(t) => Some(&**t),
+            Node::Text(t) => Some(t),
             _ => None,
         })
     }
@@ -621,32 +782,33 @@ impl TreeSink for Sink {
     }
 
     fn elem_name<'a>(&'a self, target: &NodeId) -> Ref<'a, QualName> {
-        Ref::map(self.0.borrow(), |t| match &t.slot(*target).value {
-            Node::Element(e) => &e.name,
-            _ => unreachable!("tree builder asks names of elements only"),
-        })
+        Ref::map(self.0.borrow(), |t| t.name(*target))
     }
 
     fn create_element(&self, name: QualName, attrs: Vec<Attribute>, _: ElementFlags) -> NodeId {
         let template = name.ns == ns!(html) && name.local == local_name!("template");
         let mut tree = self.0.borrow_mut();
-        let id = tree.orphan(Node::Element(Element {
-            name,
-            attrs: attrs.into_iter().map(|a| (a.name, a.value)).collect(),
-        }));
+        let attrs = attrs
+            .into_iter()
+            .map(|a| Attr {
+                name: a.name,
+                value: tree.push_str(&a.value),
+            })
+            .collect();
+        let id = tree.orphan_element(NewElement { name, attrs });
         if template {
-            let contents = tree.orphan(Node::Fragment);
+            let contents = tree.orphan(Kind::Fragment);
             tree.append(id, contents);
         }
         id
     }
 
     fn create_comment(&self, _text: StrTendril) -> NodeId {
-        self.0.borrow_mut().orphan(Node::Comment)
+        self.0.borrow_mut().orphan(Kind::Comment)
     }
 
     fn create_pi(&self, _target: StrTendril, _data: StrTendril) -> NodeId {
-        self.0.borrow_mut().orphan(Node::ProcessingInstruction)
+        self.0.borrow_mut().orphan(Kind::ProcessingInstruction)
     }
 
     fn append(&self, parent: &NodeId, child: NodeOrText<NodeId>) {
@@ -654,9 +816,9 @@ impl TreeSink for Sink {
         match child {
             NodeOrText::AppendNode(id) => tree.append(*parent, id),
             NodeOrText::AppendText(text) => {
-                let last = tree.slot(*parent).last;
+                let last = link(tree.slot(*parent).last);
                 if !tree.push_text(last, &text) {
-                    let id = tree.orphan(Node::Text(Text(text)));
+                    let id = tree.orphan(Kind::Text(Text(text)));
                     tree.append(*parent, id);
                 }
             }
@@ -669,7 +831,7 @@ impl TreeSink for Sink {
         prev_element: &NodeId,
         child: NodeOrText<NodeId>,
     ) {
-        let has_parent = self.0.borrow().slot(*element).parent.is_some();
+        let has_parent = self.0.borrow().slot(*element).parent != NONE;
         if has_parent {
             self.append_before_sibling(element, child);
         } else {
@@ -679,15 +841,12 @@ impl TreeSink for Sink {
 
     fn append_doctype_to_document(&self, _: StrTendril, _: StrTendril, _: StrTendril) {
         let mut tree = self.0.borrow_mut();
-        let id = tree.orphan(Node::Doctype);
+        let id = tree.orphan(Kind::Doctype);
         tree.append(NodeId(0), id);
     }
 
     fn get_template_contents(&self, target: &NodeId) -> NodeId {
-        self.0
-            .borrow()
-            .slot(*target)
-            .first
+        link(self.0.borrow().slot(*target).first)
             .expect("templates get a contents fragment at creation")
     }
 
@@ -699,15 +858,15 @@ impl TreeSink for Sink {
 
     fn append_before_sibling(&self, sibling: &NodeId, new_node: NodeOrText<NodeId>) {
         let mut tree = self.0.borrow_mut();
-        if tree.slot(*sibling).parent.is_none() {
+        if tree.slot(*sibling).parent == NONE {
             return;
         }
         match new_node {
             NodeOrText::AppendNode(id) => tree.insert_before(*sibling, id),
             NodeOrText::AppendText(text) => {
-                let prev = tree.slot(*sibling).prev;
+                let prev = link(tree.slot(*sibling).prev);
                 if !tree.push_text(prev, &text) {
-                    let id = tree.orphan(Node::Text(Text(text)));
+                    let id = tree.orphan(Kind::Text(Text(text)));
                     tree.insert_before(*sibling, id);
                 }
             }
@@ -715,9 +874,15 @@ impl TreeSink for Sink {
     }
 
     fn add_attrs_if_missing(&self, target: &NodeId, attrs: Vec<Attribute>) {
-        self.0
-            .borrow_mut()
-            .add_attrs_if_missing(*target, attrs.into_iter().map(|a| (a.name, a.value)));
+        let mut tree = self.0.borrow_mut();
+        let attrs = attrs
+            .into_iter()
+            .map(|a| Attr {
+                name: a.name,
+                value: tree.push_str(&a.value),
+            })
+            .collect();
+        tree.add_attrs_if_missing(*target, attrs);
     }
 
     fn remove_from_parent(&self, target: &NodeId) {

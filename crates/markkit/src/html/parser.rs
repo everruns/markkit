@@ -58,7 +58,7 @@ const NESTING_SLACK: usize = 8;
 /// skipped unless `include_hidden_content(true)`. Only signals on the element
 /// itself count (`hidden`, `aria-hidden="true"`, inline `style`); stylesheet and
 /// class-based hiding (`.sr-only`, off-screen positioning) is not detected.
-fn is_hidden(el: &super::dom::Element) -> bool {
+fn is_hidden(el: super::dom::Element<'_>) -> bool {
     el.hidden_by_attrs()
 }
 
