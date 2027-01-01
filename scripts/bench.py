@@ -362,7 +362,15 @@ def collect_mira(suite: Suite, scratch: Path, dest: Path, stem: str, run: dict) 
         transcript = case.get("transcript") or {}
         if "final_response" in transcript:
             transcript["final_response_chars"] = len(transcript.pop("final_response") or "")
-    data = {"run": run, **data}
+    # Provenance the subject repeats on every case (hashes, pins, platform) is kept once.
+    metas = [(c.get("transcript") or {}).get("metadata") or {} for c in data.get("cases", [])]
+    shared = {k: v for k, v in metas[0].items() if all(m.get(k) == v for m in metas)} if metas else {}
+    for key in ("format", "category", "corpus", "engine"):
+        shared.pop(key, None)
+    for meta in metas:
+        for key in shared:
+            meta.pop(key, None)
+    data = {"run": run, "provenance": shared, **data}
     json_path, md_path = dest / f"{stem}.json", dest / f"{stem}.md"
     json_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     md_path.write_text(mira_markdown(suite, data))
