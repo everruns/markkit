@@ -471,6 +471,20 @@ impl<'a> HtmlParser<'a> {
         out: &mut Vec<Node>,
         depth: usize,
     ) {
+        self.convert_into(parent, exclude, out, depth, 0);
+    }
+
+    /// [`Self::convert_children`] appending to `out`, whose nodes before
+    /// `base` belong to an enclosing run: a whitespace-only text child becomes
+    /// a separator only after a node of this run.
+    fn convert_into(
+        &self,
+        parent: ElementRef<'_>,
+        exclude: &[Selector],
+        out: &mut Vec<Node>,
+        depth: usize,
+        base: usize,
+    ) {
         if self.budget().expired() {
             return;
         }
@@ -491,7 +505,7 @@ impl<'a> HtmlParser<'a> {
                     let collapsed = collapse_whitespace(t);
                     if !collapsed.is_empty() {
                         out.push(Node::Text(collapsed));
-                    } else if t.contains(char::is_whitespace) && !out.is_empty() {
+                    } else if t.contains(char::is_whitespace) && out.len() > base {
                         out.push(Node::Text(" ".into()));
                     }
                 }
@@ -503,7 +517,7 @@ impl<'a> HtmlParser<'a> {
                         match self.apply_rule(el, exclude, depth + 1) {
                             Some(RuleHit::Skip) => continue,
                             Some(RuleHit::Unwrap) => {
-                                self.convert_children(el, exclude, out, depth + 1);
+                                self.convert_into(el, exclude, out, depth + 1, base);
                                 continue;
                             }
                             Some(RuleHit::Node(node)) => {
@@ -538,21 +552,21 @@ impl<'a> HtmlParser<'a> {
                         }
                         if name == "noscript" {
                             if self.noscript_is_content(el) {
-                                self.convert_children(el, exclude, out, depth + 1);
+                                self.convert_into(el, exclude, out, depth + 1, base);
                             }
                             continue;
                         }
                         // Transparent containers: recurse directly into their children
                         if is_transparent_container(name) {
                             if is_inline_wrapper(name) {
-                                self.convert_children(el, exclude, out, depth + 1);
+                                self.convert_into(el, exclude, out, depth + 1, base);
                             } else {
                                 // A block wrapper ends the inline run before it and
                                 // starts its own: `<div>a</div><div>b</div>` is two
                                 // paragraphs, not "ab".
-                                let mut inner = Vec::new();
-                                self.convert_children(el, exclude, &mut inner, depth + 1);
-                                out.extend(normalize_blocks_always(inner));
+                                let start = out.len();
+                                self.convert_into(el, exclude, out, depth + 1, start);
+                                normalize_tail_always(out, start);
                             }
                         } else if let Some(mut node) = self.convert_element(el, exclude, depth + 1)
                         {
@@ -1127,13 +1141,31 @@ impl<'a> HtmlParser<'a> {
         // Each child yields at most one node: size once (most cells and
         // paragraphs hold one or two) instead of the default growth to four.
         let mut nodes = Vec::with_capacity(el.children().count().max(1));
+        self.collect_inline_into(el, exclude, depth, &mut nodes);
+        nodes
+    }
+
+    /// [`Self::collect_inline`] appended to `nodes`; the nodes already there
+    /// belong to the caller's run, so separators and the trailing-space trim
+    /// only look at what this call adds.
+    fn collect_inline_into(
+        &self,
+        el: ElementRef<'_>,
+        exclude: &[Selector],
+        depth: usize,
+        nodes: &mut Vec<Node>,
+    ) {
+        if self.budget().expired() {
+            return;
+        }
+        let base = nodes.len();
         if depth >= self.max_depth {
             let text = flat_text(el, !self.config.include_hidden_content);
             let trimmed = text.trim();
             if !trimmed.is_empty() {
                 nodes.push(Node::Text(trimmed.to_string()));
             }
-            return nodes;
+            return;
         }
 
         for child in el.children() {
@@ -1143,8 +1175,8 @@ impl<'a> HtmlParser<'a> {
                     let collapsed = collapse_whitespace(t);
                     if !collapsed.is_empty() {
                         nodes.push(Node::Text(collapsed));
-                    } else if t.contains(char::is_whitespace) && !nodes.is_empty() {
-                        push_separator(&mut nodes);
+                    } else if t.contains(char::is_whitespace) && nodes.len() > base {
+                        push_separator(nodes, base);
                     }
                 }
                 HtmlNode::Element(_) => {
@@ -1155,7 +1187,7 @@ impl<'a> HtmlParser<'a> {
                         match self.apply_rule(child_el, exclude, depth + 1) {
                             Some(RuleHit::Skip) => {}
                             Some(RuleHit::Unwrap) => {
-                                nodes.extend(self.collect_inline(child_el, exclude, depth + 1));
+                                self.collect_inline_into(child_el, exclude, depth + 1, nodes);
                             }
                             Some(RuleHit::Node(node)) => nodes.extend(node),
                             None if is_transparent_container(child_el.value().name()) => {
@@ -1163,11 +1195,11 @@ impl<'a> HtmlParser<'a> {
                                 // inside its `<a>`) is flattened, never dropped.
                                 let block = !is_inline_wrapper(child_el.value().name());
                                 if block {
-                                    push_separator(&mut nodes);
+                                    push_separator(nodes, base);
                                 }
-                                nodes.extend(self.collect_inline(child_el, exclude, depth + 1));
+                                self.collect_inline_into(child_el, exclude, depth + 1, nodes);
                                 if block {
-                                    push_separator(&mut nodes);
+                                    push_separator(nodes, base);
                                 }
                             }
                             None => {
@@ -1176,11 +1208,11 @@ impl<'a> HtmlParser<'a> {
                                 {
                                     let block = node.is_block();
                                     if block {
-                                        push_separator(&mut nodes);
+                                        push_separator(nodes, base);
                                     }
                                     nodes.push(node);
                                     if block {
-                                        push_separator(&mut nodes);
+                                        push_separator(nodes, base);
                                     }
                                 }
                             }
@@ -1190,10 +1222,9 @@ impl<'a> HtmlParser<'a> {
                 _ => {}
             }
         }
-        if matches!(nodes.last(), Some(Node::Text(t)) if t == " ") {
+        if nodes.len() > base && matches!(nodes.last(), Some(Node::Text(t)) if t == " ") {
             nodes.pop();
         }
-        nodes
     }
 
     fn collect_list_items(
@@ -1599,18 +1630,6 @@ fn collapse_ascii_whitespace(b: &[u8]) -> String {
 /// leaks a leading space into the next line, so: when the list holds any block,
 /// drop whitespace-only inline runs and wrap the remaining inline runs in a
 /// `Paragraph` (edge whitespace trimmed). Pure-inline lists are returned as is.
-/// [`normalize_blocks`], also when every node is inline: the run becomes its own
-/// paragraph instead of joining the caller's run.
-fn normalize_blocks_always(nodes: Vec<Node>) -> Vec<Node> {
-    if nodes.iter().all(Node::is_inline) {
-        let mut run = nodes;
-        let mut out = Vec::with_capacity(1);
-        flush_inline_run(&mut run, &mut out);
-        return out;
-    }
-    normalize_blocks(nodes)
-}
-
 fn normalize_blocks(nodes: Vec<Node>) -> Vec<Node> {
     if nodes.iter().all(Node::is_inline) {
         return nodes;
@@ -1627,6 +1646,31 @@ fn normalize_blocks(nodes: Vec<Node>) -> Vec<Node> {
     }
     flush_inline_run(&mut run, &mut out);
     out
+}
+
+/// [`normalize_blocks`] on `out[start..]`, in place, also when every node is
+/// inline: the run becomes its own paragraph instead of joining the caller's
+/// run.
+fn normalize_tail_always(out: &mut Vec<Node>, start: usize) {
+    if start == out.len() {
+        return;
+    }
+    let tail = out.split_off(start);
+    if tail.iter().all(Node::is_inline) {
+        let mut run = tail;
+        flush_inline_run(&mut run, out);
+        return;
+    }
+    let mut run: Vec<Node> = Vec::new();
+    for node in tail {
+        if node.is_inline() {
+            run.push(node);
+        } else {
+            flush_inline_run(&mut run, out);
+            out.push(node);
+        }
+    }
+    flush_inline_run(&mut run, out);
 }
 
 fn flush_inline_run(run: &mut Vec<Node>, out: &mut Vec<Node>) {
@@ -1692,8 +1736,8 @@ fn is_transparent_container(tag: &str) -> bool {
 
 /// Space between flattened blocks in inline content, so `<div>a</div><div>b</div>`
 /// inside a link reads "a b", not "ab". Never doubled, never leading.
-fn push_separator(nodes: &mut Vec<Node>) {
-    let ends_with_space = match nodes.last() {
+fn push_separator(nodes: &mut Vec<Node>, base: usize) {
+    let ends_with_space = match nodes[base..].last() {
         None => true,
         Some(Node::Text(t)) => t.ends_with(char::is_whitespace),
         Some(_) => false,
