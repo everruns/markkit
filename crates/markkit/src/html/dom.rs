@@ -350,12 +350,18 @@ impl Tree {
     pub(super) fn push_str(&mut self, s: &str) -> Span {
         let start = self.data.len() | Span::DATA;
         self.data.push_str(s);
-        Span { start, len: s.len() }
+        Span {
+            start,
+            len: s.len(),
+        }
     }
 
     /// `s` at byte `start` of the source given to [`Tree::with_source`].
     pub(super) fn source_span(start: usize, s: &str) -> Span {
-        Span { start, len: s.len() }
+        Span {
+            start,
+            len: s.len(),
+        }
     }
 
     fn view<'a>(&'a self, slot: &'a Slot) -> Node<'a> {
@@ -775,9 +781,10 @@ impl Html {
     ) -> impl Iterator<Item = ElementRef<'a>> + use<'a, 's> {
         // Same elements, same order: a selector whose every subject names
         // one of the indexed tags can only match an indexed element.
-        let indexed = selector.subject_tag().is_some_and(is_head_tag).then(|| {
-            self.head_tags.get_or_init(|| self.tree.head_tags())
-        });
+        let indexed = selector
+            .subject_tag()
+            .is_some_and(is_head_tag)
+            .then(|| self.head_tags.get_or_init(|| self.tree.head_tags()));
         let (walk, list) = match indexed {
             Some(ids) => (None, Some(ids.iter().filter_map(|&id| self.tree.get(id)))),
             None => (Some(self.tree.root().descendants()), None),

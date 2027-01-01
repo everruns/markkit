@@ -38,9 +38,9 @@ use html5ever::{LocalName, QualName, local_name, ns};
 
 use super::nesting::script_end;
 
-use super::dom::{Attr, Html, Kind as NodeKind, NewElement, NodeId, Span, Tree};
 #[cfg(test)]
 use super::dom::Node;
+use super::dom::{Attr, Html, Kind as NodeKind, NewElement, NodeId, Span, Tree};
 use super::nesting::{RAW_TEXT, UNCOUNTED, VOID, one_of};
 
 /// Why the streaming builder declined an input (`auto` then uses html5ever).
@@ -1288,13 +1288,10 @@ impl Builder<'_> {
             }
             Kind::Void
                 if &*tag.name == "input"
-                    && tag
-                        .attrs
-                        .iter()
-                        .any(|a| {
-                            &*a.name.local == "type"
-                                && self.tree.str(a.value).eq_ignore_ascii_case("hidden")
-                        }) =>
+                    && tag.attrs.iter().any(|a| {
+                        &*a.name.local == "type"
+                            && self.tree.str(a.value).eq_ignore_ascii_case("hidden")
+                    }) =>
             {
                 self.insert(tag, flags, false);
                 Ok(())
@@ -2920,7 +2917,10 @@ mod tests {
         assert_eq!(&*names.get(""), "");
         assert_eq!(&*names.get("q"), "q");
         assert_eq!(&*names.get("DIV"), "div");
-        assert_eq!(&*names.get("Data-Long-Attribute-Name"), "data-long-attribute-name");
+        assert_eq!(
+            &*names.get("Data-Long-Attribute-Name"),
+            "data-long-attribute-name"
+        );
         assert_eq!(&*names.get("0123456789abcdef"), "0123456789abcdef");
         assert_eq!(&*names.get("0123456789abcdeF"), "0123456789abcdef");
     }
