@@ -47,7 +47,7 @@ registry of benchmarks. Add a benchmark there, not as a new recipe or output fol
 | `ocr` | quality+speed | Tesseract reference vs candidate OCR engines (adoption gate) | pinned OCR corpus (eng, ukr, chi_sim) | OCR PRs; CI runs tesseract only | - | [2026-12-29.json](results/ocr/2026-12-29.json) |
 | `ocr-engines` | quality+speed | Tesseract vs ocrs inside Markkit | public scanned PDFs | OCR PRs | bench-setup, just ocr-models | [2026-10-28-ocrs.json](results/ocr-engines/2026-10-28-ocrs.json) |
 | `wcxb` | quality+speed | Markkit default vs main_content | WCXB pages (public corpus, PR slice) | extraction PRs | bench-setup | not saved |
-| `agentdocbench` | quality+speed | Markkit, + anydoc (--anydoc), + Blood AnyDoc (--blood DIR); --legacy adds LibreOffice re-saves | AgentDocBench documents (+ legacy DOC/RTF/ODT/PPT/ODP/XLS/ODS) | format PRs, releases | bench-setup; --legacy needs soffice | [2026-12-31-blood.md](results/agentdocbench/2026-12-31-blood.md) |
+| `agentdocbench` | quality+speed | Markkit, + anydoc (--anydoc), + Blood AnyDoc (--blood DIR); --legacy adds LibreOffice re-saves | AgentDocBench documents (+ legacy DOC/RTF/ODT/PPT/ODP/XLS/ODS) | format PRs, releases | bench-setup; --legacy needs soffice | [2027-01-01-anydoc-blood-legacy.md](results/agentdocbench/2027-01-01-anydoc-blood-legacy.md) |
 | `wasm-speed` | speed | Markkit Wasm (Oz, O3) vs Blood AnyDoc vs @firecrawl/anydoc-wasm | anydoc's hand-made fixtures (Blood's method) | Wasm/perf PRs | --blood DIR --anydoc DIR (local checkouts) | [2026-12-31-streaming.md](results/wasm-speed/2026-12-31-streaming.md) |
 <!-- bench-catalog:end -->
 

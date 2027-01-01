@@ -367,13 +367,27 @@ def collect_mira(suite: Suite, scratch: Path, dest: Path, stem: str, run: dict) 
     shared = {k: v for k, v in metas[0].items() if all(m.get(k) == v for m in metas)} if metas else {}
     for key in ("format", "category", "corpus", "engine"):
         shared.pop(key, None)
-    for meta in metas:
+    engines_meta: dict[str, dict] = {}
+    per_case = {"format", "category", "corpus", "engine", "unsupported"}
+    for case, meta in zip(data.get("cases", []), metas):
         for key in shared:
             meta.pop(key, None)
+        # Engine provenance (version, binary hash) is per target, not per case.
+        engine = engines_meta.setdefault(case.get("target", ""), {})
+        for key in [k for k in meta if k not in per_case]:
+            engine[key] = meta.pop(key)
+        transcript = case.get("transcript") or {}
+        for key in ("usage", "iterations", "tool_calls_count"):  # LLM-only fields, always empty here
+            transcript.pop(key, None)
+    if any(engines_meta.values()):
+        shared["engines"] = engines_meta
     data = {"run": run, "provenance": shared, **data}
     json_path, md_path = dest / f"{stem}.json", dest / f"{stem}.md"
-    json_path.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
-    md_path.write_text(mira_markdown(suite, data))
+    # One case per line: diffable, a fraction of the indented size.
+    body = ",\n".join(json.dumps(c, ensure_ascii=False, sort_keys=True) for c in data.pop("cases", []))
+    head = json.dumps(data, indent=2, ensure_ascii=False)[:-2]
+    json_path.write_text(f'{head},\n  "cases": [\n{body}\n]\n}}\n' if body else json.dumps(data, indent=2) + "\n")
+    md_path.write_text(mira_markdown(suite, json.loads(json_path.read_text())))
     return [json_path, md_path]
 
 
