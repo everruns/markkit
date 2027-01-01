@@ -435,7 +435,7 @@ pub(crate) fn build(html: &str, cap: usize, capacity: usize) -> R<Html> {
         // the same string; the headroom keeps their first push from copying
         // the whole page.
         tree: Tree::with_source(capacity, {
-            let mut text = String::with_capacity(html.len() + html.len() / 8 + 64);
+            let mut text = String::with_capacity(html.len() + html.len() / 4 + 64);
             text.push_str(html);
             text
         }),
