@@ -24,7 +24,9 @@ path = "src/main.rs"
 # #[eval] discovery attribute. In-process subject only: no mira-everruns.
 mira-eval = { version = "0.5", features = ["macros"] }
 # Embedded HTML and generated PDF scenes; markkit never fetches.
-markkit = { path = "../markkit", default-features = false, features = ["html", "pdf"] }
+markkit = { path = "../markkit", default-features = false, features = ["html", "pdf", "docx", "spreadsheet"] }
+# Native speed eval builds DOCX/XLSX cases in memory.
+zip = { workspace = true }
 serde.workspace = true
 serde_json.workspace = true
 # LLM evals (markkit_qa) call Anthropic / OpenRouter. Eval crate only: the
@@ -32,4 +34,5 @@ serde_json.workspace = true
 reqwest.workspace = true
 
 [dev-dependencies]
+tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }

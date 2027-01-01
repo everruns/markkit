@@ -6,7 +6,6 @@ resolver = "2"
 members = [
     "crates/markkit",
     "crates/markkit-cli",
-    "crates/markkit-bench",
     "crates/markkit-eval",
     "crates/markkit-python",
     "crates/markkit-js",

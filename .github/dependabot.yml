@@ -43,7 +43,7 @@ updates:
 
   # Hash-pinned Python scorer deps for public benchmarks
   - package-ecosystem: "pip"
-    directory: "/scripts/public_benchmarks"
+    directory: "/benchmarks/study"
     schedule:
       interval: "weekly"
     commit-message:

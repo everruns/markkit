@@ -40,7 +40,7 @@ serde_json = { workspace = true }
 serde-wasm-bindgen = "0.6"
 
 [features]
-# Benchmarks only (scripts/compare_blood_anydoc.mjs): every other pure-Rust
+# Benchmarks only (the `wasm_speed` benchmark, benchmarks/study/wasm_timer.mjs): every other pure-Rust
 # document format, to compare with all-format Wasm converters. Not in the
 # published package, which stays slim.
 bench-all-formats = ["markkit/pptx", "markkit/odt", "markkit/epub", "markkit/rtf", "markkit/ppt", "markkit/doc"]

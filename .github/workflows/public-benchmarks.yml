@@ -45,20 +45,20 @@ jobs:
           path: |
             target/public-benchmarks/wcxb
             target/public-benchmarks/agentdocbench
-          key: public-corpora-${{ hashFiles('scripts/public_benchmarks/pins.json', 'scripts/public_benchmarks/*corpus.json', 'scripts/public_benchmarks/agentdocbench-assets.json') }}-${{ env.BENCHMARK_SCOPE }}
-          restore-keys: public-corpora-${{ hashFiles('scripts/public_benchmarks/pins.json', 'scripts/public_benchmarks/*corpus.json', 'scripts/public_benchmarks/agentdocbench-assets.json') }}-
+          key: public-corpora-${{ hashFiles('benchmarks/study/pins.json', 'benchmarks/study/*corpus.json', 'benchmarks/study/agentdocbench-assets.json') }}-${{ env.BENCHMARK_SCOPE }}
+          restore-keys: public-corpora-${{ hashFiles('benchmarks/study/pins.json', 'benchmarks/study/*corpus.json', 'benchmarks/study/agentdocbench-assets.json') }}-
       - name: Install scorer dependencies
-        run: python3 -m pip install --require-hashes -r scripts/public_benchmarks/requirements.txt
+        run: python3 -m pip install --require-hashes -r benchmarks/study/requirements.txt
       - name: Test benchmark contracts
         run: python3 -m unittest discover -s scripts/tests -p 'test_public_benchmarks.py'
       - name: Build release CLI
         run: cargo build --locked --release -p markkit-cli
       - name: Install verified Mira host
-        run: python3 scripts/public_benchmarks/install_mira.py
+        run: python3 benchmarks/study/install_mira.py
       - name: Prepare pinned input selection
-        run: python3 scripts/public_benchmarks/prepare.py --scope "$BENCHMARK_SCOPE"
+        run: python3 benchmarks/study/prepare.py --scope "$BENCHMARK_SCOPE"
       - name: Run and gate through Mira
-        run: python3 scripts/public_benchmarks/run.py --scope "$BENCHMARK_SCOPE" --mira target/public-benchmarks/bin/mira
+        run: python3 benchmarks/study/run.py --scope "$BENCHMARK_SCOPE" --mira target/public-benchmarks/bin/mira
       - name: Job summary
         if: always()
         run: |

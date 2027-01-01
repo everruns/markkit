@@ -28,6 +28,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `eval-anydoc` and `bench-blood-anydoc`; committed results moved out of
   `crates/markkit-bench/results/` and `crates/markkit-eval/results/`. The HTML renderer
   timing harness is now in the repo (`just bench html-renderer`).
+- **Breaking (dev tooling):** the anydoc / Blood AnyDoc comparison is now the mira eval
+  `agentdocbench` with engines as targets: `just bench agentdocbench --anydoc --blood DIR
+  --legacy` replaces `just bench anydoc` and `scripts/compare_anydoc.py`. The public-corpus
+  study moved to `benchmarks/study/` (evals `wcxb`, `agentdocbench`; was
+  `scripts/public_benchmarks`, evals `markkit_wcxb`, `markkit_agentdocbench`); timing metrics
+  are `time_ms`, `time_ms_min`, `time_ms_max`, `timed_runs`. The regression baseline is
+  re-recorded at current quality (it still held October scores).
+- **Breaking (dev tooling):** speed benchmarks are mira evals with one in-process timing
+  method (calibrated ~20 ms batches, 2 warm-up + 11 timed, median per call): `native` and
+  `html_renderer` in `markkit-eval` (the `markkit-bench` crate is removed), `wasm_speed` in the
+  Python study (`--blood DIR`, `--anydoc` installs `@firecrawl/anydoc-wasm`; replaces
+  `scripts/compare_blood_anydoc.mjs`). Suite names equal eval names (`html_renderer`,
+  `wasm_speed`, `pdf_rtl`, `ocr_engines`); the Rust evals are `extract`, `pdf`, `qa` (were
+  `markkit_*`).
+- **Breaking (dev tooling):** the OCR and RTL benchmarks are mira evals too: `ocr` (gate:
+  `benchmarks/study/ocr.py`, was `scripts/ocr_verify.py`; CI installs the pinned Mira host),
+  `ocr_engines` (was `scripts/compare_pdf_ocr.py`; Tesseract and ocrs are targets, scored like
+  `agentdocbench`) and `pdf_rtl` (was `scripts/rtl_corpus.py`). Process timing reports
+  `peak_rss_bytes` from the kernel instead of sampling every 10 ms.
 
 ## [0.5.0] - 2026-12-31
 

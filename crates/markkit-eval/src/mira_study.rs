@@ -112,11 +112,23 @@ fn extract_subject() -> impl Subject {
         let Some(markkit) = markkit_for(&mode) else {
             return Transcript::infra_error(format!("unknown mode {mode:?}"));
         };
-        match sample.files.get(PAGE_FILE) {
+        let t = match sample.files.get(PAGE_FILE) {
             Some(html) => extract_transcript(&markkit, html),
             None => Transcript::infra_error("sample missing page.html"),
-        }
+        };
+        with_group_keys(t, &sample)
     })
+}
+
+/// Copy the sample's `category`/`format` into the transcript so saved reports
+/// (which carry transcripts, not sample metadata) can group by them.
+pub fn with_group_keys(mut t: Transcript, sample: &Sample) -> Transcript {
+    for key in ["category", "format"] {
+        if let Some(v) = sample.metadata.get(key) {
+            t.metadata.insert(key.into(), v.clone());
+        }
+    }
+    t
 }
 
 /// Score `transcript` against the sample's expectations, optionally restricted
@@ -184,7 +196,7 @@ pub fn metric_scorer(metric: Metric) -> Box<dyn mira::scorer::Scorer> {
 /// deterministic checks. Slice with `mira run --tag <category>`.
 pub fn extract_eval() -> Eval {
     let samples = extract_samples(TASKS).expect("embedded dataset is valid (tested)");
-    let mut b = Eval::new("markkit_extract")
+    let mut b = Eval::new("extract")
         .describe("HTML extraction quality: completeness, accuracy, formatting, noise")
         .subject(extract_subject())
         .scorer(expectations_scorer())

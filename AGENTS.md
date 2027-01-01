@@ -80,9 +80,9 @@ just check         # fmt + clippy + test + knowledge + scripts + examples
 just check-okf     # knowledge/ OKF conformance
 just examples      # Run every example
 just bench         # List every benchmark suite (speed + quality); see benchmarks/README.md
-just bench SUITE   # Run one (native, criterion, html-renderer, public, extract, pdf, pdf-rtl, qa, ocr, ocr-engines, anydoc, wasm-speed); saves benchmarks/results/<suite>/
+just bench SUITE   # Run one (native, criterion, html_renderer, wasm_speed, public, wcxb, agentdocbench, extract, pdf, pdf_rtl, qa, ocr, ocr_engines); saves benchmarks/results/<suite>/
 just bench-setup   # Pinned Mira + scorer venv + public corpora (PR slice)
-just bench-chart   # Re-render benchmarks/summary.png from the latest anydoc + wasm-speed runs
+just bench-chart   # Re-render benchmarks/summary.png from the latest agentdocbench + wasm_speed runs
 just ocr-models    # Verify optional OCR model assets and attribution
 just pre-pr        # Pre-PR checks
 ```
@@ -93,8 +93,7 @@ just pre-pr        # Pre-PR checks
 |-------|---------|
 | `markkit` | Core extraction library (HTML, DOCX, spreadsheets) |
 | `markkit-cli` | CLI, installed command `mk` (Homebrew `everruns/tap/markkit`) |
-| `markkit-bench` | Benchmark harness: ops/s, throughput, allocations; results committed |
-| `markkit-eval` | Extraction-quality eval, mira study (`just bench extract`) |
+| `markkit-eval` | Rust mira study: quality (`extract`, `pdf`, `qa`) and speed (`native`, `html_renderer`) evals |
 | `markkit-python` | Python bindings (PyO3), module `markkit` |
 | `markkit-js` | Node.js bindings (NAPI-RS), package `@everruns/markkit` |
 | `markkit-wasm` | Browser/edge WebAssembly (wasm-bindgen), package `@everruns/markkit-wasm` |

@@ -15,14 +15,16 @@ tags:
 Three evals on the [mira](https://github.com/everruns/mira) eval framework,
 modeled on everruns/bashkit's `bashkit-eval` study:
 
-- `markkit_extract`: offline, deterministic extraction quality.
-- `markkit_pdf`: authored PDF geometry, reading order and table expectations.
-- `markkit_qa`: LLM answers questions from markkit output vs raw HTML, over a
-  key-gated model matrix; see [LLM QA Eval](#llm-qa-eval-markkit_qa).
+- `extract`: offline, deterministic extraction quality.
+- `pdf`: authored PDF geometry, reading order and table expectations.
+- `qa`: LLM answers questions from markkit output vs raw HTML, over a
+  key-gated model matrix; see [LLM QA Eval](#llm-qa-eval-qa).
 
-LLM-as-judge is planned; see [Planned evals](#planned-evals).
+The same binary also hosts the speed evals `native` and `html_renderer`
+([Performance Results](performance-results.md)); `just bench SUITE` runs any of
+them from a release build. LLM-as-judge is planned; see [Planned evals](#planned-evals).
 
-## PDF extraction eval (`markkit_pdf`)
+## PDF extraction eval (`pdf`)
 
 `just bench pdf` runs 20 authored scenes from `data/pdf-layout.json` through the
 Rust subject (`src/pdf.rs`), without external data/API keys. Inputs and expected
@@ -53,23 +55,22 @@ recorded in [Native Dependencies](../security/native-dependencies.md).
 ## OCR backend comparison
 
 `just ocr-models` prepares size/SHA256-pinned official example models with
-CC-BY-SA 4.0 attribution; `just bench ocr-engines` runs `scripts/compare_pdf_ocr.py` in the
-public scorer venv. It builds the release CLI with pdf-ocr-ocrs, verifies models
-and the unchanged public manifest, then evaluates all three existing scanned PDFs
-with both engines. Rendering, layout heuristics and scorer contracts are shared.
+CC-BY-SA 4.0 attribution; `just bench ocr_engines` runs the mira eval
+`ocr_engines` (`benchmarks/study/ocr_engines.py`): it builds the release CLI with
+pdf-ocr-ocrs, verifies the model pins, and runs the AgentDocBench scanned PDFs
+with `tesseract` and `ocrs` as targets, scored by the `agentdocbench` scorers.
+Rendering, layout heuristics and scorer contracts are shared.
 
-Each engine has one untimed warm-up per document followed by three fresh-process
-runs (order alternates). RTEN_NUM_THREADS, RAYON_NUM_THREADS and OMP_THREAD_LIMIT
-are one; ocrs runs with an empty PATH. Timing includes startup/model loading and
-rendering; scoring is outside the measured interval. Linux peak process-tree RSS
-is sampled every 10ms (shared pages can be counted twice). JSON retains raw
-measurements, source/binary/model/input provenance, document/order/table scores,
-word counts and geometry checks. Valid geometry requires finite positive in-page
-boxes and consistent IDs. Exact-word matched bounding-box IoU measures engine
-agreement, not localization accuracy: public scans lack ground-truth word boxes.
+Timing is the shared process method (one warm-up, median of three fresh
+processes). RTEN_NUM_THREADS, RAYON_NUM_THREADS and OMP_THREAD_LIMIT are one;
+ocrs runs with an empty PATH. Peak memory is `peak_rss_bytes` (wait4 rusage:
+largest resident set of the process or a waited descendant; before 2027-01-01
+a 10 ms sampled process-tree sum). Valid geometry (`geometry_valid`) requires
+finite positive in-page boxes and consistent IDs. The cross-engine bounding-box
+IoU of the old script is not computed: it measured agreement, not accuracy.
 The authored model-backed integration test checks independent known text bounds.
 
-Recorded comparison: [ocrs results, 2026-10-28](../../benchmarks/results/ocr-engines/2026-10-28-ocrs.json).
+Recorded comparison: [ocrs results, 2026-10-28](../../benchmarks/results/ocr_engines/2026-10-28-ocrs.json).
 Across the three unchanged scans, mean document scores are Tesseract 0.56047 and
 ocrs 0.54917. Median document time is 4.28s / 12.78s; median sampled peak process-tree
 RSS is 36.2 / 227.6 MiB (Tesseract / ocrs). The longer scan scores equally; the two
@@ -84,7 +85,9 @@ removed from comparisons if execution/geometry/repeatability fails.
 
 ## OCR verification pipeline
 
-Adoption gate for any OCR engine (`just bench ocr`, `scripts/ocr_verify.py`).
+Adoption gate for any OCR engine (`just bench ocr`, `benchmarks/study/ocr.py`): the
+mira eval `ocr` (engines = targets, pages = samples, CER/WER/order = scorers) plus
+the gates below, applied to its report.
 Upstream accuracy claims do not count: an engine is adopted only after it passes
 here. Tesseract is the reference.
 
@@ -108,8 +111,8 @@ here. Tesseract is the reference.
 - **Metrics**: CER and WER are edit distance over NFKC, whitespace-collapsed
   text with Markdown syntax (headings, table pipes, escapes) removed; CJK drops
   whitespace and has no WER. Reading order is the longest increasing subsequence
-  of located truth lines over all truth lines. Time and peak process-tree RSS
-  are medians of fresh-process runs after a warm-up.
+  of located truth lines over all truth lines. Time (median) and peak RSS come
+  from the shared process timing (`timing.py`, `--runs`, default 1 in the gate).
 - **Gates**: (1) baseline: Tesseract per-case scores in
   `crates/markkit-eval/data/ocr/baseline.json` (tolerance CER +0.02, WER +0.03,
   order −0.05; coverage must match) fail CI on regression. `--write-baseline`
@@ -165,7 +168,7 @@ binary).
 
 ### Key Design Decisions
 
-1. **The target is markkit, not a model.** `markkit_extract` has one target,
+1. **The target is markkit, not a model.** `extract` has one target,
    `Target::cli("markkit")`: always available, no API key, offline and
    deterministic. Model targets belong to the LLM evals only.
 2. **In-process subject.** The subject calls `Markkit::extract_html_sync` with
@@ -299,16 +302,16 @@ Install the host once with `cargo install mira-cli` (0.5). Saved runs go to
 
 ```
 mira list --study-bin markkit-eval
-mira run --study-bin markkit-eval markkit_extract
-mira run --study-bin markkit-eval markkit_extract --tag docs
-mira run --study-bin markkit-eval markkit_extract --format html --out report.html
+mira run --study-bin markkit-eval extract
+mira run --study-bin markkit-eval extract --tag docs
+mira run --study-bin markkit-eval extract --format html --out report.html
 mira report <run_id>
 ```
 
 `just bench extract|pdf|qa` wrap these and file the JSON report under `benchmarks/results/`. `mira run` exits non-zero while any
 page fails, which is expected until the gaps above close.
 
-## LLM QA Eval (`markkit_qa`)
+## LLM QA Eval (`qa`)
 
 Downstream usefulness: does an LLM answer correctly from markkit's output, and
 at what token cost? Code: `src/qa.rs` (subject, scorer, eval) and
@@ -361,10 +364,13 @@ row:
 
 ## Public benchmarks
 
-`scripts/public_benchmarks` adds two companion Mira Python evals,
-`markkit_wcxb` and `markkit_agentdocbench`, driven through the same host CLI.
+`benchmarks/study/study.py` is the Mira Python study for public corpora, with
+evals `wcxb` and `agentdocbench` (suite names), driven through the same host CLI.
+Engines are Mira targets: `markkit` always; `anydoc`, `blood`, `blood_auto` when
+enabled (`just bench agentdocbench --anydoc --blood DIR`, `engines.py`). The CI
+gate runs `--targets markkit` on the native corpus only.
 The existing Rust fixture and QA evals remain separate. Code and run instructions:
-[`scripts/public_benchmarks/README.md`](../../scripts/public_benchmarks/README.md).
+[`benchmarks/study/README.md`](../../benchmarks/study/README.md).
 
 - **Corpora**: immutable source commits in `pins.json`; WCXB compressed HTML and
   annotations locked by Git blob ID, AgentDocBench documents by upstream SHA-256
@@ -374,9 +380,11 @@ The existing Rust fixture and QA evals remain separate. Code and run instruction
   its keyed metadata also overwrites those dev entries. The committed manifest
   keys annotations by split and excludes shared HTML from all dev selections.
   Selections: fixed 70-page PR slice; full 1,358-page dev; 511-page upstream test.
-- **Subjects**: release Markkit CLI, all formats, no URL fetching during execution;
-  WCXB `mode=default,main_content`, AgentDocBench default only. One warm-up plus
-  three fresh-process conversions, sequential, identical output required.
+- **Subjects**: release Markkit CLI (and enabled engines), all formats, no URL
+  fetching during execution; WCXB `mode=default,main_content`, AgentDocBench
+  default only. Timing is the shared process method (`timing.py`): one warm-up
+  plus three fresh-process conversions, sequential, identical output required,
+  metrics `time_ms` (median), `time_ms_min`, `time_ms_max`, `timed_runs`.
 - **Scoring**: unchanged upstream Python scorers; Markdown projected to visible
   text before WCXB word-F1/snippet scoring, original Markdown for AgentDocBench.
   AgentDocBench overall is category macro, not document mean; scans remain zero
@@ -386,7 +394,9 @@ The existing Rust fixture and QA evals remain separate. Code and run instruction
   baseline subset, tolerance 0.005 absolute. Full dev reports its whole-set score
   but gates the same fixed subset. Test scope gates execution/coverage only.
   Rebaselining requires explicit `--write-baseline` on PR scope; CI never does it.
-  Corpus/scorer contract changes invalidate the old baseline.
+  Corpus/scorer contract changes invalidate the old baseline. The contract hashes
+  pins, corpus lists, vendored code and `scoring.py`, not `study.py`, so engines,
+  evals and timing can change without a rebaseline.
 - **CI**: `public-benchmarks.yml` runs 178 cases for PR/push, 2,754 on schedule;
   manual dispatch supports all scopes (test is 1,060 cases). Reports include
   source/binary hashes, profile, compiler/platform, commands, manifests and notices.
@@ -404,17 +414,18 @@ tests: public sparse checks do not replace exact Markdown expectations.
 
 ## anydoc comparison
 
-`just bench anydoc` runs `scripts/compare_anydoc.py` in the public scorer venv (prepare the PR
-scope first). It builds the release `mk` and firecrawl/anydoc 0.2.5 from crates.io
-(`cargo install --example convert`, pinned version, built from source), then converts every
-AgentDocBench document with both: one untimed warm-up, median of three fresh processes
-(spawn included for both), identical output required. The unchanged AgentDocBench scorer
-grades both. A second corpus re-saves the DOCX/PPTX/XLSX documents with LibreOffice as DOC,
-RTF, ODT, PPT, ODP, XLS and ODS and scores them against the same truth (needs `soffice`).
-anydoc has no HTML reader; HTML is reported, not averaged. A failed conversion scores 0 and
-is listed; per-format means are also given over documents both tools converted.
+`just bench agentdocbench --anydoc [--blood DIR] [--legacy]` runs the `agentdocbench` eval
+with firecrawl/anydoc 0.2.5 as a second target, built from crates.io (`cargo install
+--example convert`, pinned version, built from source), and Blood AnyDoc from a local
+checkout. Every engine is timed the same way (`timing.py`) and graded by the unchanged
+AgentDocBench scorer. `--legacy` adds the DOCX/PPTX/XLSX documents re-saved by LibreOffice
+as DOC, RTF, ODT, PPT, ODP, XLS and ODS (`prepare.py --legacy`, needs `soffice`), tagged
+`legacy` and scored against the same truth. anydoc has no HTML reader: an engine's
+unsupported format is N/A, left out of means. A compared engine's failure scores 0 and is
+listed; only a Markkit failure fails the run. Until 2027-01-01 this ran as
+`scripts/compare_anydoc.py`; runs before then use its report shape.
 
-Recorded run: [anydoc results, 2026-12-30](../../benchmarks/results/anydoc/2026-12-30.md).
+Recorded run: [anydoc results, 2026-12-30](../../benchmarks/results/agentdocbench/2026-12-30.md).
 Office formats are level (DOC/RTF/ODT/DOCX ≈ 0.999 both). Markkit leads on XLS/XLSX/ODS
 (1.000 vs 0.967) and on PDFs overall (0.805 vs 0.617), partly because anydoc rejects a whole
 PDF when any page needs OCR (7 of 23). On the 16 PDFs both convert Markkit also leads (0.932
@@ -432,20 +443,24 @@ fixtures, and times only files where its output equals anydoc's byte for byte. T
 take a local checkout (nothing fetched or built from it; its prebuilt `docs/anydoc.wasm` runs
 under Node, imports checked to be empty):
 
-- Quality: `just bench anydoc --blood DIR` adds `blood` and `blood_auto` (PDF `--layout auto`)
-  columns to the anydoc run; results go to `benchmarks/results/anydoc/DATE-blood.{md,json}`.
-- Speed: `just bench wasm-speed --blood BLOOD --anydoc ANYDOC_WASM_PKG` copies Blood's timing method
-  (`scripts/compare_blood_anydoc.mjs`) on every fixture plus its 10,000-row CSV, with Markkit
-  Wasm built twice (`wasm-release` Oz, `release` O3) and the `bench-all-formats` feature of
-  `markkit-wasm` (benchmarks only, not published).
+- Quality: `just bench agentdocbench --anydoc --blood DIR` adds `blood` and `blood_auto`
+  (PDF `--layout auto`) targets; results go to `benchmarks/results/agentdocbench/`.
+- Speed: `just bench wasm_speed --blood DIR [--anydoc]` is the `wasm_speed` mira eval: every
+  fixture in Blood's `tests/<format>/` plus a 10,000-row CSV, timed in one Node process
+  (`benchmarks/study/wasm_timer.mjs`, the shared in-process batch method) for Markkit Wasm built
+  twice (`wasm-release` Oz, `release` O3, `bench-all-formats` feature of `markkit-wasm`,
+  benchmarks only), Blood, and with `--anydoc` `@firecrawl/anydoc-wasm` 0.2.5 from npm
+  (installed with scripts disabled under `target/`). Until 2027-01-01 this used Blood's own
+  method (byte-sized batches, engine order rotated), so older runs are ~1.4x faster in
+  absolute terms on the same machine type; ratios between engines hold.
 
-Recorded runs, 2026-12-31: [quality](../../benchmarks/results/anydoc/2026-12-31-blood.md),
-[speed](../../benchmarks/results/wasm-speed/2026-12-31.md). Blood is about
+Recorded runs, 2026-12-31: [quality](../../benchmarks/results/agentdocbench/2026-12-31-blood.md),
+[speed](../../benchmarks/results/wasm_speed/2026-12-31.md). Blood is about
 3x faster than Markkit O3 per call on the fixtures (geomean over 55 files 13.5 vs 40.3 µs;
 anydoc 96, Markkit Oz 89; before the performance PRs #149/#151 Markkit was 54.0 O3 and 115 Oz
 on the 51 files then comparable). After the Office/ODF parsers moved to the XML event stream
 (#154/#155/#157/#158) the
-[re-run](../../benchmarks/results/wasm-speed/2026-12-31-streaming.md) gives
+[re-run](../../benchmarks/results/wasm_speed/2026-12-31-streaming.md) gives
 Markkit O3 34.5 and Oz 75.4 µs (Blood 13.5, anydoc 95.8): DOCX/PPTX/ODT/ODP/XLSX 20-45% faster.
 The rest of the gap is mostly fixed per-entry cost (ZIP inflate) and non-XML formats on tiny
 inputs. Its module is smaller (1.0 vs 2.8 MB). On AgentDocBench it scores lower:
@@ -455,10 +470,10 @@ image-only PDFs, but keeps the text pages of mixed ones.
 
 ## Right-to-left PDF text
 
-`just bench pdf-rtl` generates a known-answer set (`scripts/rtl_corpus.py`: ReportLab +
+`just bench pdf_rtl` generates a known-answer set and runs the mira eval `pdf_rtl` (`benchmarks/study/rtl.py`: ReportLab +
 FriBidi, Arabic/Hebrew/Persian/Urdu, logical / visual RTL / visual LTR / unshaped /
 isolated words, after Blood AnyDoc's RTL cases) and scores exact logical lines from
-`mk extract`. Recorded run: [pdf-rtl-2026-12-31](../../benchmarks/results/pdf-rtl/2026-12-31.md),
+`mk extract`. Recorded run: [pdf-rtl-2026-12-31](../../benchmarks/results/pdf_rtl/2026-12-31.md),
 184/188 (main before: 44/188); the misses are flagged isolated logical words.
 
 ## Planned evals
