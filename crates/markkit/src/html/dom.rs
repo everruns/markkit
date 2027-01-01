@@ -110,6 +110,15 @@ impl<'a> Element<'a> {
         self.tree.str(a.value)
     }
 
+    /// Value of a no-namespace attribute named by an atom (`local_name!`):
+    /// an id compare per attribute instead of a string compare.
+    pub(crate) fn attr_local(&self, name: &html5ever::LocalName) -> Option<&'a str> {
+        self.attrs
+            .iter()
+            .find(|a| a.name.local == *name && a.name.ns == ns!())
+            .map(|a| self.value_of(a))
+    }
+
     /// Value of a no-namespace attribute.
     pub(crate) fn attr(&self, name: &str) -> Option<&'a str> {
         self.attrs

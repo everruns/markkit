@@ -33,6 +33,8 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
+use html5ever::local_name;
+
 use super::dom::{Edge, ElementRef, Html, Node as HtmlNode, NodeId, NodeRef};
 use super::select::Selector;
 
@@ -888,7 +890,12 @@ impl<'a> HtmlParser<'a> {
             "math" => (v.attr("display") == Some("block"), el),
             "mjx-container" => (v.attr("display") == Some("true"), find_math(el)?),
             // Runs for most elements: one substring probe before the splits.
-            _ if !v.attr("class").is_some_and(|c| c.contains("katex")) => return None,
+            _ if !v
+                .attr_local(&local_name!("class"))
+                .is_some_and(|c| c.contains("katex")) =>
+            {
+                return None;
+            }
             _ if has_class(&el, "katex-display") => (true, find_math(el)?),
             _ if has_class(&el, "katex") => (false, find_math(el)?),
             _ => return None,
@@ -1460,7 +1467,7 @@ fn find_math(el: ElementRef<'_>) -> Option<ElementRef<'_>> {
 
 fn has_class(el: &ElementRef<'_>, class: &str) -> bool {
     el.value()
-        .attr("class")
+        .attr_local(&local_name!("class"))
         // A token equal to `class` is a substring of the attribute: most
         // class lists fail the plain search without splitting.
         .is_some_and(|c| c.contains(class) && c.split_whitespace().any(|x| x == class))
@@ -1469,14 +1476,14 @@ fn has_class(el: &ElementRef<'_>, class: &str) -> bool {
 fn is_footnote_ref(el: &ElementRef<'_>) -> bool {
     let v = el.value();
     v.attr("data-footnote-ref").is_some()
-        || v.attr("role") == Some("doc-noteref")
+        || v.attr_local(&local_name!("role")) == Some("doc-noteref")
         || has_class(el, "footnote-ref")
 }
 
 fn is_footnote_backref(el: &ElementRef<'_>) -> bool {
     let v = el.value();
     v.attr("data-footnote-backref").is_some()
-        || v.attr("role") == Some("doc-backlink")
+        || v.attr_local(&local_name!("role")) == Some("doc-backlink")
         || has_class(el, "footnote-back")
         || has_class(el, "footnote-backref")
 }
