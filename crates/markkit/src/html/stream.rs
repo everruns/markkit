@@ -82,10 +82,11 @@ const MAX_FORMATTING: usize = 64;
 #[derive(Debug, Clone)]
 enum Fmt {
     Marker,
+    /// The element and its name; its attributes are the tree's (copies
+    /// made by reconstruction share the same attribute run).
     El {
         id: NodeId,
         name: LocalName,
-        attrs: Vec<Attr>,
     },
 }
 
@@ -2155,11 +2156,14 @@ impl Builder<'_> {
             return unsupported("formatting reconstruction past the nesting cap");
         }
         for k in i..self.afl.len() {
-            let Fmt::El { name, attrs, .. } = &self.afl[k] else {
+            let Fmt::El { id: old, name } = &self.afl[k] else {
                 unreachable!("markers stop the rewind");
             };
-            let tag = Tag::new(name.clone(), attrs.clone());
-            let id = self.insert(tag, FORMATTING, true);
+            let (old, name) = (*old, name.clone());
+            let parent = self.target();
+            let id = self.tree.clone_element(old);
+            self.tree.append(parent, id);
+            self.stack.push(Open::new(id, name, FORMATTING));
             if let Fmt::El { id: slot, .. } = &mut self.afl[k] {
                 *slot = id;
             }
@@ -2177,9 +2181,10 @@ impl Builder<'_> {
         let mut first = None;
         let mut matches = 0;
         for (i, e) in self.afl.iter().enumerate().rev() {
-            let Fmt::El { name, attrs, .. } = e else {
+            let Fmt::El { id, name } = e else {
                 break;
             };
+            let attrs = tree.attrs_of(*id);
             if *name != tag.name || attrs.len() != tag.attrs.len() {
                 continue;
             }
@@ -2209,9 +2214,8 @@ impl Builder<'_> {
             return unsupported("too many active formatting elements");
         }
         let name = tag.name.clone();
-        let attrs = tag.attrs.clone();
         let id = self.insert(tag, flags, true);
-        self.afl.push(Fmt::El { id, name, attrs });
+        self.afl.push(Fmt::El { id, name });
         Ok(())
     }
 
@@ -2251,12 +2255,10 @@ impl Builder<'_> {
                 .rev()
                 .find_map(|(i, e)| match e {
                     Fmt::Marker => Some(None),
-                    Fmt::El { id, name, attrs } if name == subject => {
-                        Some(Some((i, *id, name.clone(), attrs.clone())))
-                    }
+                    Fmt::El { id, name } if name == subject => Some(Some((i, *id, name.clone()))),
                     Fmt::El { .. } => None,
                 });
-            let Some((fmt_index, fmt_id, fmt_name, fmt_attrs)) = found.flatten() else {
+            let Some((fmt_index, fmt_id, fmt_name)) = found.flatten() else {
                 return self.any_other_end_tag(subject);
             };
             // 6.
@@ -2315,17 +2317,13 @@ impl Builder<'_> {
                     self.stack.remove(node_index);
                     continue;
                 };
-                let Fmt::El { name, attrs, .. } = &self.afl[pos] else {
+                let Fmt::El { name, .. } = &self.afl[pos] else {
                     unreachable!("position matched an element");
                 };
-                let (name, attrs) = (name.clone(), attrs.clone());
-                let new = self.element(name.clone(), attrs.clone());
+                let name = name.clone();
+                let new = self.tree.clone_element(node_id);
                 self.stack[node_index].id = new;
-                self.afl[pos] = Fmt::El {
-                    id: new,
-                    name,
-                    attrs,
-                };
+                self.afl[pos] = Fmt::El { id: new, name };
                 if last_node == furthest_id {
                     bookmark = Some(new);
                 }
@@ -2336,13 +2334,12 @@ impl Builder<'_> {
             let parent = self.place_in(common);
             self.tree.append(parent, last_node);
             // 15.-17.
-            let new = self.element(fmt_name.clone(), fmt_attrs.clone());
+            let new = self.tree.clone_element(fmt_id);
             self.tree.reparent_children(furthest_id, new);
             self.tree.append(furthest_id, new);
             let entry = Fmt::El {
                 id: new,
                 name: fmt_name.clone(),
-                attrs: fmt_attrs,
             };
             // 18.
             match bookmark {

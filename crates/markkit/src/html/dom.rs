@@ -430,6 +430,36 @@ impl Tree {
         id
     }
 
+    /// A new orphan element with `id`'s name and attributes. The copy
+    /// shares the attribute run: runs are never changed in place
+    /// ([`Tree::add_attrs_if_missing`] moves a run before growing it).
+    pub(super) fn clone_element(&mut self, id: NodeId) -> NodeId {
+        let s = self.slot(id);
+        let kind = s.kind.clone();
+        let (name, ns) = (s.name.clone(), s.ns);
+        debug_assert!(matches!(kind, Kind::Element { .. }));
+        let new = NodeId(u32::try_from(self.nodes.len()).expect("fewer than 2^32 nodes"));
+        self.nodes.push(Slot {
+            parent: NONE,
+            prev: NONE,
+            next: NONE,
+            first: NONE,
+            last: NONE,
+            kind,
+            name,
+            ns,
+        });
+        new
+    }
+
+    /// Attributes of element `id` (empty for other nodes).
+    pub(super) fn attrs_of(&self, id: NodeId) -> &[Attr] {
+        match self.slot(id).kind {
+            Kind::Element { attrs: (a, b) } => &self.attrs[a as usize..b as usize],
+            _ => &[],
+        }
+    }
+
     /// Ids of `base`, `meta`, `link`, `script` and `title` elements (any
     /// namespace) under the document, in document order: one walk over the
     /// link arrays, atom compares only.
