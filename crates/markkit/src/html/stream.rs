@@ -2192,6 +2192,17 @@ impl Builder<'_> {
             if *name != tag.name || attrs.len() != tag.attrs.len() {
                 continue;
             }
+            // Same attributes in the same order (the usual repeat) need no
+            // sorted copies; names are unique within a tag.
+            if attrs
+                .iter()
+                .zip(&tag.attrs)
+                .all(|(a, b)| a.local == b.local && tree.str(a.value) == tree.str(b.value))
+            {
+                first = Some(i);
+                matches += 1;
+                continue;
+            }
             let sorted = sorted.get_or_insert_with(|| {
                 let mut v: Vec<(&str, &str)> = tag
                     .attrs
