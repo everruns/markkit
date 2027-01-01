@@ -319,41 +319,68 @@ struct Builder<'a> {
 /// Direct-mapped cache of tag and attribute names to atoms. Names up to 16
 /// bytes are packed, lower-cased, into one `u128` key while scanning, so a
 /// hit is one integer compare (no `lower` copy, no `memcmp`, no atom-table
-/// hash); longer names take the plain path.
+/// hash). Longer names (`data-*` attributes) go to a second table keyed by
+/// their lower-cased text.
 /// Packed name key, atom and tag class.
 type NameSlot = Option<(u128, LocalName, (Kind, u8))>;
+/// Lower-cased long name, atom and tag class.
+type LongSlot = Option<(Box<str>, LocalName, (Kind, u8))>;
 
-struct NameCache(Vec<NameSlot>);
+struct NameCache(Vec<NameSlot>, Vec<LongSlot>);
 
 impl NameCache {
     const SLOTS: usize = 512;
+    const LONG_SLOTS: usize = 256;
+    /// Longest name the long table keeps.
+    const LONG_MAX: usize = 64;
 
     fn new() -> Self {
-        NameCache(vec![None; Self::SLOTS])
+        NameCache(vec![None; Self::SLOTS], vec![None; Self::LONG_SLOTS])
+    }
+
+    /// [`NameCache::get_classified`] for names over 16 bytes.
+    fn get_long(&mut self, raw: &str) -> (LocalName, (Kind, u8)) {
+        let mut h: u64 = 0xcbf2_9ce4_8422_2325;
+        for &c in raw.as_bytes() {
+            h = (h ^ u64::from(c.to_ascii_lowercase())).wrapping_mul(0x0100_0000_01b3);
+        }
+        let slot = &mut self.1[(h >> 56) as usize % Self::LONG_SLOTS];
+        if let Some((k, a, class)) = slot
+            && k.eq_ignore_ascii_case(raw)
+        {
+            return (a.clone(), *class);
+        }
+        let key = lower(raw);
+        let a = LocalName::from(&*key);
+        let class = classify(&a);
+        *slot = Some((key.into_owned().into_boxed_str(), a.clone(), class));
+        (a, class)
     }
 
     /// Atom for `raw` (ASCII upper case folded, as the tokenizer does).
+    #[cfg(test)]
     fn get(&mut self, raw: &str) -> LocalName {
-        self.get_classified(raw).0
+        self.get_classified(raw, 0, raw.len()).0
     }
 
-    /// Atom and [`classify`] result for a tag name, cached together.
-    fn get_classified(&mut self, raw: &str) -> (LocalName, (Kind, u8)) {
-        let b = raw.as_bytes();
+    /// Atom and [`classify`] result for the name `src[start..end]`, cached
+    /// together. The name holds no NUL (the tokenizer refuses it), so the
+    /// zero-padded bytes alone tell names of different lengths apart.
+    fn get_classified(&mut self, src: &str, start: usize, end: usize) -> (LocalName, (Kind, u8)) {
+        let raw = &src[start..end];
+        let n = raw.len();
         let fresh = || {
             let a = LocalName::from(&*lower(raw));
             let class = classify(&a);
             (a, class)
         };
-        if b.is_empty() || b.len() > 16 {
+        if n > 16 && n <= Self::LONG_MAX {
+            return self.get_long(raw);
+        }
+        if n == 0 || n > 16 {
             return fresh();
         }
-        let mut key = 0u128;
-        for &c in b {
-            key = (key << 8) | u128::from(c.to_ascii_lowercase());
-        }
-        // The length tag keeps `a` and `\0a` apart.
-        key ^= (b.len() as u128) << 124;
+        let key = name_key(src.as_bytes(), start, n);
         let h = ((key as u64) ^ ((key >> 64) as u64)).wrapping_mul(0x9E37_79B9_7F4A_7C15);
         let slot = &mut self.0[(h >> 55) as usize % Self::SLOTS];
         if let Some((k, a, class)) = slot
@@ -365,6 +392,35 @@ impl NameCache {
         *slot = Some((key, a.clone(), class));
         (a, class)
     }
+}
+
+/// The `n` (1..=16) bytes at `src[start..]`, ASCII lower-cased and
+/// zero-padded into one integer: one 16-byte load when the input allows.
+fn name_key(src: &[u8], start: usize, n: usize) -> u128 {
+    let word = match src.get(start..start + 16) {
+        Some(w) => u128::from_le_bytes(w.try_into().unwrap_or([0; 16])),
+        None => {
+            let mut buf = [0u8; 16];
+            buf[..n].copy_from_slice(&src[start..start + n]);
+            u128::from_le_bytes(buf)
+        }
+    };
+    let word = if n == 16 {
+        word
+    } else {
+        word & ((1u128 << (8 * n)) - 1)
+    };
+    u128::from(lower8(word as u64)) | (u128::from(lower8((word >> 64) as u64)) << 64)
+}
+
+/// ASCII lower case of eight bytes at once (other bytes unchanged).
+fn lower8(x: u64) -> u64 {
+    const HI: u64 = 0x8080_8080_8080_8080;
+    let a = x | HI;
+    // Per byte, the high bit survives `- 0x41` when the low seven bits are
+    // at least `A`, and `- 0x5B` when they are past `Z`.
+    let upper = (a - 0x4141_4141_4141_4141) & !(a - 0x5B5B_5B5B_5B5B_5B5B) & !x & HI;
+    x | (upper >> 2)
 }
 
 /// Build the tree html5ever would build for `cap_nesting(html, cap)`, or say
@@ -670,7 +726,7 @@ impl Builder<'_> {
         if b.get(j) == Some(&0) {
             return unsupported("NUL in a tag name");
         }
-        let (name, class) = self.names.get_classified(&src[start..j]);
+        let (name, class) = self.names.get_classified(src, start, j);
         let mut attrs: Vec<Attr> = std::mem::take(&mut self.spare);
         let mut self_closing = false;
         loop {
@@ -754,7 +810,7 @@ impl Builder<'_> {
                     Tree::source_span(raw.as_ptr() as usize - src.as_ptr() as usize, raw)
                 };
             }
-            let aname = self.names.get(aname);
+            let aname = self.names.get_classified(src, n0, n0 + aname.len()).0;
             // Duplicate attributes: the first one wins (atoms compare by id).
             if !attrs.iter().any(|a| a.name.local == aname) {
                 attrs.push(Attr {
@@ -2963,6 +3019,28 @@ mod tests {
         );
         assert_eq!(&*names.get("0123456789abcdef"), "0123456789abcdef");
         assert_eq!(&*names.get("0123456789abcdeF"), "0123456789abcdef");
+    }
+
+    #[test]
+    fn name_key_lowers_ascii_only_and_pads() {
+        for c in 0..=255u8 {
+            let word = u64::from_le_bytes([c; 8]);
+            assert_eq!(
+                lower8(word),
+                u64::from_le_bytes([c.to_ascii_lowercase(); 8]),
+                "{c}"
+            );
+        }
+        let src = b"ABCdefGHIjklMNOpqrSTU";
+        for start in 0..src.len() {
+            for n in 1..=16.min(src.len() - start) {
+                let mut want = [0u8; 16];
+                for (w, c) in want.iter_mut().zip(&src[start..start + n]) {
+                    *w = c.to_ascii_lowercase();
+                }
+                assert_eq!(name_key(src, start, n), u128::from_le_bytes(want));
+            }
+        }
     }
 
     #[test]
