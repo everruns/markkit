@@ -9,17 +9,16 @@ through Mira, locally and in `public-benchmarks.yml`, without API keys or a GPU.
 From the repository root, with Rust stable and Python 3.12+:
 
 ```bash
-just eval-public-setup
-just eval-public-prepare
-just eval-public
+just bench-setup
+just bench public
 
 # Larger development run, excluding test duplicates
-just eval-public-prepare --scope dev
-just eval-public --scope dev
+just bench-setup --scope dev
+just bench public --scope dev
 
 # Milestone evaluation; test quality is reported, not used to tune a PR gate
-just eval-public-prepare --scope test
-just eval-public --scope test
+just bench-setup --scope test
+just bench public --scope test
 ```
 
 The setup recipe creates an isolated Python environment with hash-locked
@@ -82,7 +81,7 @@ These checks never treat a skipped or broken case as an improved denominator.
 To deliberately replace the reviewed PR baseline after inspecting results:
 
 ```bash
-just eval-public --write-baseline
+just bench public --write-baseline
 ```
 
 This flag works only with `--scope pr`; CI never passes it. Commit the changed
@@ -101,11 +100,12 @@ startup boundaries; latency is reported rather than gated across CI machines.
 `target/public-benchmarks/report-<scope>/` contains Mira JSON, canonical JSON and
 Markdown summaries, every per-case quality metric and conversion duration,
 source/binary/compiler/platform provenance, the input manifest and notices.
-Mira also saves its normal resumable run under `crates/markkit-eval/results/`.
+`just bench public` files the summary under `benchmarks/results/public/<date>-<scope>.{json,md}`;
+Mira keeps its resumable run under `target/mira-runs/`.
 CI uploads the reports even when the regression gate fails and writes a job
 summary. PRs and pushes run the fixed selection; nightly runs use `dev`;
 workflow dispatch also supports `test`. The recorded release baseline summary
-is committed under `crates/markkit-eval/results/`.
+is committed under `benchmarks/results/public/`.
 
 Retain internal structural, golden and security tests. WCXB labels full content,
 while AgentDocBench has only a few native-format examples and sparse checks for

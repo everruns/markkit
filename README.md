@@ -347,10 +347,10 @@ validated `execute` (also a `tower::Service`). The same tool is available as
 
 ## Performance
 
-Measured with `just bench` (in-process, release build, 20 iterations after 3 warmup) on a
+Measured with `just bench native` (in-process, release build, 20 iterations after 3 warmup) on a
 4-CPU Linux x86_64 VM. Allocations and peak heap are per single extraction; the last column
-is the 0.1.1 baseline. Full report: [`bench-vm-linux-x86_64-1793070312.md`](https://github.com/everruns/markkit/blob/main/crates/markkit-bench/results/bench-vm-linux-x86_64-1793070312.md); history in
-[`crates/markkit-bench/results/`](https://github.com/everruns/markkit/blob/main/crates/markkit-bench/results/).
+is the 0.1.1 baseline. Full report: [`2026-10-27-vm-linux-x86_64.md`](https://github.com/everruns/markkit/blob/main/benchmarks/results/native/2026-10-27-vm-linux-x86_64.md); every
+benchmark, its latest run and the comparison chart: [`benchmarks/`](https://github.com/everruns/markkit/blob/main/benchmarks/README.md).
 
 | Case | Input | Mean | Ops/s | Throughput | Allocs/op | Peak heap | Allocs / peak in 0.1.1 |
 |------|------:|-----:|------:|-----------:|----------:|----------:|------:|
@@ -416,10 +416,10 @@ just lint       # Run clippy
 just examples   # Run every Rust example
 just check      # fmt, clippy, tests, knowledge, examples
 just pre-pr     # Full pre-PR validation
-just bench      # Benchmarks, results saved to crates/markkit-bench/results
-just eval-public-setup   # Pinned Mira host + isolated scorer environment
-just eval-public-prepare # Download and verify WCXB + AgentDocBench inputs
-just eval-public        # Release quality/timing run and regression gate
+just bench              # List benchmark suites (speed + quality)
+just bench native       # Run one; results saved to benchmarks/results/<suite>/
+just bench-setup        # Pinned Mira + scorer venv + WCXB/AgentDocBench inputs
+just bench public       # Release quality/timing run and regression gate
 ```
 
 Public benchmark selections, scoring and baseline policy:

@@ -24,7 +24,7 @@ LLM-as-judge is planned; see [Planned evals](#planned-evals).
 
 ## PDF extraction eval (`markkit_pdf`)
 
-`just eval-pdf` runs 20 authored scenes from `data/pdf-layout.json` through the
+`just bench pdf` runs 20 authored scenes from `data/pdf-layout.json` through the
 Rust subject (`src/pdf.rs`), without external data/API keys. Inputs and expected
 text/coordinates are inspectable in the dataset and Mira files. Default/layout
 modes check exact ideal text fidelity, expected geometry (0.001-point tolerance,
@@ -40,9 +40,9 @@ PDFs. No live pages, API keys or GPU are needed. Public WCXB/AgentDocBench score
 contracts/baselines remain unchanged; compare default extraction and OCR-enabled
 PDF scores separately, retaining image-only cases in their denominators.
 
-Recorded run: [PDF extraction results, 2026-10-28](../../crates/markkit-eval/results/pdf-layout-2026-10-28.json).
+Recorded run: [PDF extraction results, 2026-10-28](../../benchmarks/results/pdf/2026-10-28.json).
 
-Renderer follow-up: [Hayro results, 2026-10-29](../../crates/markkit-eval/results/hayro-2026-10-29.json).
+Renderer follow-up: [Hayro results, 2026-10-29](../../benchmarks/results/pdf/2026-10-29-hayro.json).
 178 public default cases have no regressions; all 40 authored PDF cases pass.
 Three scanned documents run with only Tesseract on PATH (no Poppler): mean score
 0.52337 → 0.56047. NASA Budget declines (0.3530 → 0.3253); NASA Notes and Oklahoma
@@ -53,7 +53,7 @@ recorded in [Native Dependencies](../security/native-dependencies.md).
 ## OCR backend comparison
 
 `just ocr-models` prepares size/SHA256-pinned official example models with
-CC-BY-SA 4.0 attribution; `just eval-ocr` runs `scripts/compare_pdf_ocr.py` in the
+CC-BY-SA 4.0 attribution; `just bench ocr-engines` runs `scripts/compare_pdf_ocr.py` in the
 public scorer venv. It builds the release CLI with pdf-ocr-ocrs, verifies models
 and the unchanged public manifest, then evaluates all three existing scanned PDFs
 with both engines. Rendering, layout heuristics and scorer contracts are shared.
@@ -69,7 +69,7 @@ boxes and consistent IDs. Exact-word matched bounding-box IoU measures engine
 agreement, not localization accuracy: public scans lack ground-truth word boxes.
 The authored model-backed integration test checks independent known text bounds.
 
-Recorded comparison: [ocrs results, 2026-10-28](../../crates/markkit-eval/results/ocrs-2026-10-28.json).
+Recorded comparison: [ocrs results, 2026-10-28](../../benchmarks/results/ocr-engines/2026-10-28-ocrs.json).
 Across the three unchanged scans, mean document scores are Tesseract 0.56047 and
 ocrs 0.54917. Median document time is 4.28s / 12.78s; median sampled peak process-tree
 RSS is 36.2 / 227.6 MiB (Tesseract / ocrs). The longer scan scores equally; the two
@@ -84,7 +84,7 @@ removed from comparisons if execution/geometry/repeatability fails.
 
 ## OCR verification pipeline
 
-Adoption gate for any OCR engine (`just eval-ocr-verify`, `scripts/ocr_verify.py`).
+Adoption gate for any OCR engine (`just bench ocr`, `scripts/ocr_verify.py`).
 Upstream accuracy claims do not count: an engine is adopted only after it passes
 here. Tesseract is the reference.
 
@@ -124,8 +124,8 @@ here. Tesseract is the reference.
   and recognizer, a provenance review in
   [Native Dependencies](../security/native-dependencies.md), and a feature flag.
 
-Recorded run: [OCR verification, 2026-12-29](../../crates/markkit-eval/results/ocr-verify-2026-12-29.json)
-(`just eval-ocr-verify-pdfc`, three timed runs). pdfc-ocr 0.1.0 ran out of tree
+Recorded run: [OCR verification, 2026-12-29](../../benchmarks/results/ocr/2026-12-29.json)
+(`just bench-ocr-pdfc`, three timed runs). pdfc-ocr 0.1.0 ran out of tree
 through `scripts/ocr_candidates/pdfc_probe` with Ubuntu's Tesseract 5.3.4
 traineddata; `tesseract-cli` is plain `tesseract --psm 3` on the PNG, to separate
 engine quality from Markkit's layout.
@@ -254,11 +254,11 @@ Unknown mode = infra error.
 
 ## Results
 
-Committed under `crates/markkit-eval/results/`: `markkit_extract-<date>.md`
+Committed under `benchmarks/results/extract/`: `<date>.md`
 (summary: per mode, per metric, per page, failed checks) and the matching mira
 JSON report (per-case scores, transcripts). Mira run folders stay local
-(gitignored). Re-run `just eval` after extraction changes and commit a new
-dated pair when scores move.
+(`target/mira-runs/`). Re-run `just bench extract` after extraction changes and
+commit a new dated pair when scores move.
 
 ## Baseline (2026-10-27)
 
@@ -267,7 +267,7 @@ dated pair when scores move.
 | `default` | 0/10 | 73.0% | 92.3% | 100% | 95.6% | 34.3% |
 | `main_content` | 2/10 | 86.8% | 88.3% | 90.0% | 88.1% | 82.1% |
 
-Re-run 2026-10-28 (`results/markkit_extract-2026-10-28.*`): `default` 0/10,
+Re-run 2026-10-28 (`benchmarks/results/extract/2026-10-28.*`): `default` 0/10,
 73.6% (completeness 94.0%); `main_content` 3/10, 87.4%. The over-escaping fix
 made `product_page` pass again under `main_content`; other gaps unchanged.
 
@@ -295,7 +295,7 @@ collapsed to one column and dropped every `<td>`, fixed by IR v2 row-header
 ## CLI
 
 Install the host once with `cargo install mira-cli` (0.5). Saved runs go to
-`crates/markkit-eval/results/<run_id>/` (`mira.toml`, gitignored).
+`target/mira-runs/<run_id>/` (`mira.toml`, local only).
 
 ```
 mira list --study-bin markkit-eval
@@ -305,7 +305,7 @@ mira run --study-bin markkit-eval markkit_extract --format html --out report.htm
 mira report <run_id>
 ```
 
-`just eval`, `just eval-list` wrap these. `mira run` exits non-zero while any
+`just bench extract|pdf|qa` wrap these and file the JSON report under `benchmarks/results/`. `mira run` exits non-zero while any
 page fails, which is expected until the gaps above close.
 
 ## LLM QA Eval (`markkit_qa`)
@@ -329,20 +329,20 @@ at what token cost? Code: `src/qa.rs` (subject, scorer, eval) and
   (OpenRouter Chat Completions, `OPENROUTER_API_KEY`) and
   `anthropic/claude-sonnet-5-5` (Messages API, `ANTHROPIC_API_KEY`). Key-gated:
   unkeyed targets are skipped, so offline runs and CI stay green.
-- **Keys** live in Doppler: `doppler run -- just eval-llm`. Keys stay in the
+- **Keys** live in Doppler: `doppler run -- just bench qa`. Keys stay in the
   study process (mira targets carry none) and are never logged; error texts
   name the missing variable only. `ANTHROPIC_BASE_URL` / `OPENROUTER_BASE_URL`
   override endpoints.
 - **Failures**: HTTP/provider errors and unknown inputs are infra (N/A);
   a markkit extraction failure gives the model an empty document (scored).
 - **Keys in Doppler**: project `everruns-dev`, config `dev` (no markkit
-  project): `doppler run -p everruns-dev -c dev -- just eval-llm`. The built-in
+  project): `doppler run -p everruns-dev -c dev -- just bench qa`. The built-in
   cloud environment has no Doppler access; run locally or on a cloud
   environment that allows `api.doppler.com` and `openrouter.ai`.
 
 ### QA results (2026-10-28)
 
-First keyed run (`results/markkit_qa-2026-10-28.{md,json}`), 23 questions per
+First keyed run (`benchmarks/results/qa/2026-10-28.{md,json}`), 23 questions per
 row:
 
 | target | input | correct | mean input tokens |
@@ -404,7 +404,7 @@ tests: public sparse checks do not replace exact Markdown expectations.
 
 ## anydoc comparison
 
-`just eval-anydoc` runs `scripts/compare_anydoc.py` in the public scorer venv (prepare the PR
+`just bench anydoc` runs `scripts/compare_anydoc.py` in the public scorer venv (prepare the PR
 scope first). It builds the release `mk` and firecrawl/anydoc 0.2.5 from crates.io
 (`cargo install --example convert`, pinned version, built from source), then converts every
 AgentDocBench document with both: one untimed warm-up, median of three fresh processes
@@ -414,7 +414,7 @@ RTF, ODT, PPT, ODP, XLS and ODS and scores them against the same truth (needs `s
 anydoc has no HTML reader; HTML is reported, not averaged. A failed conversion scores 0 and
 is listed; per-format means are also given over documents both tools converted.
 
-Recorded run: [anydoc results, 2026-12-30](../../crates/markkit-eval/results/anydoc-2026-12-30.md).
+Recorded run: [anydoc results, 2026-12-30](../../benchmarks/results/anydoc/2026-12-30.md).
 Office formats are level (DOC/RTF/ODT/DOCX ≈ 0.999 both). Markkit leads on XLS/XLSX/ODS
 (1.000 vs 0.967) and on PDFs overall (0.805 vs 0.617), partly because anydoc rejects a whole
 PDF when any page needs OCR (7 of 23). On the 16 PDFs both convert Markkit also leads (0.932
@@ -432,20 +432,20 @@ fixtures, and times only files where its output equals anydoc's byte for byte. T
 take a local checkout (nothing fetched or built from it; its prebuilt `docs/anydoc.wasm` runs
 under Node, imports checked to be empty):
 
-- Quality: `just eval-anydoc --blood DIR` adds `blood` and `blood_auto` (PDF `--layout auto`)
-  columns to the anydoc run; results go to `blood-anydoc-DATE.{md,json}`.
-- Speed: `just bench-blood-anydoc BLOOD ANYDOC_WASM_PKG` copies Blood's timing method
+- Quality: `just bench anydoc --blood DIR` adds `blood` and `blood_auto` (PDF `--layout auto`)
+  columns to the anydoc run; results go to `benchmarks/results/anydoc/DATE-blood.{md,json}`.
+- Speed: `just bench wasm-speed --blood BLOOD --anydoc ANYDOC_WASM_PKG` copies Blood's timing method
   (`scripts/compare_blood_anydoc.mjs`) on every fixture plus its 10,000-row CSV, with Markkit
   Wasm built twice (`wasm-release` Oz, `release` O3) and the `bench-all-formats` feature of
   `markkit-wasm` (benchmarks only, not published).
 
-Recorded runs, 2026-12-31: [quality](../../crates/markkit-eval/results/blood-anydoc-2026-12-31.md),
-[speed](../../crates/markkit-eval/results/blood-anydoc-speed-2026-12-31.md). Blood is about
+Recorded runs, 2026-12-31: [quality](../../benchmarks/results/anydoc/2026-12-31-blood.md),
+[speed](../../benchmarks/results/wasm-speed/2026-12-31.md). Blood is about
 3x faster than Markkit O3 per call on the fixtures (geomean over 55 files 13.5 vs 40.3 µs;
 anydoc 96, Markkit Oz 89; before the performance PRs #149/#151 Markkit was 54.0 O3 and 115 Oz
 on the 51 files then comparable). After the Office/ODF parsers moved to the XML event stream
 (#154/#155/#157/#158) the
-[re-run](../../crates/markkit-eval/results/blood-anydoc-speed-2026-12-31-streaming.md) gives
+[re-run](../../benchmarks/results/wasm-speed/2026-12-31-streaming.md) gives
 Markkit O3 34.5 and Oz 75.4 µs (Blood 13.5, anydoc 95.8): DOCX/PPTX/ODT/ODP/XLSX 20-45% faster.
 The rest of the gap is mostly fixed per-entry cost (ZIP inflate) and non-XML formats on tiny
 inputs. Its module is smaller (1.0 vs 2.8 MB). On AgentDocBench it scores lower:
@@ -455,10 +455,10 @@ image-only PDFs, but keeps the text pages of mixed ones.
 
 ## Right-to-left PDF text
 
-`just eval-rtl` generates a known-answer set (`scripts/rtl_corpus.py`: ReportLab +
+`just bench pdf-rtl` generates a known-answer set (`scripts/rtl_corpus.py`: ReportLab +
 FriBidi, Arabic/Hebrew/Persian/Urdu, logical / visual RTL / visual LTR / unshaped /
 isolated words, after Blood AnyDoc's RTL cases) and scores exact logical lines from
-`mk extract`. Recorded run: [pdf-rtl-2026-12-31](../../crates/markkit-eval/results/pdf-rtl-2026-12-31.md),
+`mk extract`. Recorded run: [pdf-rtl-2026-12-31](../../benchmarks/results/pdf-rtl/2026-12-31.md),
 184/188 (main before: 44/188); the misses are flagged isolated logical words.
 
 ## Planned evals

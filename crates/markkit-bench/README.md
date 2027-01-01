@@ -11,27 +11,29 @@ generated corpus (HTML, DOCX, XLSX, ODS, format detection) and reports, per case
 ## Usage
 
 ```bash
-just bench                         # run + save to results/
-just bench-accurate                # 100 iterations, 10 warmup, save
-just bench-quick --category html   # explore, nothing saved
-just bench-list                    # list cases
+just bench native                                  # run + save (20 iterations, 3 warmup)
+just bench native --iterations 100 --warmup 10     # more accurate, save
+just bench native --category html --no-save        # explore, nothing saved
+just bench-cases                                   # list cases
+just bench html-renderer                           # tree vs auto HTML renderer on WCXB (bin html-renderer)
 ```
 
 Or directly: `cargo run -p markkit-bench --release -- --help`.
 
 ## Results
 
-Saved runs live in [`results/`](results/) as
-`bench-<moniker>-<unix-ts>.{json,md}` and are committed. Compare runs from the
-same moniker only. Commit a fresh run with performance-relevant PRs.
+Saved runs live in [`benchmarks/results/native/`](../../benchmarks/results/native/) as
+`<date>-<moniker>[-<label>].{json,md}` and are committed. Compare runs from the
+same moniker only. Commit a fresh run with performance-relevant PRs. All suites:
+[`benchmarks/README.md`](../../benchmarks/README.md).
 
 Design and metric definitions: `knowledge/operations/performance-results.md`.
 
 ## Latest baseline (vm, linux x86_64, 4 CPUs, 2026-10-27)
 
 20 iterations, 3 warmup, release. Full report:
-[`bench-vm-linux-x86_64-1793070312.md`](results/bench-vm-linux-x86_64-1793070312.md).
-Last column: the 0.1.1 baseline ([`bench-vm-linux-x86_64-1793058767.md`](results/bench-vm-linux-x86_64-1793058767.md)).
+[`2026-10-27-vm-linux-x86_64.md`](../../benchmarks/results/native/2026-10-27-vm-linux-x86_64.md).
+Last column: the 0.1.1 baseline ([`2026-10-26-vm-linux-x86_64-2.md`](../../benchmarks/results/native/2026-10-26-vm-linux-x86_64-2.md)).
 
 | Case | Input | Mean | Ops/s | Throughput | Allocs/op | Peak heap | Allocs / peak in 0.1.1 |
 |------|------:|-----:|------:|-----------:|----------:|----------:|------:|

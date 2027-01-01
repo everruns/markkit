@@ -1,0 +1,658 @@
+{
+  "run": {
+    "suite": "html-renderer",
+    "kind": "speed",
+    "date": "2026-12-31",
+    "command": [
+      "cargo run -p markkit-bench --release --bin html-renderer -- --json target/bench/html-renderer/20261231T235646/report.json --md target/bench/html-renderer/20261231T235646/report.md target/public-benchmarks/wcxb"
+    ],
+    "git_revision": "29dad80a7fa08e116fcc3cf0d28315ebcd4067b1",
+    "git_dirty": false,
+    "machine": {
+      "moniker": "vm-linux-x86_64",
+      "os": "Linux",
+      "arch": "x86_64",
+      "cpus": 4,
+      "python": "3.13.18"
+    }
+  },
+  "pages": 70,
+  "fast_path": 69,
+  "same_markdown": 70,
+  "tree_total_ms": 400.00449340434244,
+  "auto_total_ms": 142.57753010697598,
+  "total_speedup": 2.8055226732025647,
+  "geomean_speedup": 2.612367633610294,
+  "results": [
+    {
+      "file": "0083.html",
+      "bytes": 317272,
+      "tree_ms": 5.936375166666665,
+      "auto_ms": 2.4460246666666667,
+      "speedup": 2.4269482019396365,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0095.html",
+      "bytes": 387726,
+      "tree_ms": 7.0792298,
+      "auto_ms": 2.7496558,
+      "speedup": 2.5745876265676597,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0135.html",
+      "bytes": 147961,
+      "tree_ms": 1.3573763076923078,
+      "auto_ms": 0.4335224615384615,
+      "speedup": 3.1310403222830088,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0168.html",
+      "bytes": 448824,
+      "tree_ms": 4.1987842,
+      "auto_ms": 1.2239694,
+      "speedup": 3.430465009991263,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0219.html",
+      "bytes": 252342,
+      "tree_ms": 3.085368,
+      "auto_ms": 1.2527357142857143,
+      "speedup": 2.462904158327774,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0225.html",
+      "bytes": 43397,
+      "tree_ms": 1.262076304347826,
+      "auto_ms": 0.5569221086956522,
+      "speedup": 2.2661630498090495,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0239.html",
+      "bytes": 51871,
+      "tree_ms": 1.9630294736842104,
+      "auto_ms": 0.998055289473684,
+      "speedup": 1.9668544362100393,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0249.html",
+      "bytes": 265560,
+      "tree_ms": 2.2831875714285714,
+      "auto_ms": 0.8431259999999999,
+      "speedup": 2.708002803173632,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0265.html",
+      "bytes": 324561,
+      "tree_ms": 2.1260508333333337,
+      "auto_ms": 0.8156308333333334,
+      "speedup": 2.6066337201164336,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0302.html",
+      "bytes": 202076,
+      "tree_ms": 2.188867111111111,
+      "auto_ms": 0.9661398888888889,
+      "speedup": 2.2655798981950968,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0328.html",
+      "bytes": 177043,
+      "tree_ms": 2.015362090909091,
+      "auto_ms": 0.8767814545454545,
+      "speedup": 2.2985911488672,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0396.html",
+      "bytes": 267807,
+      "tree_ms": 7.860816,
+      "auto_ms": 3.5482632857142855,
+      "speedup": 2.2153981728606627,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0515.html",
+      "bytes": 115130,
+      "tree_ms": 3.2842972352941175,
+      "auto_ms": 1.3919958823529412,
+      "speedup": 2.359415912741459,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0517.html",
+      "bytes": 98270,
+      "tree_ms": 3.2546602499999997,
+      "auto_ms": 1.5468693999999998,
+      "speedup": 2.1040304048939102,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0526.html",
+      "bytes": 297916,
+      "tree_ms": 5.255492,
+      "auto_ms": 2.0062788333333335,
+      "speedup": 2.619522228257903,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0529.html",
+      "bytes": 457428,
+      "tree_ms": 7.7477864,
+      "auto_ms": 2.6826573999999996,
+      "speedup": 2.8881013281830175,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0533.html",
+      "bytes": 178389,
+      "tree_ms": 7.696089818181818,
+      "auto_ms": 7.70600090909091,
+      "speedup": 0.9987138476849388,
+      "fast_path": false,
+      "same_markdown": true
+    },
+    {
+      "file": "0534.html",
+      "bytes": 523254,
+      "tree_ms": 9.0532044,
+      "auto_ms": 3.0923629999999998,
+      "speedup": 2.927600802363759,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0553.html",
+      "bytes": 204848,
+      "tree_ms": 4.662626555555556,
+      "auto_ms": 1.9793267777777777,
+      "speedup": 2.355662848552154,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0554.html",
+      "bytes": 204679,
+      "tree_ms": 6.299350666666666,
+      "auto_ms": 1.2557563333333333,
+      "speedup": 5.016379770066857,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0581.html",
+      "bytes": 411395,
+      "tree_ms": 4.850266,
+      "auto_ms": 1.658998,
+      "speedup": 2.923611722256447,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0593.html",
+      "bytes": 237994,
+      "tree_ms": 4.08617675,
+      "auto_ms": 1.373747,
+      "speedup": 2.9744754674623493,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0603.html",
+      "bytes": 262927,
+      "tree_ms": 3.968871,
+      "auto_ms": 1.3876802857142858,
+      "speedup": 2.860075941741212,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0605.html",
+      "bytes": 1659186,
+      "tree_ms": 14.749972600000001,
+      "auto_ms": 4.010327,
+      "speedup": 3.6779974800059945,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0624.html",
+      "bytes": 1071552,
+      "tree_ms": 8.6624938,
+      "auto_ms": 2.761459,
+      "speedup": 3.1369264580788636,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0629.html",
+      "bytes": 731311,
+      "tree_ms": 4.2941068,
+      "auto_ms": 1.263269,
+      "speedup": 3.3992022285039845,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0635.html",
+      "bytes": 2750998,
+      "tree_ms": 21.3037532,
+      "auto_ms": 5.4483984,
+      "speedup": 3.9100946068848415,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0654.html",
+      "bytes": 235614,
+      "tree_ms": 2.748003875,
+      "auto_ms": 1.059529375,
+      "speedup": 2.5936080111039868,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0675.html",
+      "bytes": 49068,
+      "tree_ms": 1.451909075,
+      "auto_ms": 0.743663925,
+      "speedup": 1.952372605676684,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0689.html",
+      "bytes": 120581,
+      "tree_ms": 4.3806465625,
+      "auto_ms": 2.3126845625,
+      "speedup": 1.894182472409702,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0695.html",
+      "bytes": 597264,
+      "tree_ms": 11.5683094,
+      "auto_ms": 3.6965984,
+      "speedup": 3.1294471695924555,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "0709.html",
+      "bytes": 329280,
+      "tree_ms": 6.180045666666667,
+      "auto_ms": 2.1741628333333334,
+      "speedup": 2.842494394585748,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "1658.html",
+      "bytes": 226302,
+      "tree_ms": 5.618914375,
+      "auto_ms": 2.37433425,
+      "speedup": 2.36652205770944,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "1764.html",
+      "bytes": 230784,
+      "tree_ms": 7.144783125,
+      "auto_ms": 1.095586375,
+      "speedup": 6.5214238585250754,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "2684.html",
+      "bytes": 350862,
+      "tree_ms": 5.4917048,
+      "auto_ms": 2.1272138,
+      "speedup": 2.5816421461726136,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "2841.html",
+      "bytes": 464289,
+      "tree_ms": 5.123308199999999,
+      "auto_ms": 1.7828524,
+      "speedup": 2.8736580773596287,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "2861.html",
+      "bytes": 202237,
+      "tree_ms": 7.875976111111111,
+      "auto_ms": 3.8311608888888884,
+      "speedup": 2.0557675178698376,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "2867.html",
+      "bytes": 112825,
+      "tree_ms": 1.555361,
+      "auto_ms": 0.5324390588235295,
+      "speedup": 2.9212000401261053,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "2871.html",
+      "bytes": 206848,
+      "tree_ms": 7.740198111111111,
+      "auto_ms": 3.4538457777777776,
+      "speedup": 2.241037559034033,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "2888.html",
+      "bytes": 775242,
+      "tree_ms": 7.4661,
+      "auto_ms": 2.6887818,
+      "speedup": 2.776759348787618,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "2898.html",
+      "bytes": 93065,
+      "tree_ms": 1.822253857142857,
+      "auto_ms": 0.6454255714285714,
+      "speedup": 2.8233369389277816,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "2927.html",
+      "bytes": 404470,
+      "tree_ms": 7.829518200000001,
+      "auto_ms": 3.034212,
+      "speedup": 2.580412377249843,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "2955.html",
+      "bytes": 805089,
+      "tree_ms": 23.8366206,
+      "auto_ms": 5.344712599999999,
+      "speedup": 4.459850769150806,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "2960.html",
+      "bytes": 570842,
+      "tree_ms": 8.277916999999999,
+      "auto_ms": 3.6308618000000004,
+      "speedup": 2.2798766397553325,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "2965.html",
+      "bytes": 1810753,
+      "tree_ms": 39.181504000000004,
+      "auto_ms": 12.1911132,
+      "speedup": 3.2139398065797637,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "2992.html",
+      "bytes": 99470,
+      "tree_ms": 2.7322288,
+      "auto_ms": 1.2184934,
+      "speedup": 2.242300861046929,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "3011.html",
+      "bytes": 422941,
+      "tree_ms": 9.1334152,
+      "auto_ms": 3.0558058,
+      "speedup": 2.988872918560466,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "3067.html",
+      "bytes": 687206,
+      "tree_ms": 19.828013,
+      "auto_ms": 4.1346146,
+      "speedup": 4.795613356562907,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "3078.html",
+      "bytes": 244263,
+      "tree_ms": 5.9896315,
+      "auto_ms": 2.124885875,
+      "speedup": 2.8188015038690017,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "3079.html",
+      "bytes": 240555,
+      "tree_ms": 6.058687625,
+      "auto_ms": 2.523899,
+      "speedup": 2.4005269723550744,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4001.html",
+      "bytes": 230759,
+      "tree_ms": 5.1321808749999995,
+      "auto_ms": 2.3525769999999997,
+      "speedup": 2.1815145157841807,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4120.html",
+      "bytes": 36110,
+      "tree_ms": 0.9691511818181818,
+      "auto_ms": 0.47062665454545455,
+      "speedup": 2.059278140024214,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4247.html",
+      "bytes": 148481,
+      "tree_ms": 2.9518780000000002,
+      "auto_ms": 1.123372076923077,
+      "speedup": 2.62769394098277,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4264.html",
+      "bytes": 190968,
+      "tree_ms": 5.3078617,
+      "auto_ms": 1.7461395,
+      "speedup": 3.0397695602212766,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4348.html",
+      "bytes": 53912,
+      "tree_ms": 1.3131044594594594,
+      "auto_ms": 0.874219216216216,
+      "speedup": 1.5020311097058936,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4403.html",
+      "bytes": 108897,
+      "tree_ms": 3.433688222222222,
+      "auto_ms": 1.4482665,
+      "speedup": 2.3708952891075104,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4409.html",
+      "bytes": 39369,
+      "tree_ms": 1.15250606,
+      "auto_ms": 0.45016162000000004,
+      "speedup": 2.5602050659049964,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4411.html",
+      "bytes": 94482,
+      "tree_ms": 2.780349761904762,
+      "auto_ms": 1.4209700476190477,
+      "speedup": 1.9566561354079681,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4435.html",
+      "bytes": 102287,
+      "tree_ms": 2.172662789473684,
+      "auto_ms": 0.8459842631578948,
+      "speedup": 2.5682070980417016,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4477.html",
+      "bytes": 44266,
+      "tree_ms": 1.638849488888889,
+      "auto_ms": 0.7610676666666666,
+      "speedup": 2.1533558192883713,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4479.html",
+      "bytes": 131131,
+      "tree_ms": 2.511282,
+      "auto_ms": 1.1312109333333333,
+      "speedup": 2.2199944554991338,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4533.html",
+      "bytes": 52869,
+      "tree_ms": 1.472325027027027,
+      "auto_ms": 0.8545747027027027,
+      "speedup": 1.7228745741836367,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4537.html",
+      "bytes": 25968,
+      "tree_ms": 0.7828428181818182,
+      "auto_ms": 0.36680390909090904,
+      "speedup": 2.134227031882034,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4576.html",
+      "bytes": 126788,
+      "tree_ms": 2.5044642666666665,
+      "auto_ms": 0.9262223333333334,
+      "speedup": 2.7039558176636493,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4690.html",
+      "bytes": 344213,
+      "tree_ms": 6.857517400000001,
+      "auto_ms": 2.2515397999999998,
+      "speedup": 3.045701168595821,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4760.html",
+      "bytes": 144517,
+      "tree_ms": 3.174388307692308,
+      "auto_ms": 1.100953230769231,
+      "speedup": 2.883308953527824,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4764.html",
+      "bytes": 131228,
+      "tree_ms": 2.7961387333333336,
+      "auto_ms": 0.9203122,
+      "speedup": 3.03825020828077,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4815.html",
+      "bytes": 47186,
+      "tree_ms": 1.231182119047619,
+      "auto_ms": 0.5978005000000001,
+      "speedup": 2.059520055683491,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4829.html",
+      "bytes": 68496,
+      "tree_ms": 1.2880000344827587,
+      "auto_ms": 0.42021327586206897,
+      "speedup": 3.065110286771455,
+      "fast_path": true,
+      "same_markdown": true
+    },
+    {
+      "file": "4842.html",
+      "bytes": 36727,
+      "tree_ms": 0.9733997407407408,
+      "auto_ms": 0.4616832592592593,
+      "speedup": 2.108371315655883,
+      "fast_path": true,
+      "same_markdown": true
+    }
+  ]
+}

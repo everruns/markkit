@@ -172,7 +172,7 @@ jobs:
     # OCR verification pipeline (knowledge/operations/eval.md): pinned synthetic
     # corpus with ground truth; Tesseract reference must stay within its
     # committed per-case CER/WER/reading-order baseline. Candidate engines are
-    # scored with `just eval-ocr-verify-pdfc` or --engines, not on PRs.
+    # scored with `just bench-ocr-pdfc` or --engines, not on PRs.
     name: OCR verification
     runs-on: ubuntu-latest
     timeout-minutes: 30

@@ -2,9 +2,10 @@
 //!
 //! Decisions:
 //! - Mirrors everruns/bashkit's `bashkit-bench`: in-process runs, warmup then
-//!   timed iterations, JSON + Markdown reports saved as
-//!   `results/bench-<moniker>-<unix-ts>.{json,md}` and committed, so history
-//!   lives in git next to the code that produced it.
+//!   timed iterations, JSON + Markdown reports. `just bench native` runs it via
+//!   `scripts/bench.py`, which files the report under
+//!   `benchmarks/results/native/<date>-<moniker>.{json,md}` (committed, so
+//!   history lives in git next to the code that produced it).
 //! - Adds what bashkit lacks: heap allocations per op (count, bytes, peak) from
 //!   a counting global allocator, measured on a separate untimed pass, plus
 //!   process peak RSS.
@@ -56,7 +57,7 @@ struct Cli {
     save: bool,
 
     /// Directory for saved reports
-    #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/results"))]
+    #[arg(long, default_value = concat!(env!("CARGO_MANIFEST_DIR"), "/../../target/bench/native"))]
     output_dir: PathBuf,
 
     /// Machine label used in file names (default: HOSTNAME-OS-ARCH)

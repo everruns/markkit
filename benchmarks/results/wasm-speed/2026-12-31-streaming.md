@@ -1,6 +1,6 @@
 # Wasm speed after streaming the Office XML parsers
 
-Re-run of [blood-anydoc-speed-2026-12-31.md](blood-anydoc-speed-2026-12-31.md) (same script, fixtures,
+Re-run of [2026-12-31.md](2026-12-31.md) (same script, fixtures,
 machine type and Blood/anydoc builds) after DOCX (#154), PPTX (#155), ODT/ODP (#157) and the
 XLSX workbook/styles/relationship parts (#158) moved from the `xml.rs` tree to the `xml::Pull`
 event stream. Markkit main 39d4d623. Node v22.24.0, Linux x64, 4-vCPU cloud VM. Median
