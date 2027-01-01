@@ -389,6 +389,49 @@ impl Tree {
         id
     }
 
+    /// Ids of `base`, `meta`, `link`, `script` and `title` elements (any
+    /// namespace) under the document, in document order: one walk over the
+    /// link arrays, atom compares only.
+    fn head_tags(&self) -> Vec<NodeId> {
+        let mut out = Vec::new();
+        let mut id = self.nodes[0].first;
+        while id != NONE {
+            let s = &self.nodes[id as usize];
+            if matches!(s.kind, Kind::Element { .. })
+                && matches!(
+                    s.name.local,
+                    local_name!("base")
+                        | local_name!("meta")
+                        | local_name!("link")
+                        | local_name!("script")
+                        | local_name!("title")
+                )
+            {
+                out.push(NodeId(id));
+            }
+            // Pre-order: first child, else the next sibling of the nearest
+            // ancestor (or self) that has one, stopping at the document.
+            if s.first != NONE {
+                id = s.first;
+                continue;
+            }
+            let mut at = id;
+            loop {
+                let n = &self.nodes[at as usize];
+                if n.next != NONE {
+                    id = n.next;
+                    break;
+                }
+                at = n.parent;
+                if at == 0 || at == NONE {
+                    id = NONE;
+                    break;
+                }
+            }
+        }
+        out
+    }
+
     /// Element name, for the tree builders.
     pub(super) fn name(&self, id: NodeId) -> &QualName {
         &self.slot(id).name
@@ -733,18 +776,7 @@ impl Html {
         // Same elements, same order: a selector whose every subject names
         // one of the indexed tags can only match an indexed element.
         let indexed = selector.subject_tag().is_some_and(is_head_tag).then(|| {
-            self.head_tags.get_or_init(|| {
-                self.tree
-                    .root()
-                    .descendants()
-                    .filter(|n| {
-                        n.value()
-                            .as_element()
-                            .is_some_and(|e| is_head_tag(e.name()))
-                    })
-                    .map(|n| n.id)
-                    .collect()
-            })
+            self.head_tags.get_or_init(|| self.tree.head_tags())
         });
         let (walk, list) = match indexed {
             Some(ids) => (None, Some(ids.iter().filter_map(|&id| self.tree.get(id)))),
