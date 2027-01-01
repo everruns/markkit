@@ -22,7 +22,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   one array per page (reopened formatting elements share their run), and tag and attribute
   names go through a packed cache. Script data with `<!--` escapes now takes the streaming
   builder too. Same output (1,361 WCXB dev pages and the AgentDocBench HTML, both renderers);
-  on the 70-page WCXB PR slice the `auto` renderer takes 26% fewer instructions (848M → 627M).
+  with the entries above, the `auto` renderer takes half the instructions of the last release
+  on the 70-page WCXB PR slice (1,257M → 627M per pass; fcb ≈430M).
 - **Dev tooling:** `just bench html_renderer --fcb BIN` adds fcb (Firecrawl Blood) as an external
   target, timed with its own repeat loop.
 

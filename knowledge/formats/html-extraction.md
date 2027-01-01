@@ -95,7 +95,7 @@ streams too: 1,314 pages, and all 70 of the PR slice. Remaining fallbacks:
 reference right after `<textarea>`.
 
 Cost notes (2027-01-01; callgrind per pass over the 70 WCXB PR-slice pages,
-shipping release profile: 848M instructions at PR 170's start, 627M after it;
+shipping release profile: 1,257M instructions before PR 170, 627M after it;
 fcb, the external comparison target, takes about 430M):
 
 - Tree layout (`dom.rs`): nodes are slots with `u32` links, a local-name atom
