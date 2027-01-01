@@ -386,12 +386,18 @@ impl Tree {
         id
     }
 
-    pub(super) fn orphan_element(&mut self, el: NewElement) -> NodeId {
+    pub(super) fn orphan_element(&mut self, mut el: NewElement) -> NodeId {
+        self.orphan_element_from(el.name, &mut el.attrs)
+    }
+
+    /// [`Tree::orphan_element`] that moves the attributes out of `attrs`,
+    /// leaving its allocation for reuse.
+    pub(super) fn orphan_element_from(&mut self, name: QualName, attrs: &mut Vec<Attr>) -> NodeId {
         let a = u32::try_from(self.attrs.len()).expect("fewer than 2^32 attributes");
-        self.attrs.extend(el.attrs);
+        self.attrs.append(attrs);
         let b = self.attrs.len() as u32;
         let id = self.orphan(Kind::Element { attrs: (a, b) });
-        self.slot_mut(id).name = el.name;
+        self.slot_mut(id).name = name;
         id
     }
 

@@ -313,6 +313,8 @@ struct Builder<'a> {
     buf: String,
     /// Recently seen tag and attribute names.
     names: NameCache,
+    /// Emptied attribute buffer reused by the next tag with attributes.
+    spare: Vec<Attr>,
 }
 
 /// Direct-mapped cache of name atoms by a cheap byte hash. `LocalName::from`
@@ -396,6 +398,7 @@ pub(crate) fn build(html: &str, cap: usize, capacity: usize) -> R<Html> {
         afl: Vec::new(),
         buf: String::new(),
         names: NameCache::new(),
+        spare: Vec::new(),
     };
     b.run()?;
     Ok(Html::from_tree(b.tree))
@@ -678,7 +681,7 @@ impl Builder<'_> {
             return unsupported("NUL in a tag name");
         }
         let (name, class) = self.names.get_classified(&src[start..j]);
-        let mut attrs: Vec<Attr> = Vec::new();
+        let mut attrs: Vec<Attr> = std::mem::take(&mut self.spare);
         let mut self_closing = false;
         loop {
             while b.get(j).is_some_and(|&c| CLASS[c as usize] == C_WS) {
@@ -774,6 +777,9 @@ impl Builder<'_> {
             }
         }
         let before_gt = b[..j - 1].iter().rposition(|&c| !is_ws(c));
+        if attrs.is_empty() {
+            self.spare = std::mem::take(&mut attrs);
+        }
         Ok(Tag {
             name,
             class,
@@ -977,10 +983,16 @@ impl Builder<'_> {
         })
     }
 
-    fn insert(&mut self, tag: Tag, flags: u8, push: bool) -> NodeId {
+    fn insert(&mut self, mut tag: Tag, flags: u8, push: bool) -> NodeId {
         let parent = self.target();
         let name = tag.name.clone();
-        let id = self.element(tag.name, tag.attrs);
+        let id = self
+            .tree
+            .orphan_element_from(QualName::new(None, ns!(html), tag.name), &mut tag.attrs);
+        // Keep the (now empty) attribute buffer for the next tag.
+        if tag.attrs.capacity() != 0 {
+            self.spare = tag.attrs;
+        }
         self.tree.append(parent, id);
         if push {
             self.stack.push(Open::new(id, name, flags));
