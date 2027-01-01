@@ -33,7 +33,6 @@
 //! - No allocation per text run when it needs no decoding; text merges into
 //!   the previous text node like the html5ever sink does.
 
-use html5ever::tendril::StrTendril;
 use html5ever::{LocalName, QualName, local_name, ns};
 
 use super::nesting::script_end;
@@ -285,9 +284,6 @@ enum Raw {
 
 struct Builder<'a> {
     src: &'a str,
-    /// `src` as one shared tendril: attribute values and text that need no
-    /// decoding become subtendrils of it (no allocation, no copy).
-    whole: Option<StrTendril>,
     tree: Tree,
     mode: Mode,
     /// Stack of open elements.
@@ -375,16 +371,17 @@ impl NameCache {
 /// why this input is outside the supported subset.
 pub(crate) fn build(html: &str, cap: usize, capacity: usize) -> R<Html> {
     // Tendril offsets are u32; a larger input just copies each value.
-    let whole = u32::try_from(html.len())
-        .ok()
-        .map(|_| StrTendril::from_slice(html));
     let mut b = Builder {
         src: html,
-        tree: whole.as_ref().map_or_else(
-            || Tree::with_capacity(capacity),
-            |w| Tree::with_source(capacity, w.clone()),
-        ),
-        whole,
+        // The tree owns a copy of the source: text and attribute values
+        // that need no decoding are spans of it. Decoded values follow it in
+        // the same string; the headroom keeps their first push from copying
+        // the whole page.
+        tree: Tree::with_source(capacity, {
+            let mut text = String::with_capacity(html.len() + html.len() / 8 + 64);
+            text.push_str(html);
+            text
+        }),
         mode: Mode::Initial,
         stack: Vec::with_capacity(32),
         form: None,
@@ -459,22 +456,15 @@ pub(crate) fn node_estimate(html: &str, max: usize) -> usize {
 }
 
 impl Builder<'_> {
-    /// `s` as a tendril: a subtendril of `whole` when `s` lies in the
-    /// source, else a copy (decoded text from the scratch buffer).
-    fn share(&self, s: &str) -> StrTendril {
+    /// `s` as a span: of the source when `s` lies in it, else a copy in
+    /// the value store (decoded text from the scratch buffer).
+    fn share(&mut self, s: &str) -> Span {
         let base = self.src.as_ptr() as usize;
         let at = s.as_ptr() as usize;
-        // Up to 8 bytes live inline in the tendril: a copy is cheaper than
-        // `subtendril`'s UTF-8 boundary checks.
-        if let Some(whole) = &self.whole
-            && s.len() > 8
-            && at >= base
-            && at + s.len() <= base + self.src.len()
-        {
-            // Both fit in u32: `whole` exists only for inputs that do.
-            return whole.subtendril((at - base) as u32, s.len() as u32);
+        if at >= base && at + s.len() <= base + self.src.len() {
+            return Tree::source_span(at - base, s);
         }
-        StrTendril::from_slice(s)
+        self.tree.push_str(s)
     }
 
     fn run(&mut self) -> R {
@@ -649,7 +639,7 @@ impl Builder<'_> {
             } else if memchr::memchr(b'\r', content.as_bytes()).is_none() {
                 // Nothing to normalize: share the source.
                 let t = self.share(content);
-                self.tree.append_tendril(id, t);
+                self.tree.append_text(id, t);
                 self.buf = buf;
                 return Ok(self.tag(close + 2)?.end);
             } else {
@@ -658,7 +648,7 @@ impl Builder<'_> {
             };
             if r.is_ok() {
                 let t = self.share(&buf);
-                self.tree.append_tendril(id, t);
+                self.tree.append_text(id, t);
             }
             self.buf = buf;
             r?;
@@ -760,10 +750,7 @@ impl Builder<'_> {
                     t
                 } else if raw.is_empty() {
                     Span::default()
-                } else if self.whole.is_none() {
-                    self.tree.push_str(raw)
                 } else {
-                    // The tree's value store starts with the source.
                     Tree::source_span(raw.as_ptr() as usize - src.as_ptr() as usize, raw)
                 };
             }
@@ -821,7 +808,8 @@ impl Builder<'_> {
                     let ws = &s[..s.len() - rest.len()];
                     if !ws.is_empty() {
                         let parent = self.target();
-                        self.tree.append_tendril(parent, self.share(ws));
+                        let t = self.share(ws);
+                        self.tree.append_text(parent, t);
                     }
                     s = rest;
                 }
@@ -833,7 +821,8 @@ impl Builder<'_> {
                         return unsupported("text directly inside a table");
                     }
                     let parent = self.target();
-                    self.tree.append_tendril(parent, self.share(s));
+                    let t = self.share(s);
+                    self.tree.append_text(parent, t);
                     return Ok(());
                 }
                 Mode::AfterBody | Mode::AfterAfterBody => {
@@ -862,7 +851,8 @@ impl Builder<'_> {
         if !s.is_empty() {
             self.reconstruct_for_text()?;
             let parent = self.target();
-            self.tree.append_tendril(parent, self.share(s));
+            let t = self.share(s);
+            self.tree.append_text(parent, t);
         }
         Ok(())
     }

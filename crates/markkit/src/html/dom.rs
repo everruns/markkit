@@ -59,27 +59,12 @@ impl std::hash::Hasher for IdHasher {
 pub(crate) type IdMap<V> =
     std::collections::HashMap<NodeId, V, std::hash::BuildHasherDefault<IdHasher>>;
 
-/// Text content (derefs to `str`).
-#[derive(Debug, Clone)]
-pub(crate) struct Text(pub(super) StrTendril);
-
-impl Deref for Text {
-    type Target = str;
-    fn deref(&self) -> &str {
-        &self.0
-    }
-}
-
-/// A byte range of the tree's source ([`Tree::with_source`]) or, with
-/// [`Span::DATA`] set in `start`, of its value store.
+/// A byte range of the tree's text store ([`Tree::str`]): the page source
+/// when the builder shared it, then copied and decoded values.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Span {
     start: usize,
     len: usize,
-}
-
-impl Span {
-    const DATA: usize = 1 << (usize::BITS - 1);
 }
 
 /// One attribute in [`Tree::attrs`]: its name and a span of its value.
@@ -245,8 +230,11 @@ pub(super) enum Kind {
     Fragment,
     Doctype,
     Comment,
-    Text(Text),
-    Element { attrs: (u32, u32) },
+    /// Text: a span of the source or of the value store.
+    Text(Span),
+    Element {
+        attrs: (u32, u32),
+    },
     ProcessingInstruction,
 }
 
@@ -280,11 +268,10 @@ pub(crate) struct Tree {
     nodes: Vec<Slot>,
     /// Attributes of every element, each element's in one run.
     attrs: Vec<Attr>,
-    /// The page source when the streaming builder shares it: undecoded
-    /// attribute values are spans of it, not copies.
-    source: StrTendril,
-    /// Other attribute values (decoded, or from html5ever).
-    data: String,
+    /// Text and attribute values. It starts with the page source when the
+    /// streaming builder shares it (undecoded values are spans of it, not
+    /// copies); decoded values and html5ever's text follow.
+    text: String,
 }
 
 impl Tree {
@@ -294,16 +281,15 @@ impl Tree {
         Tree {
             nodes,
             attrs: Vec::with_capacity(cap / 2),
-            source: StrTendril::new(),
-            data: String::new(),
+            text: String::new(),
         }
     }
 
     /// A tree whose attribute values may be spans of `source`
     /// ([`Tree::source_span`]).
-    pub(super) fn with_source(cap: usize, source: StrTendril) -> Self {
+    pub(super) fn with_source(cap: usize, source: String) -> Self {
         let mut t = Tree::with_capacity(cap);
-        t.source = source;
+        t.text = source;
         t
     }
 
@@ -328,6 +314,7 @@ impl Tree {
     /// The document node.
     pub(super) const DOCUMENT: NodeId = NodeId(0);
 
+    #[inline]
     fn slot(&self, id: NodeId) -> &Slot {
         &self.nodes[id.0 as usize]
     }
@@ -336,20 +323,15 @@ impl Tree {
         &mut self.nodes[id.0 as usize]
     }
 
+    #[inline]
     pub(super) fn str(&self, span: Span) -> &str {
-        let start = span.start & !Span::DATA;
-        let store: &str = if span.start & Span::DATA != 0 {
-            &self.data
-        } else {
-            &self.source
-        };
-        &store[start..start + span.len]
+        &self.text[span.start..span.start + span.len]
     }
 
-    /// Copy `s` into the value store.
+    /// Copy `s` into the text store.
     pub(super) fn push_str(&mut self, s: &str) -> Span {
-        let start = self.data.len() | Span::DATA;
-        self.data.push_str(s);
+        let start = self.text.len();
+        self.text.push_str(s);
         Span {
             start,
             len: s.len(),
@@ -364,6 +346,7 @@ impl Tree {
         }
     }
 
+    #[inline]
     fn view<'a>(&'a self, slot: &'a Slot) -> Node<'a> {
         match &slot.kind {
             Kind::Document => Node::Document,
@@ -371,7 +354,7 @@ impl Tree {
             Kind::Doctype => Node::Doctype,
             Kind::Comment => Node::Comment,
             Kind::ProcessingInstruction => Node::ProcessingInstruction,
-            Kind::Text(t) => Node::Text(t),
+            Kind::Text(t) => Node::Text(self.str(*t)),
             Kind::Element { attrs: (a, b) } => Node::Element(Element {
                 tree: self,
                 name: &slot.name,
@@ -538,28 +521,63 @@ impl Tree {
         };
     }
 
-    /// Append `text` to `parent`, merged into its last child when that is
-    /// text (as the tree builder does). Adjacent subtendrils of one shared
-    /// buffer merge without copying.
-    pub(super) fn append_tendril(&mut self, parent: NodeId, text: StrTendril) {
+    /// Append the text at `span` to `parent`, merged into its last child
+    /// when that is text (as the tree builder does). Adjacent spans merge
+    /// without copying.
+    pub(super) fn append_text(&mut self, parent: NodeId, span: Span) {
         let last = link(self.slot(parent).last);
-        if let Some(Kind::Text(t)) = last.map(|id| &mut self.slot_mut(id).kind) {
-            t.0.push_tendril(&text);
+        if let Some(l) = last
+            && let Kind::Text(t) = self.slot(l).kind
+        {
+            let joined = self.join(t, span);
+            self.slot_mut(l).kind = Kind::Text(joined);
             return;
         }
-        let id = self.orphan(Kind::Text(Text(text)));
+        let id = self.orphan(Kind::Text(span));
         self.append(parent, id);
     }
 
-    /// Append `text` to `id` if it is a text node.
-    fn push_text(&mut self, id: Option<NodeId>, text: &StrTendril) -> bool {
-        match id.map(|id| &mut self.slot_mut(id).kind) {
-            Some(Kind::Text(t)) => {
-                t.0.push_tendril(text);
-                true
-            }
-            _ => false,
+    /// One span holding `a` then `b`: `a` extended when `b` follows it,
+    /// else both copied to the end of the text store (`a` only once: the
+    /// copy is then the store's tail, which later text extends in place).
+    fn join(&mut self, a: Span, b: Span) -> Span {
+        if a.start + a.len == b.start {
+            return Span {
+                start: a.start,
+                len: a.len + b.len,
+            };
         }
+        let a = self.move_to_tail(a);
+        self.text.extend_from_within(b.start..b.start + b.len);
+        Span {
+            start: a.start,
+            len: a.len + b.len,
+        }
+    }
+
+    /// `s` as the text store's tail, copied there unless it already is.
+    fn move_to_tail(&mut self, s: Span) -> Span {
+        if s.start + s.len == self.text.len() {
+            return s;
+        }
+        let start = self.text.len();
+        self.text.extend_from_within(s.start..s.start + s.len);
+        Span { start, len: s.len }
+    }
+
+    /// Append `text` to `id` if it is a text node.
+    fn push_text(&mut self, id: Option<NodeId>, text: &str) -> bool {
+        let Some(id) = id else { return false };
+        let Kind::Text(t) = self.slot(id).kind else {
+            return false;
+        };
+        let t = self.move_to_tail(t);
+        self.text.push_str(text);
+        self.slot_mut(id).kind = Kind::Text(Span {
+            start: t.start,
+            len: t.len + text.len(),
+        });
+        true
     }
 }
 
@@ -605,6 +623,7 @@ impl<'a> NodeRef<'a> {
         self.tree
     }
 
+    #[inline]
     pub(crate) fn value(&self) -> Node<'a> {
         self.tree.view(self.tree.slot(self.id))
     }
@@ -690,10 +709,12 @@ impl<'a> Iterator for Traverse<'a> {
 pub(crate) struct ElementRef<'a>(NodeRef<'a>);
 
 impl<'a> ElementRef<'a> {
+    #[inline]
     pub(crate) fn wrap(node: NodeRef<'a>) -> Option<Self> {
         node.value().is_element().then_some(ElementRef(node))
     }
 
+    #[inline]
     pub(crate) fn value(&self) -> Element<'a> {
         match self.0.value() {
             Node::Element(e) => e,
@@ -863,7 +884,8 @@ impl TreeSink for Sink {
             NodeOrText::AppendText(text) => {
                 let last = link(tree.slot(*parent).last);
                 if !tree.push_text(last, &text) {
-                    let id = tree.orphan(Kind::Text(Text(text)));
+                    let span = tree.push_str(&text);
+                    let id = tree.orphan(Kind::Text(span));
                     tree.append(*parent, id);
                 }
             }
@@ -911,7 +933,8 @@ impl TreeSink for Sink {
             NodeOrText::AppendText(text) => {
                 let prev = link(tree.slot(*sibling).prev);
                 if !tree.push_text(prev, &text) {
-                    let id = tree.orphan(Kind::Text(Text(text)));
+                    let span = tree.push_str(&text);
+                    let id = tree.orphan(Kind::Text(span));
                     tree.insert_before(*sibling, id);
                 }
             }
