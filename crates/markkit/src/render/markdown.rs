@@ -63,6 +63,9 @@ pub struct MarkdownRenderer {
     /// Active emphasis delimiters. Repeating the same delimiter would close the
     /// outer span, so redundant nested wrappers are omitted.
     active_wrappers: u8,
+    /// Cleared buffers for nested renders (list items, quotes, footnotes),
+    /// reused instead of allocating two strings per item.
+    pool: Vec<String>,
 }
 
 impl MarkdownRenderer {
@@ -77,6 +80,7 @@ impl MarkdownRenderer {
             in_link: false,
             single_line: false,
             active_wrappers: 0,
+            pool: Vec::new(),
         }
     }
 
@@ -136,22 +140,44 @@ impl MarkdownRenderer {
     }
 
     /// Nested renderer sharing this renderer's limits.
-    fn sub(&self) -> Self {
+    /// Takes this renderer's buffer pool; [`Self::finish`] returns it.
+    fn sub(&mut self) -> Self {
         Self {
             // Nested blocks are usually short: no up-front 4 KiB per list item.
-            buf: String::new(),
+            buf: self.pool.pop().unwrap_or_default(),
             max_output: self.max_output,
             deadline: self.deadline,
-            ..Self::new()
+            tripped: None,
+            line_start: false,
+            in_table: false,
+            in_link: false,
+            single_line: false,
+            active_wrappers: 0,
+            pool: std::mem::take(&mut self.pool),
         }
+    }
+
+    /// Fold a nested renderer back: its trip, its pool, and its output
+    /// normalized into a pooled string (hand it back with [`Self::recycle`]).
+    fn finish(&mut self, mut sub: Self) -> String {
+        self.absorb(&sub);
+        self.pool = std::mem::take(&mut sub.pool);
+        let mut out = self.pool.pop().unwrap_or_default();
+        normalize_into(&mut out, &sub.buf);
+        self.recycle(sub.buf);
+        out
+    }
+
+    fn recycle(&mut self, mut s: String) {
+        s.clear();
+        self.pool.push(s);
     }
 
     /// Render block children to normalized Markdown in a nested renderer.
     fn render_blocks(&mut self, nodes: &[Node], depth: usize) -> String {
         let mut sub = self.sub();
         sub.render_nodes(nodes, depth);
-        self.absorb(&sub);
-        normalize_output(&sub.buf)
+        self.finish(sub)
     }
 
     /// Fold a nested renderer's trip into this one.
@@ -253,6 +279,7 @@ impl MarkdownRenderer {
                         self.buf.push('\n');
                     }
                 }
+                self.recycle(inner);
             }
 
             Node::CodeBlock { language, code, .. } => {
@@ -330,6 +357,7 @@ impl MarkdownRenderer {
                 // treating the body as a reference-link destination (S17).
                 self.buf.push_str("\n\n");
                 push_hanging(&mut self.buf, &inner, "    ", "    ");
+                self.recycle(inner);
             }
 
             // Inline nodes rendered at block level get wrapped in a line
@@ -384,20 +412,21 @@ impl MarkdownRenderer {
             if self.over_limit() {
                 return;
             }
-            let marker = if ordered {
-                format!("{}. ", start_num.saturating_add(i as u64))
-            } else {
-                "- ".to_string()
-            };
-            let pad = " ".repeat(marker.len());
             let body = {
                 let mut sub = self.sub();
                 sub.render_item_children(children);
-                self.absorb(&sub);
-                normalize_output(&sub.buf)
+                self.finish(sub)
             };
             let mut lines = body.lines();
-            self.buf.push_str(&marker);
+            let marker_start = self.buf.len();
+            if ordered {
+                use std::fmt::Write as _;
+                let _ = write!(self.buf, "{}. ", start_num.saturating_add(i as u64));
+            } else {
+                self.buf.push_str("- ");
+            }
+            // Marker width: at most 22 bytes (`u64::MAX. `).
+            let pad = &PAD[..self.buf.len() - marker_start];
             match checked {
                 Some(true) => self.buf.push_str("[x] "),
                 Some(false) => self.buf.push_str("[ ] "),
@@ -406,17 +435,18 @@ impl MarkdownRenderer {
             if checked.is_some() {
                 // The checkbox is a paragraph; a following block needs its own line.
                 self.buf.push('\n');
-                self.buf.push_str(&pad);
+                self.buf.push_str(pad);
             }
             self.buf.push_str(lines.next().unwrap_or(""));
             self.buf.push('\n');
             for line in lines {
                 if !line.is_empty() {
-                    self.buf.push_str(&pad);
+                    self.buf.push_str(pad);
                 }
                 self.buf.push_str(line);
                 self.buf.push('\n');
             }
+            self.recycle(body);
         }
     }
 
@@ -448,11 +478,11 @@ impl MarkdownRenderer {
                 sub.max_output = self.max_output.saturating_sub(self.buf.len());
                 sub.render_node(node, 0);
                 sub.over_limit();
-                self.absorb(&sub);
+                let body = self.finish(sub);
                 if self.tripped.is_some() {
                     return;
                 }
-                Some(normalize_output(&sub.buf))
+                Some(body)
             } else {
                 None
             };
@@ -478,6 +508,7 @@ impl MarkdownRenderer {
             }
             if let Some(body) = list_body {
                 self.buf.push_str(&body);
+                self.recycle(body);
             } else {
                 self.render_node(node, 0);
             }
@@ -926,8 +957,19 @@ fn trim_trailing_inline(buf: &mut String, start: usize) {
 }
 
 /// Normalize output: collapse multiple blank lines, preserve hard breaks (two trailing spaces).
+/// Spaces for list continuation lines.
+const PAD: &str = "                        ";
+
 fn normalize_output(s: &str) -> String {
-    let mut result = String::with_capacity(s.len());
+    let mut result = String::new();
+    normalize_into(&mut result, s);
+    result
+}
+
+/// [`normalize_output`] into `result` (cleared first).
+fn normalize_into(result: &mut String, s: &str) {
+    result.clear();
+    result.reserve(s.len());
     let mut blank_count = 0;
 
     for line in s.lines() {
@@ -956,7 +998,6 @@ fn normalize_output(s: &str) -> String {
     if !result.is_empty() {
         result.push('\n');
     }
-    result
 }
 
 #[cfg(test)]
