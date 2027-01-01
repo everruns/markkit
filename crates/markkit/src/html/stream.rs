@@ -39,7 +39,7 @@ use super::nesting::script_end;
 
 #[cfg(test)]
 use super::dom::Node;
-use super::dom::{Attr, Html, Kind as NodeKind, NewElement, NodeId, Span, Tree};
+use super::dom::{Attr, Html, Kind as NodeKind, NodeId, Span, Tree};
 use super::nesting::{RAW_TEXT, UNCOUNTED, VOID, one_of};
 
 /// Why the streaming builder declined an input (`auto` then uses html5ever).
@@ -1022,11 +1022,8 @@ impl Builder<'_> {
         self.tree.append(parent, id);
     }
 
-    fn element(&mut self, name: LocalName, attrs: Vec<Attr>) -> NodeId {
-        self.tree.orphan_element(NewElement {
-            name: QualName::new(None, ns!(html), name),
-            attrs,
-        })
+    fn element(&mut self, name: LocalName, mut attrs: Vec<Attr>) -> NodeId {
+        self.tree.orphan_element_from(name, Tree::HTML, &mut attrs)
     }
 
     fn insert(&mut self, mut tag: Tag, flags: u8, push: bool) -> NodeId {
@@ -1034,7 +1031,7 @@ impl Builder<'_> {
         let name = tag.name.clone();
         let id = self
             .tree
-            .orphan_element_from(QualName::new(None, ns!(html), tag.name), &mut tag.attrs);
+            .orphan_element_from(tag.name, Tree::HTML, &mut tag.attrs);
         // Keep the (now empty) attribute buffer for the next tag.
         if tag.attrs.capacity() != 0 {
             self.spare = tag.attrs;
@@ -1175,10 +1172,10 @@ impl Builder<'_> {
             .collect();
         let integration = matches!(&*name, "title" | "desc" | "foreignObject");
         let parent = self.target();
-        let id = self.tree.orphan_element(NewElement {
-            name: QualName::new(None, ns!(svg), name.clone()),
-            attrs,
-        });
+        let mut attrs = attrs;
+        let id = self
+            .tree
+            .orphan_element_from(name.clone(), Tree::SVG, &mut attrs);
         self.tree.append(parent, id);
         if !tag.self_closing {
             let flags = FOREIGN | if integration { INTEGRATION } else { 0 };

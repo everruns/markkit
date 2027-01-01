@@ -80,30 +80,31 @@ pub(super) struct Attr {
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Element<'a> {
     tree: &'a Tree,
-    name: &'a QualName,
+    local: &'a html5ever::LocalName,
+    ns: &'a html5ever::Namespace,
     attrs: &'a [Attr],
 }
 
 impl<'a> Element<'a> {
     /// Local name (lower-case for HTML elements).
     pub(crate) fn name(&self) -> &'a str {
-        &self.name.local
+        self.local
     }
 
     /// Qualified name.
     #[cfg(test)]
-    pub(crate) fn qual(&self) -> &'a QualName {
-        self.name
+    pub(crate) fn qual(&self) -> QualName {
+        QualName::new(None, self.ns.clone(), self.local.clone())
     }
 
     /// In the HTML namespace (names lower case).
     pub(crate) fn is_html(&self) -> bool {
-        self.name.ns == ns!(html)
+        *self.ns == ns!(html)
     }
 
     /// Local name as an atom.
     pub(crate) fn local(&self) -> &'a html5ever::LocalName {
-        &self.name.local
+        self.local
     }
 
     fn value_of(&self, a: &Attr) -> &'a str {
@@ -175,7 +176,7 @@ impl<'a> Element<'a> {
     /// Local name is one of `nesting::NON_CONTENT` (any namespace), by atom.
     pub(crate) fn is_non_content(&self) -> bool {
         matches!(
-            self.name.local,
+            *self.local,
             local_name!("script")
                 | local_name!("style")
                 | local_name!("iframe")
@@ -263,8 +264,10 @@ struct Slot {
     first: u32,
     last: u32,
     kind: Kind,
-    /// Element name (an empty static name for other nodes).
-    name: QualName,
+    /// Element local name (an empty static name for other nodes).
+    name: html5ever::LocalName,
+    /// Element namespace: an index into [`Tree::namespaces`].
+    ns: u8,
 }
 
 fn link(id: u32) -> Option<NodeId> {
@@ -281,9 +284,15 @@ pub(crate) struct Tree {
     /// streaming builder shares it (undecoded values are spans of it, not
     /// copies); decoded values and html5ever's text follow.
     text: String,
+    /// Element namespaces: [`Tree::HTML`], [`Tree::SVG`], MathML, then any
+    /// other html5ever creates.
+    namespaces: Vec<html5ever::Namespace>,
 }
 
 impl Tree {
+    pub(super) const HTML: u8 = 0;
+    pub(super) const SVG: u8 = 1;
+
     pub(super) fn with_capacity(cap: usize) -> Self {
         let mut nodes = Vec::with_capacity(cap.max(1));
         nodes.push(Slot::new(Kind::Document));
@@ -291,6 +300,7 @@ impl Tree {
             nodes,
             attrs: Vec::with_capacity(cap / 2),
             text: String::new(),
+            namespaces: vec![ns!(html), ns!(svg), ns!(mathml)],
         }
     }
 
@@ -332,7 +342,7 @@ impl Tree {
         &mut self.nodes[id.0 as usize]
     }
 
-    #[inline]
+    #[inline(always)]
     pub(super) fn str(&self, span: Span) -> &str {
         &self.text[span.start..span.start + span.len]
     }
@@ -355,7 +365,7 @@ impl Tree {
         }
     }
 
-    #[inline]
+    #[inline(always)]
     fn view<'a>(&'a self, slot: &'a Slot) -> Node<'a> {
         match &slot.kind {
             Kind::Document => Node::Document,
@@ -366,7 +376,8 @@ impl Tree {
             Kind::Text(t) => Node::Text(self.str(*t)),
             Kind::Element { attrs: (a, b) } => Node::Element(Element {
                 tree: self,
-                name: &slot.name,
+                local: &slot.name,
+                ns: &self.namespaces[usize::from(slot.ns)],
                 attrs: &self.attrs[*a as usize..*b as usize],
             }),
         }
@@ -379,17 +390,43 @@ impl Tree {
     }
 
     pub(super) fn orphan_element(&mut self, mut el: NewElement) -> NodeId {
-        self.orphan_element_from(el.name, &mut el.attrs)
+        let ns = self.ns_index(el.name.ns);
+        self.orphan_element_from(el.name.local, ns, &mut el.attrs)
     }
 
-    /// [`Tree::orphan_element`] that moves the attributes out of `attrs`,
-    /// leaving its allocation for reuse.
-    pub(super) fn orphan_element_from(&mut self, name: QualName, attrs: &mut Vec<Attr>) -> NodeId {
+    /// Index of `ns` in [`Tree::namespaces`], added when new.
+    fn ns_index(&mut self, ns: html5ever::Namespace) -> u8 {
+        if let Some(i) = self.namespaces.iter().position(|n| *n == ns) {
+            return i as u8;
+        }
+        // The tree builders only create HTML, SVG and MathML elements.
+        self.namespaces.push(ns);
+        u8::try_from(self.namespaces.len() - 1).expect("fewer than 256 namespaces")
+    }
+
+    /// [`Tree::orphan_element`] with a namespace index ([`Tree::HTML`],
+    /// [`Tree::SVG`]) that moves the attributes out of `attrs`, leaving its
+    /// allocation for reuse.
+    pub(super) fn orphan_element_from(
+        &mut self,
+        local: html5ever::LocalName,
+        ns: u8,
+        attrs: &mut Vec<Attr>,
+    ) -> NodeId {
         let a = u32::try_from(self.attrs.len()).expect("fewer than 2^32 attributes");
         self.attrs.append(attrs);
         let b = self.attrs.len() as u32;
-        let id = self.orphan(Kind::Element { attrs: (a, b) });
-        self.slot_mut(id).name = name;
+        let id = NodeId(u32::try_from(self.nodes.len()).expect("fewer than 2^32 nodes"));
+        self.nodes.push(Slot {
+            parent: NONE,
+            prev: NONE,
+            next: NONE,
+            first: NONE,
+            last: NONE,
+            kind: Kind::Element { attrs: (a, b) },
+            name: local,
+            ns,
+        });
         id
     }
 
@@ -403,7 +440,7 @@ impl Tree {
             let s = &self.nodes[id as usize];
             if matches!(s.kind, Kind::Element { .. })
                 && matches!(
-                    s.name.local,
+                    s.name,
                     local_name!("base")
                         | local_name!("meta")
                         | local_name!("link")
@@ -436,9 +473,13 @@ impl Tree {
         out
     }
 
-    /// Element name, for the tree builders.
-    pub(super) fn name(&self, id: NodeId) -> &QualName {
-        &self.slot(id).name
+    /// Element name, for the html5ever sink.
+    fn expanded_name(&self, id: NodeId) -> html5ever::ExpandedName<'_> {
+        let s = self.slot(id);
+        html5ever::ExpandedName {
+            ns: &self.namespaces[usize::from(s.ns)],
+            local: &s.name,
+        }
     }
 
     fn detach(&mut self, id: NodeId) {
@@ -599,11 +640,8 @@ impl Slot {
             first: NONE,
             last: NONE,
             kind,
-            name: QualName {
-                prefix: None,
-                ns: ns!(),
-                local: local_name!(""),
-            },
+            name: local_name!(""),
+            ns: 0,
         }
     }
 }
@@ -632,7 +670,7 @@ impl<'a> NodeRef<'a> {
         self.tree
     }
 
-    #[inline]
+    #[inline(always)]
     pub(crate) fn value(&self) -> Node<'a> {
         self.tree.view(self.tree.slot(self.id))
     }
@@ -718,12 +756,12 @@ impl<'a> Iterator for Traverse<'a> {
 pub(crate) struct ElementRef<'a>(NodeRef<'a>);
 
 impl<'a> ElementRef<'a> {
-    #[inline]
+    #[inline(always)]
     pub(crate) fn wrap(node: NodeRef<'a>) -> Option<Self> {
         node.value().is_element().then_some(ElementRef(node))
     }
 
-    #[inline]
+    #[inline(always)]
     pub(crate) fn value(&self) -> Element<'a> {
         match self.0.value() {
             Node::Element(e) => e,
@@ -838,13 +876,27 @@ fn is_head_tag(name: &str) -> bool {
     matches!(name, "base" | "meta" | "link" | "script" | "title")
 }
 
+/// An element's name as html5ever's tree builder reads it.
+#[derive(Debug)]
+struct SinkName<'a>(Ref<'a, Tree>, NodeId);
+
+impl html5ever::interface::ElemName for SinkName<'_> {
+    fn ns(&self) -> &html5ever::Namespace {
+        self.0.expanded_name(self.1).ns
+    }
+
+    fn local_name(&self) -> &html5ever::LocalName {
+        self.0.expanded_name(self.1).local
+    }
+}
+
 /// html5ever `TreeSink` over a [`Tree`].
 struct Sink(RefCell<Tree>);
 
 impl TreeSink for Sink {
     type Handle = NodeId;
     type Output = Html;
-    type ElemName<'a> = Ref<'a, QualName>;
+    type ElemName<'a> = SinkName<'a>;
 
     fn finish(self) -> Html {
         Html::from_tree(self.0.into_inner())
@@ -856,8 +908,8 @@ impl TreeSink for Sink {
         NodeId(0)
     }
 
-    fn elem_name<'a>(&'a self, target: &NodeId) -> Ref<'a, QualName> {
-        Ref::map(self.0.borrow(), |t| t.name(*target))
+    fn elem_name<'a>(&'a self, target: &NodeId) -> SinkName<'a> {
+        SinkName(self.0.borrow(), *target)
     }
 
     fn create_element(&self, name: QualName, attrs: Vec<Attribute>, _: ElementFlags) -> NodeId {
