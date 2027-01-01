@@ -74,7 +74,7 @@ SUITES = (
                                         "allocated_bytes", "peak_heap_bytes")),
     Suite("criterion", "speed", "Markkit only", "criterion micro-benches (crates/markkit/benches)",
           "local only, not saved", (["cargo", "bench", "-p", "markkit", "--bench", "extraction"],)),
-    Suite("html_renderer", "speed", "Markkit tree vs auto (streaming) HTML renderer", "WCXB pages (public corpus)",
+    Suite("html_renderer", "speed", "Markkit tree vs auto (streaming) HTML renderer, + fcb (--fcb BIN)", "WCXB pages (public corpus)",
           "HTML renderer PRs", (), (), machine=True, needs="bench-setup", mira="rust:html_renderer",
           headline="time_ms", columns=("input_bytes", "same_markdown", "fast_path")),
     Suite("public", "quality+speed", "Markkit vs committed baseline (CI gate)", "WCXB + AgentDocBench (PR slice)",
@@ -242,6 +242,12 @@ def engine_options(args: list[str]) -> tuple[list[str], dict, list[str]]:
                 raise SystemExit(f"--blood {blood}: no cli.mjs (need a Blood AnyDoc checkout)")
             env["BLOOD_DIR"] = str(blood)
             label.append("blood")
+        elif a == "--fcb":
+            fcb = Path(next(it, "")).expanduser().resolve()
+            if not fcb.is_file():
+                raise SystemExit(f"--fcb {fcb}: not a file (need an fcb release binary)")
+            env["MARKKIT_FCB_BIN"] = str(fcb)
+            label.append("fcb")
         elif a == "--legacy":
             env["MARKKIT_LEGACY_MANIFEST"] = "build"
             label.append("legacy")
@@ -286,8 +292,9 @@ def mira_command(suite: Suite, out: Path, args: list[str]) -> tuple[list[str], d
         env["PATH"] = python + os.pathsep + env.get("PATH", "")
         launch = ["--study-python", "benchmarks/study/study.py"]
     else:
-        if extra:
-            raise SystemExit(f"{suite.name}: engine flags apply to Python-hosted suites only")
+        if set(extra) - ({"MARKKIT_FCB_BIN"} if eval_name == "html_renderer" else set()):
+            raise SystemExit(f"{suite.name}: engine flags apply to Python-hosted suites only (html_renderer takes --fcb)")
+        env.update(extra)
         # Release build: speed evals refuse debug timing, and one binary serves every Rust eval.
         build = ["cargo", "build", "--locked", "--release", "-p", "markkit-eval"]
         print("$", " ".join(build), flush=True)
