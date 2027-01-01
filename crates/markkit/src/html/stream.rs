@@ -813,9 +813,10 @@ impl Builder<'_> {
             }
             let aname = self.names.get_classified(src, n0, n0 + aname.len()).0;
             // Duplicate attributes: the first one wins (atoms compare by id).
-            if !attrs.iter().any(|a| a.name.local == aname) {
+            if !attrs.iter().any(|a| a.local == aname) {
                 attrs.push(Attr {
-                    name: QualName::new(None, ns!(), aname),
+                    local: aname,
+                    ns: 0,
                     value,
                 });
             }
@@ -1166,9 +1167,13 @@ impl Builder<'_> {
         let attrs = tag
             .attrs
             .into_iter()
-            .map(|a| Attr {
-                name: adjust_svg_attr(a.name),
-                value: a.value,
+            .map(|a| {
+                let q = adjust_svg_attr(QualName::new(None, ns!(), a.local));
+                Attr {
+                    ns: self.tree.attr_ns_index(q.prefix, q.ns),
+                    local: q.local,
+                    value: a.value,
+                }
             })
             .collect();
         let integration = matches!(&*name, "title" | "desc" | "foreignObject");
@@ -1241,7 +1246,7 @@ impl Builder<'_> {
             && tag
                 .attrs
                 .iter()
-                .any(|a| matches!(&*a.name.local, "color" | "face" | "size")));
+                .any(|a| matches!(&*a.local, "color" | "face" | "size")));
         if breakout {
             return unsupported(format!("<{}> inside <svg>", &*tag.name));
         }
@@ -1369,8 +1374,7 @@ impl Builder<'_> {
             Kind::Void
                 if tag.name == local_name!("input")
                     && tag.attrs.iter().any(|a| {
-                        &*a.name.local == "type"
-                            && self.tree.str(a.value).eq_ignore_ascii_case("hidden")
+                        &*a.local == "type" && self.tree.str(a.value).eq_ignore_ascii_case("hidden")
                     }) =>
             {
                 self.insert(tag, flags, false);
@@ -2192,14 +2196,14 @@ impl Builder<'_> {
                 let mut v: Vec<(&str, &str)> = tag
                     .attrs
                     .iter()
-                    .map(|a| (&*a.name.local, tree.str(a.value)))
+                    .map(|a| (&*a.local, tree.str(a.value)))
                     .collect();
                 v.sort_unstable();
                 v
             });
             let mut other: Vec<(&str, &str)> = attrs
                 .iter()
-                .map(|a| (&*a.name.local, tree.str(a.value)))
+                .map(|a| (&*a.local, tree.str(a.value)))
                 .collect();
             other.sort_unstable();
             if other == *sorted {

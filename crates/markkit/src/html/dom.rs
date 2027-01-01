@@ -70,11 +70,14 @@ pub(crate) struct Span {
     len: usize,
 }
 
-/// One attribute in [`Tree::attrs`]: its name and a span of its value.
+/// One attribute in [`Tree::attrs`]: its local name, a span of its value
+/// and its prefix + namespace as an index into [`Tree::attr_ns`] (0: none,
+/// every attribute outside foreign content).
 #[derive(Debug, Clone)]
 pub(super) struct Attr {
-    pub(super) name: QualName,
+    pub(super) local: html5ever::LocalName,
     pub(super) value: Span,
+    pub(super) ns: u8,
 }
 
 /// An element: qualified name and attributes in source order (a view into
@@ -119,7 +122,7 @@ impl<'a> Element<'a> {
     pub(crate) fn attr_local(&self, name: &html5ever::LocalName) -> Option<&'a str> {
         self.attrs
             .iter()
-            .find(|a| a.name.local == *name && a.name.ns == ns!())
+            .find(|a| a.local == *name && a.ns == 0)
             .map(|a| self.value_of(a))
     }
 
@@ -127,7 +130,7 @@ impl<'a> Element<'a> {
     pub(crate) fn attr(&self, name: &str) -> Option<&'a str> {
         self.attrs
             .iter()
-            .find(|a| a.name.ns == ns!() && &*a.name.local == name)
+            .find(|a| a.ns == 0 && &*a.local == name)
             .map(|a| self.value_of(a))
     }
 
@@ -136,15 +139,18 @@ impl<'a> Element<'a> {
         let me = *self;
         self.attrs
             .iter()
-            .filter(|a| a.name.ns == ns!())
-            .map(move |a| (&*a.name.local, me.value_of(a)))
+            .filter(|a| a.ns == 0)
+            .map(move |a| (&*a.local, me.value_of(a)))
     }
 
     /// Every attribute with its qualified name (tests, dumps).
     #[cfg(test)]
-    pub(crate) fn qual_attrs(&self) -> impl Iterator<Item = (&'a QualName, &'a str)> + use<'a> {
+    pub(crate) fn qual_attrs(&self) -> impl Iterator<Item = (QualName, &'a str)> + use<'a> {
         let me = *self;
-        self.attrs.iter().map(move |a| (&a.name, me.value_of(a)))
+        self.attrs.iter().map(move |a| {
+            let (prefix, ns) = me.tree.attr_ns[usize::from(a.ns)].clone();
+            (QualName::new(prefix, ns, a.local.clone()), me.value_of(a))
+        })
     }
 
     /// Hidden by its own `hidden`, `aria-hidden` or inline `style`
@@ -153,10 +159,10 @@ impl<'a> Element<'a> {
     pub(crate) fn hidden_by_attrs(&self) -> bool {
         let (mut hidden, mut aria, mut style) = (None, None, None);
         for a in self.attrs {
-            if a.name.ns != ns!() {
+            if a.ns != 0 {
                 continue;
             }
-            let slot = match a.name.local {
+            let slot = match a.local {
                 local_name!("hidden") => &mut hidden,
                 local_name!("aria-hidden") => &mut aria,
                 local_name!("style") => &mut style,
@@ -290,6 +296,9 @@ pub(crate) struct Tree {
     /// Element namespaces: [`Tree::HTML`], [`Tree::SVG`], MathML, then any
     /// other html5ever creates.
     namespaces: Vec<html5ever::Namespace>,
+    /// Attribute prefixes + namespaces: none first, then foreign ones
+    /// (`xlink:href`, `xml:lang`, `xmlns`) as they appear.
+    attr_ns: Vec<(Option<html5ever::Prefix>, html5ever::Namespace)>,
 }
 
 impl Tree {
@@ -304,6 +313,7 @@ impl Tree {
             attrs: Vec::with_capacity(cap / 2),
             text: String::new(),
             namespaces: vec![ns!(html), ns!(svg), ns!(mathml)],
+            attr_ns: vec![(None, ns!())],
         }
     }
 
@@ -397,6 +407,27 @@ impl Tree {
     pub(super) fn orphan_element(&mut self, mut el: NewElement) -> NodeId {
         let ns = self.ns_index(el.name.ns);
         self.orphan_element_from(el.name.local, ns, &mut el.attrs)
+    }
+
+    /// Index of an attribute's prefix + namespace in [`Tree::attr_ns`],
+    /// added when new (a page uses a handful).
+    pub(super) fn attr_ns_index(
+        &mut self,
+        prefix: Option<html5ever::Prefix>,
+        ns: html5ever::Namespace,
+    ) -> u8 {
+        if prefix.is_none() && ns == ns!() {
+            return 0;
+        }
+        if let Some(i) = self
+            .attr_ns
+            .iter()
+            .position(|(p, n)| *p == prefix && *n == ns)
+        {
+            return i as u8;
+        }
+        self.attr_ns.push((prefix, ns));
+        u8::try_from(self.attr_ns.len() - 1).expect("fewer than 256 attribute namespaces")
     }
 
     /// Index of `ns` in [`Tree::namespaces`], added when new.
@@ -592,7 +623,11 @@ impl Tree {
         let (a, b) = (a as usize, b as usize);
         let missing: Vec<Attr> = attrs
             .into_iter()
-            .filter(|n| !self.attrs[a..b].iter().any(|o| o.name == n.name))
+            .filter(|n| {
+                !self.attrs[a..b]
+                    .iter()
+                    .any(|o| o.local == n.local && o.ns == n.ns)
+            })
             .collect();
         if missing.is_empty() {
             return;
@@ -956,7 +991,8 @@ impl TreeSink for Sink {
         let attrs = attrs
             .into_iter()
             .map(|a| Attr {
-                name: a.name,
+                ns: tree.attr_ns_index(a.name.prefix, a.name.ns),
+                local: a.name.local,
                 value: tree.push_str(&a.value),
             })
             .collect();
@@ -1045,7 +1081,8 @@ impl TreeSink for Sink {
         let attrs = attrs
             .into_iter()
             .map(|a| Attr {
-                name: a.name,
+                ns: tree.attr_ns_index(a.name.prefix, a.name.ns),
+                local: a.name.local,
                 value: tree.push_str(&a.value),
             })
             .collect();
