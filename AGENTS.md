@@ -80,9 +80,9 @@ just check         # fmt + clippy + test + knowledge + scripts + examples
 just check-okf     # knowledge/ OKF conformance
 just examples      # Run every example
 just bench         # List every benchmark suite (speed + quality); see benchmarks/README.md
-just bench SUITE   # Run one (native, criterion, html-renderer, public, extract, pdf, pdf-rtl, qa, ocr, ocr-engines, anydoc, wasm-speed); saves benchmarks/results/<suite>/
+just bench SUITE   # Run one (native, criterion, html-renderer, public, wcxb, agentdocbench, extract, pdf, pdf-rtl, qa, ocr, ocr-engines, wasm-speed); saves benchmarks/results/<suite>/
 just bench-setup   # Pinned Mira + scorer venv + public corpora (PR slice)
-just bench-chart   # Re-render benchmarks/summary.png from the latest anydoc + wasm-speed runs
+just bench-chart   # Re-render benchmarks/summary.png from the latest agentdocbench + wasm-speed runs
 just ocr-models    # Verify optional OCR model assets and attribution
 just pre-pr        # Pre-PR checks
 ```

@@ -96,7 +96,7 @@ def selected_wcxb(scope):
 def contract():
     paths = [ROOT / n for n in ["pins.json", "wcxb-corpus.json", "agentdocbench-corpus.json", "agentdocbench-assets.json"]]
     paths += sorted((ROOT / "vendor").rglob("*.py"))
-    paths += [ROOT / "study.py"]
+    paths += [ROOT / "scoring.py"]
     return sha256(b"\n".join(str(p.relative_to(ROOT)).encode() + b":" + p.read_bytes() for p in paths))
 
 

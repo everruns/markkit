@@ -20,7 +20,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / 'scripts/public_benchmarks'))
+sys.path.insert(0, str(ROOT / 'benchmarks/study'))
 from common import read_manifest, safe_path, sha256
 
 

@@ -35,7 +35,7 @@ chart: `benchmarks/README.md`.
   runner copies into `benchmarks/results/`. Mira run folders live in
   `target/mira-runs/` (`mira.toml`).
 - **Chart**: `just bench-chart` renders `benchmarks/summary.{svg,png,md}` from the
-  latest `anydoc` (prefers a `blood` run) and `wasm-speed` results: quality index
+  latest `agentdocbench` (prefers a `blood` run) and `wasm-speed` results: quality index
   and Wasm time per format for Markkit, anydoc and Blood AnyDoc. One static image
   on purpose; it is the picture to share.
 - **Catalog**: `just bench-catalog` regenerates the suite table in
@@ -51,11 +51,11 @@ chart: `benchmarks/README.md`.
 | `native` | speed | `markkit-bench` (`crates/markkit-bench`): end-to-end per case, latency, ops/s, throughput, heap allocations |
 | `criterion` | speed | `crates/markkit/benches/extraction.rs`, not saved (`target/criterion/`) |
 | `html-renderer` | speed | `markkit-bench --bin html-renderer`: tree vs `HtmlRenderer::Auto` on WCXB pages, best of 5 batches, fails if Markdown differs |
-| `public` | quality+speed | `scripts/public_benchmarks/run.py`: WCXB + AgentDocBench through Mira, CI gate (see [Evaluation Harness](eval.md)) |
+| `public` | quality+speed | `benchmarks/study/run.py`: CI regression gate over the `wcxb` + `agentdocbench` evals, Markkit only (see [Evaluation Harness](eval.md)) |
+| `wcxb`, `agentdocbench` | quality+speed | mira evals in `benchmarks/study/study.py`; engines (Markkit, anydoc, Blood AnyDoc) are targets |
 | `extract`, `pdf`, `qa` | quality | mira studies in `markkit-eval` |
 | `pdf-rtl` | quality | `scripts/rtl_corpus.py` known-answer set |
 | `ocr`, `ocr-engines` | quality+speed | `scripts/ocr_verify.py` (adoption gate), `scripts/compare_pdf_ocr.py` |
-| `anydoc` | quality+speed | `scripts/compare_anydoc.py`: Markkit vs firecrawl/anydoc (+ Blood AnyDoc) on AgentDocBench |
 | `wasm-speed` | speed | `scripts/compare_blood_anydoc.mjs`: Wasm Markkit Oz/O3 vs Blood AnyDoc vs anydoc, Blood's method |
 
 The rest of this page defines the `native` suite's metrics and corpus.

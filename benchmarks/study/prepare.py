@@ -1,9 +1,18 @@
-"""Prepare pinned WCXB and AgentDocBench inputs; evaluation stays offline."""
+"""Prepare pinned WCXB and AgentDocBench inputs; evaluation stays offline.
+
+`--legacy` also re-saves the AgentDocBench DOCX/PPTX/XLSX documents with
+LibreOffice as DOC, RTF, ODT, PPT, ODP, XLS and ODS (the `legacy` corpus, scored
+against the same truth). Re-saving loses some fidelity; every engine reads the
+identical bytes, so comparisons hold. It is not part of the CI gate.
+"""
 import argparse
 import gzip
 import io
 import json
 from pathlib import Path
+import shutil
+import subprocess
+import tempfile
 
 from common import CACHE, MAX_BYTES, PINS, ROOT, atomic_write, contract, fetch, parallel, safe_path, selected_wcxb, sha256
 
@@ -57,9 +66,41 @@ def prepare(scope, destination):
     return path
 
 
+LEGACY = {"docx": ["doc", "rtf", "odt"], "pptx": ["ppt", "odp"], "xlsx": ["xls", "ods"]}
+
+
+def prepare_legacy(manifest_path):
+    """Write legacy/<stem>.<fmt> re-saves and legacy/manifest.json next to the prepared cache."""
+    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    if soffice is None:
+        raise SystemExit("--legacy needs LibreOffice (soffice) on PATH")
+    cache = manifest_path.parent
+    manifest = json.loads(manifest_path.read_text())
+    out = cache / "legacy"
+    out.mkdir(parents=True, exist_ok=True)
+    samples = []
+    with tempfile.TemporaryDirectory() as profile:
+        for row in manifest["samples"]:
+            for target in LEGACY.get(row["format"], []) if row["suite"] == "agentdocbench" else []:
+                src = safe_path(cache, row["file"])
+                name = f"legacy/{src.stem}.{target}"
+                if not safe_path(cache, name).exists():
+                    subprocess.run([soffice, f"-env:UserInstallation=file://{profile}", "--headless", "--convert-to", target,
+                                    "--outdir", str(out), str(src)], check=True, capture_output=True, timeout=300)
+                samples.append({**row, "id": f"{row['id']}.{target}", "source_id": row["id"], "format": target,
+                                "source_format": row["format"], "file": name, "corpus": "legacy"})
+    path = out / "manifest.json"
+    atomic_write(path, (json.dumps({"source_manifest": manifest_path.name, "samples": samples}, indent=2) + "\n").encode())
+    return path
+
+
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--scope", choices=["pr", "dev", "test"], default="pr")
     parser.add_argument("--cache", type=Path, default=CACHE)
+    parser.add_argument("--legacy", action="store_true", help="also build the LibreOffice legacy corpus")
     args = parser.parse_args()
-    print(prepare(args.scope, args.cache))
+    path = prepare(args.scope, args.cache)
+    print(path)
+    if args.legacy:
+        print(prepare_legacy(path))

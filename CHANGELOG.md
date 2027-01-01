@@ -19,6 +19,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `eval-anydoc` and `bench-blood-anydoc`; committed results moved out of
   `crates/markkit-bench/results/` and `crates/markkit-eval/results/`. The HTML renderer
   timing harness is now in the repo (`just bench html-renderer`).
+- **Breaking (dev tooling):** the anydoc / Blood AnyDoc comparison is now the mira eval
+  `agentdocbench` with engines as targets: `just bench agentdocbench --anydoc --blood DIR
+  --legacy` replaces `just bench anydoc` and `scripts/compare_anydoc.py`. The public-corpus
+  study moved to `benchmarks/study/` (evals `wcxb`, `agentdocbench`; was
+  `scripts/public_benchmarks`, evals `markkit_wcxb`, `markkit_agentdocbench`); timing metrics
+  are `time_ms`, `time_ms_min`, `time_ms_max`, `timed_runs`. The regression baseline is
+  re-recorded at current quality (it still held October scores).
 
 ## [0.5.0] - 2026-12-31
 

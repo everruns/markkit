@@ -1,5 +1,9 @@
 # Markkit Knowledge Update Log
 
+## 2027-01-01
+
+- [Evaluation Harness](operations/eval.md), [Performance Results](operations/performance-results.md): benchmarks move onto mira (user decision): the public-corpus study is `benchmarks/study/` with evals `wcxb`, `agentdocbench`; compared engines (anydoc, Blood AnyDoc) are targets; shared process timing (`timing.py`); scorers split into `scoring.py` so the contract no longer hashes the study; baseline re-recorded.
+
 ## 2026-12-31
 
 - [Threat Model](security/threat-model.md) T6a: XML name/value interning is a direct-mapped cache (O(1) per lookup, no hash-flooding path); ZIP inflate presizes from the declared size, clamped to the entry/total caps and 16x the compressed size + 4 KiB.

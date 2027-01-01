@@ -361,10 +361,13 @@ row:
 
 ## Public benchmarks
 
-`scripts/public_benchmarks` adds two companion Mira Python evals,
-`markkit_wcxb` and `markkit_agentdocbench`, driven through the same host CLI.
+`benchmarks/study/study.py` is the Mira Python study for public corpora, with
+evals `wcxb` and `agentdocbench` (suite names), driven through the same host CLI.
+Engines are Mira targets: `markkit` always; `anydoc`, `blood`, `blood_auto` when
+enabled (`just bench agentdocbench --anydoc --blood DIR`, `engines.py`). The CI
+gate runs `--targets markkit` on the native corpus only.
 The existing Rust fixture and QA evals remain separate. Code and run instructions:
-[`scripts/public_benchmarks/README.md`](../../scripts/public_benchmarks/README.md).
+[`benchmarks/study/README.md`](../../benchmarks/study/README.md).
 
 - **Corpora**: immutable source commits in `pins.json`; WCXB compressed HTML and
   annotations locked by Git blob ID, AgentDocBench documents by upstream SHA-256
@@ -374,9 +377,11 @@ The existing Rust fixture and QA evals remain separate. Code and run instruction
   its keyed metadata also overwrites those dev entries. The committed manifest
   keys annotations by split and excludes shared HTML from all dev selections.
   Selections: fixed 70-page PR slice; full 1,358-page dev; 511-page upstream test.
-- **Subjects**: release Markkit CLI, all formats, no URL fetching during execution;
-  WCXB `mode=default,main_content`, AgentDocBench default only. One warm-up plus
-  three fresh-process conversions, sequential, identical output required.
+- **Subjects**: release Markkit CLI (and enabled engines), all formats, no URL
+  fetching during execution; WCXB `mode=default,main_content`, AgentDocBench
+  default only. Timing is the shared process method (`timing.py`): one warm-up
+  plus three fresh-process conversions, sequential, identical output required,
+  metrics `time_ms` (median), `time_ms_min`, `time_ms_max`, `timed_runs`.
 - **Scoring**: unchanged upstream Python scorers; Markdown projected to visible
   text before WCXB word-F1/snippet scoring, original Markdown for AgentDocBench.
   AgentDocBench overall is category macro, not document mean; scans remain zero
@@ -386,7 +391,9 @@ The existing Rust fixture and QA evals remain separate. Code and run instruction
   baseline subset, tolerance 0.005 absolute. Full dev reports its whole-set score
   but gates the same fixed subset. Test scope gates execution/coverage only.
   Rebaselining requires explicit `--write-baseline` on PR scope; CI never does it.
-  Corpus/scorer contract changes invalidate the old baseline.
+  Corpus/scorer contract changes invalidate the old baseline. The contract hashes
+  pins, corpus lists, vendored code and `scoring.py`, not `study.py`, so engines,
+  evals and timing can change without a rebaseline.
 - **CI**: `public-benchmarks.yml` runs 178 cases for PR/push, 2,754 on schedule;
   manual dispatch supports all scopes (test is 1,060 cases). Reports include
   source/binary hashes, profile, compiler/platform, commands, manifests and notices.
@@ -404,17 +411,18 @@ tests: public sparse checks do not replace exact Markdown expectations.
 
 ## anydoc comparison
 
-`just bench anydoc` runs `scripts/compare_anydoc.py` in the public scorer venv (prepare the PR
-scope first). It builds the release `mk` and firecrawl/anydoc 0.2.5 from crates.io
-(`cargo install --example convert`, pinned version, built from source), then converts every
-AgentDocBench document with both: one untimed warm-up, median of three fresh processes
-(spawn included for both), identical output required. The unchanged AgentDocBench scorer
-grades both. A second corpus re-saves the DOCX/PPTX/XLSX documents with LibreOffice as DOC,
-RTF, ODT, PPT, ODP, XLS and ODS and scores them against the same truth (needs `soffice`).
-anydoc has no HTML reader; HTML is reported, not averaged. A failed conversion scores 0 and
-is listed; per-format means are also given over documents both tools converted.
+`just bench agentdocbench --anydoc [--blood DIR] [--legacy]` runs the `agentdocbench` eval
+with firecrawl/anydoc 0.2.5 as a second target, built from crates.io (`cargo install
+--example convert`, pinned version, built from source), and Blood AnyDoc from a local
+checkout. Every engine is timed the same way (`timing.py`) and graded by the unchanged
+AgentDocBench scorer. `--legacy` adds the DOCX/PPTX/XLSX documents re-saved by LibreOffice
+as DOC, RTF, ODT, PPT, ODP, XLS and ODS (`prepare.py --legacy`, needs `soffice`), tagged
+`legacy` and scored against the same truth. anydoc has no HTML reader: an engine's
+unsupported format is N/A, left out of means. A compared engine's failure scores 0 and is
+listed; only a Markkit failure fails the run. Until 2027-01-01 this ran as
+`scripts/compare_anydoc.py`; runs before then use its report shape.
 
-Recorded run: [anydoc results, 2026-12-30](../../benchmarks/results/anydoc/2026-12-30.md).
+Recorded run: [anydoc results, 2026-12-30](../../benchmarks/results/agentdocbench/2026-12-30.md).
 Office formats are level (DOC/RTF/ODT/DOCX ≈ 0.999 both). Markkit leads on XLS/XLSX/ODS
 (1.000 vs 0.967) and on PDFs overall (0.805 vs 0.617), partly because anydoc rejects a whole
 PDF when any page needs OCR (7 of 23). On the 16 PDFs both convert Markkit also leads (0.932
@@ -432,14 +440,14 @@ fixtures, and times only files where its output equals anydoc's byte for byte. T
 take a local checkout (nothing fetched or built from it; its prebuilt `docs/anydoc.wasm` runs
 under Node, imports checked to be empty):
 
-- Quality: `just bench anydoc --blood DIR` adds `blood` and `blood_auto` (PDF `--layout auto`)
-  columns to the anydoc run; results go to `benchmarks/results/anydoc/DATE-blood.{md,json}`.
+- Quality: `just bench agentdocbench --anydoc --blood DIR` adds `blood` and `blood_auto`
+  (PDF `--layout auto`) targets; results go to `benchmarks/results/agentdocbench/`.
 - Speed: `just bench wasm-speed --blood BLOOD --anydoc ANYDOC_WASM_PKG` copies Blood's timing method
   (`scripts/compare_blood_anydoc.mjs`) on every fixture plus its 10,000-row CSV, with Markkit
   Wasm built twice (`wasm-release` Oz, `release` O3) and the `bench-all-formats` feature of
   `markkit-wasm` (benchmarks only, not published).
 
-Recorded runs, 2026-12-31: [quality](../../benchmarks/results/anydoc/2026-12-31-blood.md),
+Recorded runs, 2026-12-31: [quality](../../benchmarks/results/agentdocbench/2026-12-31-blood.md),
 [speed](../../benchmarks/results/wasm-speed/2026-12-31.md). Blood is about
 3x faster than Markkit O3 per call on the fixtures (geomean over 55 files 13.5 vs 40.3 µs;
 anydoc 96, Markkit Oz 89; before the performance PRs #149/#151 Markkit was 54.0 O3 and 115 Oz

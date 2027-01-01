@@ -6,7 +6,7 @@ lands in the same place.
 ![Markkit vs anydoc vs Blood AnyDoc, per format](summary.png)
 
 Numbers behind the chart: [summary.md](summary.md). Re-render with `just bench-chart` after
-committing new `anydoc` or `wasm-speed` runs.
+committing new `agentdocbench` or `wasm-speed` runs.
 
 ## Run
 
@@ -46,7 +46,8 @@ registry of benchmarks. Add a benchmark there, not as a new recipe or output fol
 | `qa` | quality | Markkit Markdown vs raw HTML as LLM context | 23 questions (mira markkit_qa) | on request (paid) | ANTHROPIC_API_KEY / OPENROUTER_API_KEY (doppler run --) | [2026-10-28.md](results/qa/2026-10-28.md) |
 | `ocr` | quality+speed | Tesseract reference vs candidate OCR engines (adoption gate) | pinned OCR corpus (eng, ukr, chi_sim) | OCR PRs; CI runs tesseract only | - | [2026-12-29.json](results/ocr/2026-12-29.json) |
 | `ocr-engines` | quality+speed | Tesseract vs ocrs inside Markkit | public scanned PDFs | OCR PRs | bench-setup, just ocr-models | [2026-10-28-ocrs.json](results/ocr-engines/2026-10-28-ocrs.json) |
-| `anydoc` | quality+speed | Markkit vs firecrawl/anydoc (+ Blood AnyDoc with --blood DIR) | AgentDocBench + LibreOffice legacy re-saves | format PRs, releases | bench-setup | [2026-12-31-blood.md](results/anydoc/2026-12-31-blood.md) |
+| `wcxb` | quality+speed | Markkit default vs main_content | WCXB pages (public corpus, PR slice) | extraction PRs | bench-setup | not saved |
+| `agentdocbench` | quality+speed | Markkit, + anydoc (--anydoc), + Blood AnyDoc (--blood DIR); --legacy adds LibreOffice re-saves | AgentDocBench documents (+ legacy DOC/RTF/ODT/PPT/ODP/XLS/ODS) | format PRs, releases | bench-setup; --legacy needs soffice | [2026-12-31-blood.md](results/agentdocbench/2026-12-31-blood.md) |
 | `wasm-speed` | speed | Markkit Wasm (Oz, O3) vs Blood AnyDoc vs @firecrawl/anydoc-wasm | anydoc's hand-made fixtures (Blood's method) | Wasm/perf PRs | --blood DIR --anydoc DIR (local checkouts) | [2026-12-31-streaming.md](results/wasm-speed/2026-12-31-streaming.md) |
 <!-- bench-catalog:end -->
 

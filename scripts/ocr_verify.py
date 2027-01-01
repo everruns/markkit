@@ -425,7 +425,7 @@ def parse_args(argv=None):
 def main(argv=None):
     args = parse_args(argv)
     sys.path.insert(0, str(ROOT / 'scripts'))
-    sys.path.insert(0, str(ROOT / 'scripts/public_benchmarks'))
+    sys.path.insert(0, str(ROOT / 'benchmarks/study'))
     cases = load_manifest(args.corpus)
     if args.cases:
         wanted = set(args.cases.split(','))

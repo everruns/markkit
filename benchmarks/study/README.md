@@ -1,8 +1,18 @@
-# Public extraction benchmarks
+# Public extraction benchmarks (Mira Python study)
 
 WCXB measures main-content extraction from saved HTML; AgentDocBench measures
-text, reading order and table fidelity across native documents and PDFs. Both run
-through Mira, locally and in `public-benchmarks.yml`, without API keys or a GPU.
+text, reading order and table fidelity across native documents and PDFs. Both are
+evals of the Mira study `study.py` (`wcxb`, `agentdocbench`), run locally and in
+`public-benchmarks.yml`, without API keys or a GPU.
+
+| File | Role |
+|------|------|
+| `study.py` | Mira study: evals, samples, targets (engines), scorers |
+| `engines.py` | Engines as targets: Markkit, anydoc (`--anydoc`), Blood AnyDoc (`--blood DIR`) |
+| `timing.py` | The shared process-timing method and metric names |
+| `scoring.py` | Upstream scorers; part of the corpus/scorer contract |
+| `prepare.py`, `common.py`, `pins.json`, `*-corpus.json` | Pinned, verified inputs (`--legacy`: LibreOffice re-saves) |
+| `run.py` | CI regression gate (`just bench public`): Markkit only, fixed baseline |
 
 ## Run
 
@@ -19,6 +29,10 @@ just bench public --scope dev
 # Milestone evaluation; test quality is reported, not used to tune a PR gate
 just bench-setup --scope test
 just bench public --scope test
+
+# Engines side by side (not a gate); results in benchmarks/results/agentdocbench/
+just bench agentdocbench --anydoc --blood ../blood-anydoc --legacy
+just bench wcxb
 ```
 
 The setup recipe creates an isolated Python environment with hash-locked

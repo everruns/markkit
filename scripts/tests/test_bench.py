@@ -17,6 +17,13 @@ class RegistryTest(unittest.TestCase):
         for name in names:
             self.assertRegex(name, r"^[a-z][a-z0-9-]*$")
 
+    def test_mira_suites_name_a_study_eval_and_headline(self):
+        for s in bench.SUITES:
+            if s.mira:
+                study, _, eval_name = s.mira.partition(":")
+                self.assertIn(study, {"python", "rust"}, s.name)
+                self.assertTrue(eval_name and s.headline, s.name)
+
     def test_saving_suites_write_to_scratch(self):
         for s in bench.SUITES:
             if s.collect:
@@ -41,16 +48,14 @@ class NamingTest(unittest.TestCase):
         self.assertEqual(bench.result_stem(s, "2026-12-31", "", "vm-linux-x86_64"), "2026-12-31-vm-linux-x86_64")
 
     def test_quality_suite_has_no_machine(self):
-        s = bench.BY_NAME["anydoc"]
+        s = bench.BY_NAME["agentdocbench"]
         self.assertEqual(bench.result_stem(s, "2026-12-31", "blood", "vm"), "2026-12-31-blood")
 
     def test_labels_are_sanitized(self):
-        s = bench.BY_NAME["anydoc"]
+        s = bench.BY_NAME["agentdocbench"]
         self.assertEqual(bench.result_stem(s, "2026-12-31", "../../etc/x y", "vm"), "2026-12-31-etc-x-y")
 
     def test_label_from_flags(self):
-        self.assertEqual(bench.label_for(bench.BY_NAME["anydoc"], ["--blood", "/b"], None), "blood")
-        self.assertEqual(bench.label_for(bench.BY_NAME["anydoc"], [], None), "")
         self.assertEqual(bench.label_for(bench.BY_NAME["public"], ["--scope", "dev"], None), "dev")
         self.assertEqual(bench.label_for(bench.BY_NAME["public"], ["--scope=test"], None), "test")
         self.assertEqual(bench.label_for(bench.BY_NAME["public"], ["--scope", "dev"], "x"), "x")
@@ -75,19 +80,82 @@ class NamingTest(unittest.TestCase):
         self.assertEqual(bench.expand(steps, Path("/o"), ["--x"]), [["a", "--x", "--json", "/o/r.json"]])
 
 
-class CollectTest(unittest.TestCase):
-    def test_collect_adds_run_block_and_avoids_overwrite(self):
-        suite = bench.BY_NAME["anydoc"]
+class MiraTest(unittest.TestCase):
+    REPORT = {"cases": [
+        {"eval": "agentdocbench", "target": "markkit", "sample": "a", "params": {},
+         "scores": [{"scorer": "document_score", "value": 0.8}],
+         "transcript": {"final_response": "# md", "metadata": {"format": "pdf", "corpus": "native"},
+                        "metrics": {"time_ms": 10.0}}},
+        {"eval": "agentdocbench", "target": "anydoc", "sample": "a", "params": {},
+         "scores": [{"scorer": "document_score", "value": 0.0}],
+         "transcript": {"error": "boom", "metadata": {"format": "pdf", "corpus": "native"}, "metrics": {}}},
+        {"eval": "agentdocbench", "target": "anydoc", "sample": "b.doc", "params": {},
+         "scores": [{"scorer": "document_score", "value": 0, "na": True}],
+         "transcript": {"metadata": {"format": "html", "corpus": "native"}}},
+        {"eval": "agentdocbench", "target": "markkit", "sample": "b.doc", "params": {},
+         "scores": [{"scorer": "document_score", "value": 1.0}],
+         "transcript": {"metadata": {"format": "doc", "corpus": "legacy"}, "metrics": {"time_ms": 2.0}}},
+    ]}
+
+    def test_summary_groups_by_format_and_target(self):
+        suite = bench.BY_NAME["agentdocbench"]
+        rows = {(r["group"], r["target"]): r for r in bench.mira_summary(suite, self.REPORT)}
+        self.assertAlmostEqual(rows[("pdf", "markkit")]["score"], 0.8)
+        self.assertEqual(rows[("pdf", "markkit")]["time_ms"], 10.0)
+        self.assertEqual(rows[("pdf", "anydoc")]["failed"], 1)
+        self.assertEqual(rows[("pdf", "anydoc")]["score"], 0.0)
+        self.assertIsNone(rows[("html", "anydoc")]["score"])  # N/A stays out of means
+        self.assertIn(("doc (legacy)", "markkit"), rows)
+
+    def test_markdown_lists_failures(self):
+        md = bench.mira_markdown(bench.BY_NAME["agentdocbench"], self.REPORT)
+        self.assertIn("| pdf | 0.000 (1 failed) | 0.800 |", md)
+        self.assertIn("anydoc on a (pdf): boom", md)
+
+    def test_collect_drops_markdown_output_and_adds_run(self):
+        suite = bench.BY_NAME["agentdocbench"]
         with tempfile.TemporaryDirectory() as tmp:
             scratch, dest = Path(tmp, "s"), Path(tmp, "d")
             scratch.mkdir()
-            (scratch / "blood-anydoc-2026-12-31.json").write_text(json.dumps({"summary": [], "run": "old"}))
-            (scratch / "blood-anydoc-2026-12-31.md").write_text("# r\n")
-            run = {"suite": "anydoc"}
-            first = bench.collect(suite, scratch, dest, "2026-12-31-blood", run)
-            second = bench.collect(suite, scratch, dest, "2026-12-31-blood", run)
-            self.assertEqual([p.name for p in first], ["2026-12-31-blood.json", "2026-12-31-blood.md"])
-            self.assertEqual([p.name for p in second], ["2026-12-31-blood-2.json", "2026-12-31-blood-2.md"])
+            (scratch / "report.json").write_text(json.dumps(self.REPORT))
+            json_path, md_path = bench.collect_mira(suite, scratch, dest, "2027-01-01", {"suite": "agentdocbench"})
+            data = json.loads(json_path.read_text())
+            self.assertEqual(list(data)[0], "run")
+            self.assertNotIn("final_response", data["cases"][0]["transcript"])
+            self.assertEqual(data["cases"][0]["transcript"]["final_response_chars"], 4)
+            self.assertTrue(md_path.read_text().startswith("# agentdocbench"))
+
+    def test_engine_options_split_our_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            Path(tmp, "cli.mjs").write_text("")
+            rest, env, label = bench.engine_options(["--anydoc", "--blood", tmp, "--legacy", "--samples", "x"])
+        self.assertEqual(rest, ["--samples", "x"])
+        self.assertEqual(label, ["anydoc", "blood", "legacy"])
+        self.assertEqual(env["BLOOD_DIR"], str(Path(tmp).resolve()))
+
+    def test_blood_needs_checkout(self):
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(SystemExit):
+            bench.engine_options(["--blood", tmp])
+
+    def test_chart_reads_mira_report(self):
+        q = bench.quality_by_format(self.REPORT)
+        self.assertEqual(q["pdf"], {"markkit": 0.8, "anydoc": 0.0})
+        self.assertEqual(q["doc"], {"markkit": 1.0})
+
+
+class CollectTest(unittest.TestCase):
+    def test_collect_adds_run_block_and_avoids_overwrite(self):
+        suite = bench.BY_NAME["native"]
+        with tempfile.TemporaryDirectory() as tmp:
+            scratch, dest = Path(tmp, "s"), Path(tmp, "d")
+            scratch.mkdir()
+            (scratch / "bench-vm-1.json").write_text(json.dumps({"results": [], "run": "old"}))
+            (scratch / "bench-vm-1.md").write_text("# r\n")
+            run = {"suite": "native"}
+            first = bench.collect(suite, scratch, dest, "2026-12-31-vm", run)
+            second = bench.collect(suite, scratch, dest, "2026-12-31-vm", run)
+            self.assertEqual([p.name for p in first], ["2026-12-31-vm.json", "2026-12-31-vm.md"])
+            self.assertEqual([p.name for p in second], ["2026-12-31-vm-2.json", "2026-12-31-vm-2.md"])
             data = json.loads(first[0].read_text())
             self.assertEqual(list(data)[0], "run")
             self.assertEqual(data["run"], run)

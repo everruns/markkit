@@ -8,7 +8,7 @@ import unittest
 from unittest.mock import patch
 from types import SimpleNamespace
 
-ROOT = Path(__file__).resolve().parents[1] / "public_benchmarks"
+ROOT = Path(__file__).resolve().parents[2] / "benchmarks/study"
 sys.path.insert(0, str(ROOT))
 import common
 import run as public_run
@@ -100,7 +100,7 @@ class PublicBenchmarksTest(unittest.TestCase):
     def test_report_rejects_missing_duplicate_na_and_invalid_scores(self):
         sample = {"suite": "agentdocbench", "id": "a", "category": "docx", "format": "docx", "ocr": False}
         manifest = {"samples": [sample]}
-        case = {"eval": "markkit_agentdocbench", "sample": "a", "target": "markkit", "scores": [
+        case = {"eval": "agentdocbench", "sample": "a", "target": "markkit", "scores": [
             {"scorer": "succeeded", "value": 1}, {"scorer": "document_score", "value": 1}],
             "transcript": {"final_response": "text"}}
         self.assertEqual(len(public_run.report_rows({"cases": [case]}, manifest)), 1)
@@ -154,14 +154,14 @@ class PublicBenchmarksTest(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec("markdown_it"), "public benchmark environment installs markdown-it-py")
     def test_wcxb_markdown_projection_excludes_link_destinations(self):
-        import study
+        import scoring as study
         value = study.plain('# Title\n\n[Linked words](https://noise.invalid/path).\n\n| a | b |\n|---|---|\n| 1 | 2 |')
         self.assertEqual(study.WCXB.word_f1(value, 'Title Linked words. a b 1 2')[2], 1)
         self.assertEqual(study.WCXB.word_f1('', 'required content')[2], 0)
 
     @unittest.skipUnless(importlib.util.find_spec("markdown_it"), "public benchmark environment installs markdown-it-py")
     def test_missing_full_text_matches_upstream_without_dropping_snippets(self):
-        import study
+        import scoring as study
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "truth.json").write_text(json.dumps({"ground_truth": {"with": ["wanted"], "without": ["noise"]}}))
             scores = study.values({"suite": "wcxb", "truth": "truth.json"}, "wanted", Path(tmp))
@@ -177,3 +177,45 @@ class PublicBenchmarksTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+@unittest.skipUnless(importlib.util.find_spec("markdown_it"), "public benchmark environment installs markdown-it-py")
+class StudyEnginesTest(unittest.TestCase):
+    """Compared engines: N/A when a format is unsupported, 0 (not a failed case) when they fail."""
+
+    def build(self, tmp, env):
+        import study
+        manifest = Path(tmp, "manifest.json")
+        with patch.object(study, "read_manifest", return_value={"samples": [
+                {"suite": "agentdocbench", "id": "d", "category": "paper", "format": "html", "ocr": False,
+                 "file": "d.html", "truth": "t.json"}], "contract": "c", "scope": "pr"}):
+            return study.build_study(manifest, {}, env)
+
+    def case(self, study_obj, target, transcript):
+        ev = study_obj._evals["agentdocbench"]
+        sample = ev.samples[0]
+        return {s.scorer: s for s in (sc.score(sample, transcript) for sc in ev.scorers)}
+
+    def test_compared_engines_are_targets_only_when_enabled(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            mk = Path(tmp, "mk")
+            mk.write_bytes(b"bin")
+            only = self.build(tmp, {"MARKKIT_BIN": str(mk)})
+            both = self.build(tmp, {"MARKKIT_BIN": str(mk), "ANYDOC_BIN": str(mk)})
+        labels = lambda s: [t.label for t in s._evals["agentdocbench"].targets]  # noqa: E731
+        self.assertEqual(labels(only), ["markkit"])
+        self.assertEqual(labels(both), ["markkit", "anydoc"])
+
+    def test_unsupported_is_na_and_failure_is_zero_but_not_a_failed_case(self):
+        import mira
+        with tempfile.TemporaryDirectory() as tmp:
+            mk = Path(tmp, "mk")
+            mk.write_bytes(b"bin")
+            s = self.build(tmp, {"MARKKIT_BIN": str(mk)})
+            na = self.case(s, "anydoc", mira.transcript("", metadata={"engine": "anydoc", "unsupported": True}))
+            self.assertTrue(all(score.na for score in na.values()))
+            failed = self.case(s, "anydoc", mira.transcript(error="boom", error_kind="subject", metadata={"engine": "anydoc"}))
+            self.assertEqual(failed["document_score"].value, 0.0)
+            self.assertTrue(failed["succeeded"].pass_)
+            ours = self.case(s, "markkit", mira.transcript(error="boom", error_kind="subject", metadata={"engine": "markkit"}))
+            self.assertFalse(ours["succeeded"].pass_)

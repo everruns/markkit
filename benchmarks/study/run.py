@@ -35,7 +35,7 @@ def report_rows(report, manifest):
     rows = []
     seen = set()
     for case in report["cases"]:
-        suite = case["eval"].removeprefix("markkit_")
+        suite = case["eval"]
         mode = case.get("params", {}).get("mode", "default")
         key = f"{suite}/{case['sample']}" + (f"/{mode}" if suite == "wcxb" else "")
         if key not in expected or key in seen or case["target"] != "markkit":
@@ -140,10 +140,14 @@ def main():
                   "rustc_version": subprocess.check_output(["rustc", "--version"], text=True).strip(),
                   "core_diff_sha256": sha256(subprocess.check_output(["git", "diff", "HEAD", "--", "crates/markkit", "crates/markkit-cli", "Cargo.lock"], cwd=REPO)),
                   "timing_boundary": "median of 3 fresh CLI processes after 1 warm-up; sequential; includes startup"}
-    env = dict(os.environ, MARKKIT_BIN=str(binary), MARKKIT_PUBLIC_MANIFEST=str(manifest_path),
+    # The gate measures Markkit alone on the pinned corpus: compared engines and
+    # the legacy corpus (benchmarks only) are never enabled here.
+    env = {k: v for k, v in os.environ.items() if k not in {"ANYDOC_BIN", "BLOOD_DIR", "MARKKIT_LEGACY_MANIFEST"}}
+    env.update(MARKKIT_BIN=str(binary), MARKKIT_PUBLIC_MANIFEST=str(manifest_path),
                MARKKIT_PUBLIC_PROVENANCE=json.dumps(provenance))
     env["PATH"] = str(Path(sys.executable).parent) + os.pathsep + env.get("PATH", "")
-    command = [args.mira, "run", "--study-python", "scripts/public_benchmarks/study.py", "--max-concurrent", "1",
+    command = [args.mira, "run", "--study-python", "benchmarks/study/study.py", "--evals", "wcxb,agentdocbench",
+               "--targets", "markkit", "--max-concurrent", "1",
                "--max-retries", "0", "--timeout", "300", "--group-by", "category", "--format", "json", "--out", str(output / "mira.json")]
     provenance["command"] = command
     # A failed new run must not upload a previous successful report from this
@@ -191,7 +195,7 @@ def main():
                   "Upstream empty-reference F1 behavior is preserved; these cases remain in the denominator and snippet scores still apply."]
     lines += ["", "## Conversion timing", "", "Median of three fresh processes after one warm-up, sequential, startup included.", "", "| Suite / mode | Median per-document ms | Documents |", "|---|---:|---:|"]
     for suite, mode in sorted({(row["suite"], row["mode"]) for row in rows}):
-        timings = [row["metrics"]["conversion_median_ms"] for row in rows if row["suite"] == suite and row["mode"] == mode]
+        timings = [row["metrics"]["time_ms"] for row in rows if row["suite"] == suite and row["mode"] == mode]
         lines.append(f"| {suite} / {mode} | {statistics.median(timings):.3f} | {len(timings)} |")
     if failures:
         lines += ["", "## Regressions", ""] + [f"- {failure}" for failure in failures]

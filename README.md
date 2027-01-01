@@ -423,7 +423,7 @@ just bench public       # Release quality/timing run and regression gate
 ```
 
 Public benchmark selections, scoring and baseline policy:
-[`scripts/public_benchmarks/README.md`](scripts/public_benchmarks/README.md).
+[`benchmarks/study/README.md`](benchmarks/study/README.md).
 
 Coding agents: start with [AGENTS.md](AGENTS.md).
 
