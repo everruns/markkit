@@ -182,6 +182,20 @@ struct Open {
     id: NodeId,
     name: LocalName,
     flags: u8,
+    /// [`Scope::bits`] of `name`, computed once on push.
+    bounds: u8,
+}
+
+impl Open {
+    fn new(id: NodeId, name: LocalName, flags: u8) -> Self {
+        let bounds = Scope::bits(&name);
+        Open {
+            id,
+            name,
+            flags,
+            bounds,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -193,6 +207,19 @@ enum Scope {
 }
 
 impl Scope {
+    /// One bit per scope that `name` bounds.
+    fn bits(name: &LocalName) -> u8 {
+        [Scope::Default, Scope::Button, Scope::ListItem, Scope::Table]
+            .iter()
+            .enumerate()
+            .filter(|(_, s)| s.bounds(name))
+            .fold(0, |b, (i, _)| b | (1 << i))
+    }
+
+    fn bit(self) -> u8 {
+        1 << (self as u8)
+    }
+
     /// Scope boundaries (html5ever 0.40 `html_default_scope` and friends;
     /// applet, marquee, object and foreign elements never are on the stack
     /// here).
@@ -917,11 +944,7 @@ impl Builder<'_> {
     fn open_html(&mut self, attrs: Vec<Attr>) {
         let id = self.element(local_name!("html"), attrs);
         self.tree.append(Tree::DOCUMENT, id);
-        self.stack.push(Open {
-            id,
-            name: local_name!("html"),
-            flags: SPECIAL,
-        });
+        self.stack.push(Open::new(id, local_name!("html"), SPECIAL));
         self.mode = Mode::BeforeHead;
     }
 
@@ -960,7 +983,7 @@ impl Builder<'_> {
         let id = self.element(tag.name, tag.attrs);
         self.tree.append(parent, id);
         if push {
-            self.stack.push(Open { id, name, flags });
+            self.stack.push(Open::new(id, name, flags));
         }
         id
     }
@@ -977,7 +1000,7 @@ impl Builder<'_> {
             if want(o) {
                 return true;
             }
-            if scope.bounds(&o.name) {
+            if o.bounds & scope.bit() != 0 {
                 return false;
             }
         }
@@ -1101,7 +1124,7 @@ impl Builder<'_> {
         self.tree.append(parent, id);
         if !tag.self_closing {
             let flags = FOREIGN | if integration { INTEGRATION } else { 0 };
-            self.stack.push(Open { id, name, flags });
+            self.stack.push(Open::new(id, name, flags));
         }
     }
 
@@ -2078,27 +2101,33 @@ impl Builder<'_> {
     /// at most three equal ones after the last marker).
     fn insert_formatting(&mut self, tag: Tag, flags: u8) -> R {
         let tree = &self.tree;
-        let mut sorted: Vec<(&str, &str)> = tag
-            .attrs
-            .iter()
-            .map(|a| (&*a.name.local, tree.str(a.value)))
-            .collect();
-        sorted.sort_unstable();
+        // Sorted attributes, built only once a candidate has the same name
+        // and attribute count (most formatting tags have no twin).
+        let mut sorted: Option<Vec<(&str, &str)>> = None;
         let mut first = None;
         let mut matches = 0;
         for (i, e) in self.afl.iter().enumerate().rev() {
             let Fmt::El { name, attrs, .. } = e else {
                 break;
             };
-            if *name != tag.name || attrs.len() != sorted.len() {
+            if *name != tag.name || attrs.len() != tag.attrs.len() {
                 continue;
             }
+            let sorted = sorted.get_or_insert_with(|| {
+                let mut v: Vec<(&str, &str)> = tag
+                    .attrs
+                    .iter()
+                    .map(|a| (&*a.name.local, tree.str(a.value)))
+                    .collect();
+                v.sort_unstable();
+                v
+            });
             let mut other: Vec<(&str, &str)> = attrs
                 .iter()
                 .map(|a| (&*a.name.local, tree.str(a.value)))
                 .collect();
             other.sort_unstable();
-            if other == sorted {
+            if other == *sorted {
                 first = Some(i);
                 matches += 1;
             }
@@ -2280,14 +2309,8 @@ impl Builder<'_> {
                 .iter()
                 .position(|o| o.id == furthest_id)
                 .expect("furthest block stays open");
-            self.stack.insert(
-                fb + 1,
-                Open {
-                    id: new,
-                    name: fmt_name,
-                    flags: FORMATTING,
-                },
-            );
+            self.stack
+                .insert(fb + 1, Open::new(new, fmt_name, FORMATTING));
         }
         Ok(())
     }

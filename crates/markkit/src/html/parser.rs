@@ -1461,7 +1461,9 @@ fn find_math(el: ElementRef<'_>) -> Option<ElementRef<'_>> {
 fn has_class(el: &ElementRef<'_>, class: &str) -> bool {
     el.value()
         .attr("class")
-        .is_some_and(|c| c.split_whitespace().any(|x| x == class))
+        // A token equal to `class` is a substring of the attribute: most
+        // class lists fail the plain search without splitting.
+        .is_some_and(|c| c.contains(class) && c.split_whitespace().any(|x| x == class))
 }
 
 fn is_footnote_ref(el: &ElementRef<'_>) -> bool {
