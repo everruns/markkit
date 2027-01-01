@@ -1049,7 +1049,7 @@ impl Builder<'_> {
     fn shadow_start(&mut self, tag: &Tag, flags: u8) -> R {
         let name = &tag.name;
         let raw = name.as_bytes();
-        let is_foreign_name = matches!(&**name, "svg" | "math");
+        let is_foreign_name = matches!(*name, local_name!("svg") | local_name!("math"));
         let uncounted = if self.shadow_foreign > 0 {
             // Raw-text names count inside svg/math; `/>` makes anything void.
             one_of(raw, VOID) || one_of(raw, UNCOUNTED) || tag.cap_self_closing
@@ -1102,7 +1102,7 @@ impl Builder<'_> {
     /// Insert an SVG element (`svg` itself or a child of one) with
     /// html5ever's name and attribute adjustments.
     fn insert_svg(&mut self, tag: Tag) {
-        let name = if &*tag.name == "svg" {
+        let name = if tag.name == local_name!("svg") {
             tag.name.clone()
         } else {
             svg_tag_name(&tag.name).map_or_else(|| tag.name.clone(), LocalName::from)
@@ -1181,7 +1181,7 @@ impl Builder<'_> {
                 | "u"
                 | "ul"
                 | "var"
-        ) || (&*tag.name == "font"
+        ) || (tag.name == local_name!("font")
             && tag
                 .attrs
                 .iter()
@@ -1200,7 +1200,7 @@ impl Builder<'_> {
     /// models only when the SVG elements above carry no HTML meaning by name
     /// (its scope checks compare local names).
     fn svg_end_tag(&mut self, name: &LocalName) -> R<bool> {
-        if matches!(&**name, "p" | "br") {
+        if matches!(*name, local_name!("p") | local_name!("br")) {
             return unsupported(format!("</{}> inside <svg>", &**name));
         }
         for idx in (1..self.stack.len()).rev() {
@@ -1208,7 +1208,8 @@ impl Builder<'_> {
             if o.flags & FOREIGN == 0 {
                 let plain = self.stack[idx + 1..].iter().all(|o| {
                     o.flags & INTEGRATION == 0
-                        && (&*o.name == "svg" || classify(&o.name) == (Kind::Ordinary, 0))
+                        && (o.name == local_name!("svg")
+                            || classify(&o.name) == (Kind::Ordinary, 0))
                         && !matches!(&*o.name, "desc" | "html")
                 });
                 if !plain {
@@ -1238,7 +1239,7 @@ impl Builder<'_> {
         while !self
             .stack
             .last()
-            .is_some_and(|o| &*o.name == "html" || names.contains(&&*o.name))
+            .is_some_and(|o| o.name == local_name!("html") || names.contains(&&*o.name))
         {
             self.pop()?;
         }
@@ -1252,7 +1253,7 @@ impl Builder<'_> {
             return Ok(false);
         }
         self.generate_implied_end_tags(None);
-        self.pop_until(|o| &*o.name == "caption")?;
+        self.pop_until(|o| o.name == local_name!("caption"))?;
         self.clear_formatting_to_marker();
         self.mode = Mode::InTable;
         Ok(true)
@@ -1268,7 +1269,7 @@ impl Builder<'_> {
 
     fn close_table(&mut self) -> R {
         if self.named_in_scope(Scope::Table, &local_name!("table")) {
-            self.pop_until(|o| &*o.name == "table")?;
+            self.pop_until(|o| o.name == local_name!("table"))?;
             self.mode = self.reset_mode();
         }
         Ok(())
@@ -1301,7 +1302,7 @@ impl Builder<'_> {
     fn table_other_start(&mut self, tag: Tag, kind: Kind, flags: u8) -> R {
         match kind {
             Kind::Table => unsupported("<table> directly inside a table"),
-            Kind::RawText if &*tag.name == "style" => {
+            Kind::RawText if tag.name == local_name!("style") => {
                 self.insert_raw(tag, Raw::Text);
                 Ok(())
             }
@@ -1310,7 +1311,7 @@ impl Builder<'_> {
                 Ok(())
             }
             Kind::Void
-                if &*tag.name == "input"
+                if tag.name == local_name!("input")
                     && tag.attrs.iter().any(|a| {
                         &*a.name.local == "type"
                             && self.tree.str(a.value).eq_ignore_ascii_case("hidden")
@@ -1349,7 +1350,7 @@ impl Builder<'_> {
                     self.open_html(tag.attrs);
                     return Ok(());
                 }
-                Mode::BeforeHead if kind == Kind::Ignored && &*tag.name == "head" => {
+                Mode::BeforeHead if kind == Kind::Ignored && tag.name == local_name!("head") => {
                     self.open_head(tag.attrs);
                     return Ok(());
                 }
@@ -1363,7 +1364,7 @@ impl Builder<'_> {
                         self.insert_raw(tag, Raw::Text);
                         return Ok(());
                     }
-                    Kind::Rcdata if &*tag.name == "title" => {
+                    Kind::Rcdata if tag.name == local_name!("title") => {
                         self.insert_raw(tag, Raw::Rcdata);
                         return Ok(());
                     }
@@ -1372,12 +1373,12 @@ impl Builder<'_> {
                         return Ok(());
                     }
                     // Scripting is off: markup inside, head rules.
-                    Kind::Ordinary if &*tag.name == "noscript" => {
+                    Kind::Ordinary if tag.name == local_name!("noscript") => {
                         self.insert(tag, flags, true);
                         self.mode = Mode::InHeadNoscript;
                         return Ok(());
                     }
-                    Kind::Ignored if &*tag.name == "head" => return Ok(()),
+                    Kind::Ignored if tag.name == local_name!("head") => return Ok(()),
                     Kind::Template => {
                         self.open_template(tag, flags);
                         return Ok(());
@@ -1411,7 +1412,7 @@ impl Builder<'_> {
                     {
                         return unsupported(format!("<{}> after </head>", &*tag.name));
                     }
-                    Kind::Ignored if &*tag.name == "head" => return Ok(()),
+                    Kind::Ignored if tag.name == local_name!("head") => return Ok(()),
                     Kind::Html => break,
                     _ => self.advance(),
                 },
@@ -1479,11 +1480,15 @@ impl Builder<'_> {
                 Mode::InColumnGroup => match kind {
                     Kind::Html => break,
                     Kind::Template => return unsupported("<template> in a column group"),
-                    _ if &*tag.name == "col" => {
+                    _ if tag.name == local_name!("col") => {
                         self.insert(tag, flags, false);
                         return Ok(());
                     }
-                    _ if self.stack.last().is_some_and(|o| &*o.name == "colgroup") => {
+                    _ if self
+                        .stack
+                        .last()
+                        .is_some_and(|o| o.name == local_name!("colgroup")) =>
+                    {
                         self.stack.pop();
                         self.mode = Mode::InTable;
                     }
@@ -1666,7 +1671,8 @@ impl Builder<'_> {
             }
             Kind::Void | Kind::HeadVoid => {
                 let select = local_name!("select");
-                if &*tag.name == "input" && self.named_in_scope(Scope::Default, &select) {
+                if tag.name == local_name!("input") && self.named_in_scope(Scope::Default, &select)
+                {
                     self.pop_until(|o| o.name == select)?;
                 }
                 if kind == Kind::Void
@@ -1694,7 +1700,7 @@ impl Builder<'_> {
             Kind::Option => {
                 let select = local_name!("select");
                 if self.named_in_scope(Scope::Default, &select) {
-                    if &*tag.name == "option" {
+                    if tag.name == local_name!("option") {
                         self.generate_implied_end_tags(Some(&local_name!("optgroup")));
                     } else {
                         self.generate_implied_end_tags(None);
@@ -1731,14 +1737,14 @@ impl Builder<'_> {
                 self.mode = Mode::InTable;
             }
             Kind::RawText => {
-                if &*tag.name == "xmp" {
+                if tag.name == local_name!("xmp") {
                     self.close_p_in_button_scope()?;
                     self.reconstruct()?;
                 }
                 self.insert_raw(tag, Raw::Text);
             }
             Kind::Rcdata => {
-                if &*tag.name == "textarea" {
+                if tag.name == local_name!("textarea") {
                     self.ignore_lf = true;
                 }
                 self.insert_raw(tag, Raw::Rcdata);
@@ -1764,12 +1770,12 @@ impl Builder<'_> {
         if self.in_svg() && self.svg_end_tag(name)? {
             return Ok(());
         }
-        if self.in_svg() && matches!(&**name, "body" | "html") {
+        if self.in_svg() && matches!(*name, local_name!("body") | local_name!("html")) {
             // After it html5ever still routes tokens to the open SVG
             // element (foreign content wins over "after body").
             return unsupported(format!("</{}> inside <svg>", &**name));
         }
-        if &**name == "template" {
+        if *name == local_name!("template") {
             // In-head rules, reached from every mode this builder models.
             if !self.template_open() {
                 return unsupported("</template> without an open template");
@@ -1778,26 +1784,29 @@ impl Builder<'_> {
             return Ok(());
         }
         loop {
-            let boundary = matches!(&**name, "head" | "body" | "html" | "br");
+            let boundary = matches!(
+                *name,
+                local_name!("head") | local_name!("body") | local_name!("html") | local_name!("br")
+            );
             match self.mode {
                 Mode::Initial => self.advance(),
                 // After head, `</head>` is ignored like any other end tag.
-                Mode::AfterHead if &**name == "head" => return Ok(()),
+                Mode::AfterHead if *name == local_name!("head") => return Ok(()),
                 Mode::BeforeHtml | Mode::BeforeHead | Mode::AfterHead if boundary => self.advance(),
                 Mode::BeforeHtml | Mode::BeforeHead | Mode::AfterHead => return Ok(()),
-                Mode::InHead if &**name == "head" => {
+                Mode::InHead if *name == local_name!("head") => {
                     self.stack.pop();
                     self.mode = Mode::AfterHead;
                     return Ok(());
                 }
                 Mode::InHead if boundary => self.advance(),
                 Mode::InHead => return Ok(()),
-                Mode::InHeadNoscript if &**name == "noscript" => {
+                Mode::InHeadNoscript if *name == local_name!("noscript") => {
                     self.stack.pop();
                     self.mode = Mode::InHead;
                     return Ok(());
                 }
-                Mode::InHeadNoscript if &**name == "br" => self.advance(),
+                Mode::InHeadNoscript if *name == local_name!("br") => self.advance(),
                 Mode::InHeadNoscript => return Ok(()),
                 Mode::InBody => break,
                 // Other end tags before the template's first start tag.
@@ -1810,10 +1819,14 @@ impl Builder<'_> {
                 },
                 Mode::InColumnGroup => match &**name {
                     "col" => return Ok(()),
-                    _ if self.stack.last().is_some_and(|o| &*o.name == "colgroup") => {
+                    _ if self
+                        .stack
+                        .last()
+                        .is_some_and(|o| o.name == local_name!("colgroup")) =>
+                    {
                         self.stack.pop();
                         self.mode = Mode::InTable;
-                        if &**name == "colgroup" {
+                        if *name == local_name!("colgroup") {
                             return Ok(());
                         }
                     }
@@ -1845,8 +1858,10 @@ impl Builder<'_> {
                 },
                 Mode::InRow => match &**name {
                     "tr" | "table" | "tbody" | "tfoot" | "thead" => {
-                        if matches!(&**name, "tbody" | "tfoot" | "thead")
-                            && !self.named_in_scope(Scope::Table, name)
+                        if matches!(
+                            *name,
+                            local_name!("tbody") | local_name!("tfoot") | local_name!("thead")
+                        ) && !self.named_in_scope(Scope::Table, name)
                         {
                             return Ok(());
                         }
@@ -1856,7 +1871,7 @@ impl Builder<'_> {
                         self.clear_to(&["tr"])?;
                         self.pop()?;
                         self.mode = Mode::InTableBody;
-                        if &**name == "tr" {
+                        if *name == local_name!("tr") {
                             return Ok(());
                         }
                     }
@@ -1898,7 +1913,7 @@ impl Builder<'_> {
                     }
                     _ => break,
                 },
-                Mode::AfterBody if &**name == "html" => {
+                Mode::AfterBody if *name == local_name!("html") => {
                     self.mode = Mode::AfterAfterBody;
                     return Ok(());
                 }
@@ -1977,7 +1992,7 @@ impl Builder<'_> {
                 self.pop_until(|o| o.name == *name)
             }
             "li" | "dd" | "dt" => {
-                let scope = if &**name == "li" {
+                let scope = if *name == local_name!("li") {
                     Scope::ListItem
                 } else {
                     Scope::Default
